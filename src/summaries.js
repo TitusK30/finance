@@ -145,6 +145,29 @@ function cardChargesBetween(settings, cardKey, afterDateText, throughDateText) {
 }
 
 // What one card will most likely report at its next statement close.
+// A card's own utilization goal (a percent or a dollar amount, set on the Cards page or in Set up), else the main goal.
+// Returns { percent, kind: "percent" | "dollars", value, isOwn }; a dollar goal becomes the matching percent of the limit.
+function cardTargetFor(settings, cardKey) {
+  const utilization = settings.credit_utilization || {};
+  const mainPercent = utilization.target_percent ?? 9;
+  const ownTarget = (utilization.per_card || {})[cardKey];
+  const creditLimit = (settings.credit_cards[cardKey] || {}).credit_limit || 0;
+  if (ownTarget && ownTarget.kind === "dollars" && ownTarget.value > 0 && creditLimit > 0) return { percent: (ownTarget.value / creditLimit) * 100, kind: "dollars", value: ownTarget.value, isOwn: true };
+  if (ownTarget && ownTarget.kind === "percent" && ownTarget.value > 0) return { percent: ownTarget.value, kind: "percent", value: ownTarget.value, isOwn: true };
+  return { percent: mainPercent, kind: "percent", value: mainPercent, isOwn: false };
+}
+
+// "$500" means dollars, "9" or "9%" means percent; empty means "use the main goal" (null). Anything else is an error.
+function cardTargetFromText(text) {
+  const cleaned = String(text || "").trim();
+  if (!cleaned) return null;
+  const number = parseFloat(cleaned.replace(/[$,%\s]/g, ""));
+  if (!(number > 0)) return { error: "Type a goal more than 0, like 9% or $500." };
+  if (cleaned.startsWith("$")) return { kind: "dollars", value: Math.round(number * 100) / 100 };
+  if (number > 100) return { error: "A percent goal can be at most 100%." };
+  return { kind: "percent", value: number };
+}
+
 function cardUtilizationPlan(settings, cardKey, targetPercent) {
   const card = settings.credit_cards[cardKey];
   const asOfDate = settings.starting_balances.as_of_date;
@@ -249,5 +272,5 @@ function totalAnnualFees(settings) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { cardChargesBetween, daysUntilNextDayOfMonth, monthlyAmountOfSubscription, monthlyItemsForTab, totalsForItems, benefitRemaining, hsaMonthlyContribution, hsaMonthsUntilBillPaidOff, hsaBalanceAfterMonths, hsaExpectedBetween, nextStatementCloseDate, cardUtilizationPlan, netWorth, paydayForWorkDate, lowestBalanceFrom, settingsWithOvertime, nextYearlyDate, cardExpiryStatus, nextAnnualFeeFor, totalAnnualFees };
+  module.exports = { cardTargetFor, cardTargetFromText, cardChargesBetween, daysUntilNextDayOfMonth, monthlyAmountOfSubscription, monthlyItemsForTab, totalsForItems, benefitRemaining, hsaMonthlyContribution, hsaMonthsUntilBillPaidOff, hsaBalanceAfterMonths, hsaExpectedBetween, nextStatementCloseDate, cardUtilizationPlan, netWorth, paydayForWorkDate, lowestBalanceFrom, settingsWithOvertime, nextYearlyDate, cardExpiryStatus, nextAnnualFeeFor, totalAnnualFees };
 }

@@ -199,6 +199,8 @@ function cardFormFieldsHtml(settings) {
   const editing = cardBeingEdited ? settings.credit_cards[cardBeingEdited] : null;
   const expiry = editing ? settings.card_expirations[cardBeingEdited] || "" : "";
   const fee = editing ? settings.annual_card_fees.find((entry) => entry.card === cardBeingEdited) : null;
+  const ownGoal = editing ? cardTargetFor(settings, cardBeingEdited) : null;
+  const ownGoalText = ownGoal && ownGoal.isOwn ? (ownGoal.kind === "dollars" ? "$" + ownGoal.value : ownGoal.value + "%") : "";
   return `${setupField("setup-card-name", "Card name (for example: Visa Rewards)", "text", editing ? editing.display_name : "")}
     ${setupField("setup-card-limit", "Credit limit ($)", "number", editing ? editing.credit_limit : "")}
     ${setupSelect("setup-card-close", "Statement closes on day", dayOptions, editing ? String(editing.statement_close_day) : "1")}
@@ -208,6 +210,7 @@ function cardFormFieldsHtml(settings) {
     ${setupField("setup-card-open", "Owed so far on the open statement ($, optional)", "number", openAmountOf(editing))}
     ${setupField("setup-card-program", "Rewards program (optional, for example: Chase points)", "text", editing && settings.rewards[cardBeingEdited] ? settings.rewards[cardBeingEdited].program : "")}
     ${setupField("setup-card-points", "Points balance (optional)", "number", editing && settings.rewards[cardBeingEdited] ? settings.rewards[cardBeingEdited].points_balance : "")}
+    ${setupField("setup-card-goal", "Utilization goal for this card (optional: 9% or $500; empty uses the main goal)", "text", ownGoalText)}
     ${setupField("setup-card-expiry", "Card expires (month)", "month", expiry)}
     ${setupField("setup-card-fee", "Annual fee ($, leave empty if none)", "number", fee ? fee.amount : "")}
     ${setupSelect("setup-card-fee-month", "Annual fee is charged in month", Array.from({ length: 12 }, (unused, index) => [String(index + 1), new Date(2000, index, 1).toLocaleString("en-US", { month: "long" })]), fee ? String(fee.month) : "1")}`;
@@ -441,6 +444,8 @@ function saveCardFromForm(settings) {
   const limit = inputNumber("setup-card-limit");
   if (!name && limit == null) return "blank";
   if (!name || limit == null) { alert("Give the card a name and a credit limit."); return "invalid"; }
+  const typedGoal = cardTargetFromText(inputText("setup-card-goal"));
+  if (typedGoal && typedGoal.error) { alert(typedGoal.error); return "invalid"; }
   const cardKey = cardBeingEdited || cardKeyFromName(name);
   const previous = settings.credit_cards[cardKey] || {};
   settings.credit_cards[cardKey] = {
@@ -465,9 +470,16 @@ function saveCardFromForm(settings) {
   const expiry = inputText("setup-card-expiry");
   if (expiry) settings.card_expirations[cardKey] = expiry;
   else delete settings.card_expirations[cardKey];
+  const previousFee = settings.annual_card_fees.find((entry) => entry.card === cardKey);
   settings.annual_card_fees = settings.annual_card_fees.filter((entry) => entry.card !== cardKey);
   const fee = inputNumber("setup-card-fee");
-  if (fee) settings.annual_card_fees.push({ card: cardKey, amount: fee, month: Number(document.getElementById("setup-card-fee-month").value), day: 1 });
+  const feeMonth = Number(document.getElementById("setup-card-fee-month").value);
+  if (fee) settings.annual_card_fees.push({ card: cardKey, amount: fee, month: feeMonth, day: previousFee && previousFee.month === feeMonth ? previousFee.day || 1 : 1 });
+  settings.credit_utilization = settings.credit_utilization || {};
+  const perCardGoals = { ...(settings.credit_utilization.per_card || {}) };
+  if (typedGoal) perCardGoals[cardKey] = typedGoal;
+  else delete perCardGoals[cardKey];
+  settings.credit_utilization.per_card = perCardGoals;
   cardBeingEdited = null;
   return "saved";
 }
@@ -714,6 +726,46 @@ function editSetupItem(holdKey) {
         const updated = { ...otherCard, name: values.name, expires: values.expires };
         if (!values.expires) delete updated.expires;
         settings.other_cards[Number(key)] = updated;
+      },
+    }),
+    // Cards page: hold the "% target" chip to give this card its own goal, as a percent or a dollar amount.
+    cardtarget: (card = settings.credit_cards[key], target = cardTargetFor(settings, key)) => ({
+      title: `Goal for ${card.display_name}`, icon: "&#127919;", accent: "#2dd4bf", saveLabel: "Save goal",
+      fields: [{ id: "kind", label: "Set the goal as", chips: [["percent", "Percent of limit", "#2dd4bf"], ["dollars", "Dollar amount", "#5aa2ff"]], value: target.kind },
+        { id: "value", label: `Goal (empty uses the main ${settings.credit_utilization.target_percent ?? 9}%)`, isMoney: true, placeholder: "for example 9 or 500", value: target.isOwn ? target.value : "" }],
+      save: (values) => {
+        settings.credit_utilization = settings.credit_utilization || {};
+        const perCard = { ...(settings.credit_utilization.per_card || {}) };
+        if (Number.isNaN(values.value)) delete perCard[key];
+        else {
+          const typed = cardTargetFromText((values.kind === "dollars" ? "$" : "") + values.value);
+          if (!typed || typed.error) return typed ? typed.error : "Type a goal more than 0.";
+          perCard[key] = typed;
+        }
+        settings.credit_utilization.per_card = perCard;
+      },
+    }),
+    // Cards page: hold the bottom line of a card to change its expiry and annual fee.
+    cardfacts: (card = settings.credit_cards[key], fee = settings.annual_card_fees.find((entry) => entry.card === key)) => ({
+      title: `${card.display_name}: expiry and fee`, icon: "&#128197;", accent: "#a78bfa",
+      fields: [{ id: "expires", label: "Card expires (month)", type: "month", value: settings.card_expirations[key] || "" },
+        { id: "fee", label: "Annual fee ($, empty if none)", isMoney: true, value: fee ? fee.amount : "" },
+        { id: "month", label: "Fee is charged in", options: Array.from({ length: 12 }, (unused, index) => [String(index + 1), new Date(2000, index, 1).toLocaleString("en-US", { month: "long" })]), value: fee ? String(fee.month) : "1" },
+        { id: "day", label: "On day", options: Array.from({ length: 31 }, (unused, index) => [String(index + 1), String(index + 1)]), value: fee ? String(fee.day || 1) : "1" }],
+      save: (values) => {
+        if (values.expires) settings.card_expirations[key] = values.expires;
+        else delete settings.card_expirations[key];
+        settings.annual_card_fees = settings.annual_card_fees.filter((entry) => entry.card !== key);
+        if (values.fee > 0) settings.annual_card_fees.push({ card: key, amount: values.fee, month: Number(values.month), day: Number(values.day) });
+      },
+    }),
+    // Cards page: the "Add other card" button.
+    newothercard: () => ({
+      title: "Add other card", icon: "&#128179;", accent: "#5aa2ff", saveLabel: "Add card",
+      fields: [{ id: "name", label: "Card name", placeholder: "for example: Debit card" }, { id: "expires", label: "Expires (month, optional)", type: "month", value: "" }],
+      save: (values) => {
+        if (!values.name) return "Give the card a name.";
+        settings.other_cards.push({ name: values.name, ...(values.expires ? { expires: values.expires } : {}) });
       },
     }),
     benefit: (benefit = settings.card_benefits[Number(key)]) => ({

@@ -1030,3 +1030,17 @@ html, body { overflow-x: hidden; }
 /* Customize Spending button */
 #page-spending .customize-home { margin-top: 14px; }
 #page-spending .budget-tile .negative { color: #f0a3a3; }
+
+/* ===== Cards page: hold-to-edit goal chip and bottom line, other cards, drag to reorder ===== */
+#page-credit .credit-tile { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; transition: transform 0.2s ease, box-shadow 0.2s ease; }
+#page-credit .hold-chip { position: relative; }
+#page-credit .hold-chip.is-own { background: color-mix(in srgb, #2dd4bf 12%, transparent); }
+#page-credit .hold-chip.is-own::after { content: "your goal"; position: absolute; top: 8px; right: 10px; font-size: 10px; color: #5eead4; }
+#page-credit [data-setup-hold]:active { opacity: 0.75; }
+.other-card-row .remove-link { display: none; }
+.other-card-row { background: var(--tile-background); }
+#page-credit .add-other-card { width: 100%; margin: 10px 0 4px; padding: 11px; border-radius: 14px; border: 1px dashed rgba(167, 139, 250, 0.5); background: transparent; color: #c4b5fd; font-weight: 600; }
+/* While a card is dragged, every card folds down to its name row so the list fits on screen */
+#page-credit.is-reordering .credit-tile > :not(:first-child) { display: none; }
+#page-credit.is-reordering .credit-tile { padding-top: 14px; padding-bottom: 14px; }
+#page-credit.is-reordering .credit-tile.is-dragging { transition: box-shadow 0.2s ease; position: relative; z-index: 5; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55); border-color: var(--tile-accent); }

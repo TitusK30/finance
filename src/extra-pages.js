@@ -185,7 +185,7 @@ function annualFeeText(settings, cardKey) {
   const fee = nextAnnualFeeFor(settings, cardKey);
   if (!fee) return "No annual fee";
   const shortDate = new Date(fee.date + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  return `${editableNumber(`annual_card_fees.${fee.feePosition}.amount`, "Annual fee ($)", fee.amount, true)} fee \u00b7 ${shortDate} (${fee.daysUntil}d)`;
+  return `${formatMoney(fee.amount)} fee \u00b7 ${shortDate} (${fee.daysUntil}d)`;
 }
 
 // Big numbers: what is on statements that already closed, and what is on the statement still open.
@@ -228,14 +228,22 @@ function expectedChargesHtml(plan, estimateMark) {
     <div class="tile-row small expected-at-close"><span>On the statement at close \u00b7 ${shortMonthDay(plan.closeDate)}</span><b>${formatMoney(plan.projectedStatement)}${estimateMark}</b></div></details>`;
 }
 
-// Days until the statement closes and the dollar amount of the utilization target.
-function closeChipsHtml(plan, targetPercent) {
-  return `<div class="close-chips"><span>Closes in <b>${plan.daysUntilClose} day${plan.daysUntilClose === 1 ? "" : "s"}</b></span><span>${targetPercent}% target <b>${formatMoney(plan.targetAmount)}</b></span></div>`;
+// Days until the statement closes and the card's goal. Hold the goal chip to change it (percent or dollars).
+function closeChipsHtml(plan, target, cardKey) {
+  const goalText = target.kind === "dollars" ? `${formatMoney(target.value)} target <b>${Math.round(target.percent * 10) / 10}%</b>` : `${target.value}% target <b>${formatMoney(plan.targetAmount)}</b>`;
+  return `<div class="close-chips"><span>Closes in <b>${plan.daysUntilClose} day${plan.daysUntilClose === 1 ? "" : "s"}</b></span><span class="hold-chip${target.isOwn ? " is-own" : ""}" data-setup-hold="cardtarget:${cardKey}">${goalText}</span></div>`;
+}
+
+// The order of the card tiles: settings.card_order first, then any card not in it yet.
+function cardOrderOf(settings) {
+  return blockLayoutOf({ order: settings.card_order || [] }, settings.credit_cards).order;
 }
 
 function showCreditPage(settings) {
-  const targetPercent = settings.credit_utilization.target_percent;
-  const cardTiles = Object.entries(settings.credit_cards).map(([cardKey, card]) => {
+  const cardTiles = cardOrderOf(settings).map((cardKey) => {
+    const card = settings.credit_cards[cardKey];
+    const target = cardTargetFor(settings, cardKey);
+    const targetPercent = target.percent;
     const plan = cardUtilizationPlan(settings, cardKey, targetPercent);
     const barWidth = Math.min(100, Math.round((plan.projectedPercent / Math.max(targetPercent * 2, 1)) * 100));
     const verdict = plan.payDownNeeded > 0
@@ -244,22 +252,100 @@ function showCreditPage(settings) {
     const percentClass = plan.projectedPercent <= targetPercent ? "positive" : "negative";
     const estimateMark = plan.openBalanceIsGuess ? " est." : "";
     const cardColor = REWARD_COLORS[Math.max(0, Object.keys(settings.credit_cards).indexOf(cardKey)) % REWARD_COLORS.length];
-    return `<div class="tile credit-tile" style="--tile-accent:${cardColor}"><div class="tile-row"><b>${card.display_name}</b><b class="percent-badge ${percentClass}">${plan.projectedPercent}%</b></div>
+    return `<div class="tile credit-tile" data-card-key="${cardKey}" style="--tile-accent:${cardColor}"><div class="tile-row"><b>${card.display_name}</b><b class="percent-badge ${percentClass}">${plan.projectedPercent}%</b></div>
       <div class="bar target-bar ${percentClass === "positive" ? "bar-ok" : "bar-over"}"><div class="bar-fill" style="width:${barWidth}%"></div></div>
       ${closedAndOpenBlocks(card)}
       ${pendingDetailsHtml(settings, cardKey)}
       ${expectedChargesHtml(plan, estimateMark)}
       <div class="verdict ${plan.payDownNeeded > 0 ? "verdict-bad" : "verdict-good"}">${verdict}</div>
-      ${closeChipsHtml(plan, targetPercent)}
-      <div class="tile-row small card-facts"><span>${expiryText(settings.card_expirations[cardKey], settings)}</span><span>${annualFeeText(settings, cardKey)}</span></div></div>`;
+      ${closeChipsHtml(plan, target, cardKey)}
+      <div class="tile-row small card-facts" data-setup-hold="cardfacts:${cardKey}"><span>${expiryText(settings.card_expirations[cardKey], settings)}</span><span>${annualFeeText(settings, cardKey)}</span></div></div>`;
   }).join("");
-  const otherCardRows = settings.other_cards.map((otherCard) =>
-    `<div class="other-card-row"><span class="mini-card"></span><span class="other-card-name">${escapeHtml(otherCard.name)}</span><span class="other-card-expiry">${expiryText(otherCard.expires, settings)}</span></div>`).join("");
-  const otherCardsTile = `<div class="tile other-cards-tile"><b>Other cards</b>${otherCardRows}
+  const otherCardRows = settings.other_cards.map((otherCard, position) =>
+    `<div class="tile-row other-card-row" data-setup-hold="othercard:${position}"><span class="mini-card"></span><span class="other-card-name">${escapeHtml(otherCard.name)}</span><span class="other-card-expiry">${expiryText(otherCard.expires, settings) || "no expiry"}</span><button class="remove-link" data-remove-other-card="${position}">remove</button></div>`).join("");
+  const otherCardsTile = `<div class="tile other-cards-tile no-swipe-parent"><b>Other cards</b>${otherCardRows}
+    <button class="add-other-card" data-setup-hold-button="newothercard:new">+ Add other card</button>
+    <div class="small benefit-hint">Hold a card to change it, swipe it to delete.</div>
     <div class="other-fees"><span>Annual fees across all cards</span><b>${formatMoney(totalAnnualFees(settings))} / year</b></div></div>`;
   const noCardsYet = Object.keys(settings.credit_cards).length === 0 ? `<div class="tile small">No credit cards yet. Add them in Settings → Set up in the app.</div>` : "";
-  document.getElementById("page-credit").innerHTML = `<h2>Credit utilization</h2>${noCardsYet}${cardTiles}${otherCardsTile}`;
+  const holdHint = Object.keys(settings.credit_cards).length ? `<div class="small benefit-hint">Hold a card to drag it to a new spot. Hold the goal chip or the bottom line to change them.</div>` : "";
+  document.getElementById("page-credit").innerHTML = `<h2>Credit utilization</h2>${noCardsYet}${cardTiles}${holdHint}${otherCardsTile}`;
 }
+
+// "+ Add other card" opens the same styled sheet as a hold; swiping an other card deletes it.
+document.addEventListener("click", (event) => {
+  const addButton = event.target.closest("#page-credit [data-setup-hold-button]");
+  if (addButton) return editSetupItem(addButton.dataset.setupHoldButton);
+  const removeButton = event.target.closest("#page-credit [data-remove-other-card]");
+  if (!removeButton) return;
+  const settings = loadSettings();
+  const [removed] = settings.other_cards.splice(Number(removeButton.dataset.removeOtherCard), 1);
+  saveSettings(settings);
+  showEverything();
+  showToast(`${removed ? removed.name : "Card"} removed.`);
+});
+
+// ---- Hold a card tile, then drag it to a new spot. While dragging, every card folds down to its name so they all fit on screen.
+(() => {
+  let holdTimer = null;
+  let holdStartPoint = null;
+  let drag = null;
+  const stopHold = () => { clearTimeout(holdTimer); holdTimer = null; };
+
+  document.addEventListener("touchstart", (event) => {
+    const tile = event.target.closest("#page-credit .credit-tile");
+    if (!tile || event.target.closest("[data-setup-hold], details, button") || event.touches.length > 1) return;
+    holdStartPoint = { x: event.touches[0].clientX, y: event.touches[0].clientY };
+    stopHold();
+    holdTimer = setTimeout(() => { holdTimer = null; startDrag(tile, holdStartPoint.y); }, LONG_PRESS_MS);
+  }, { passive: true });
+
+  function startDrag(tile, fingerY) {
+    const page = document.getElementById("page-credit");
+    page.classList.add("is-reordering");
+    const tiles = [...page.querySelectorAll(".credit-tile")];
+    const centers = tiles.map((each) => { const box = each.getBoundingClientRect(); return box.top + box.height / 2; });
+    const fromIndex = tiles.indexOf(tile);
+    tile.classList.add("is-dragging");
+    drag = { tile, tiles, centers, fromIndex, toIndex: fromIndex, rowStep: tiles.length > 1 ? centers[1] - centers[0] : 1 };
+    moveDrag(fingerY);
+  }
+
+  function moveDrag(fingerY) {
+    const offset = fingerY - drag.centers[drag.fromIndex];
+    drag.tile.style.transform = `translateY(${offset}px) scale(1.03)`;
+    drag.toIndex = Math.max(0, Math.min(drag.tiles.length - 1, drag.fromIndex + Math.round(offset / drag.rowStep)));
+    drag.tiles.forEach((other, index) => {
+      if (other === drag.tile) return;
+      const shift = index > drag.fromIndex && index <= drag.toIndex ? -drag.rowStep : index < drag.fromIndex && index >= drag.toIndex ? drag.rowStep : 0;
+      other.style.transform = shift ? `translateY(${shift}px)` : "";
+    });
+  }
+
+  document.addEventListener("touchmove", (event) => {
+    if (holdTimer && Math.abs(event.touches[0].clientX - holdStartPoint.x) + Math.abs(event.touches[0].clientY - holdStartPoint.y) > 10) stopHold();
+    if (!drag) return;
+    event.preventDefault(); // the page must not scroll while a card is being dragged
+    moveDrag(event.touches[0].clientY);
+  }, { passive: false });
+
+  const dropCard = () => {
+    stopHold();
+    if (!drag) return;
+    const { tiles, fromIndex, toIndex } = drag;
+    drag = null;
+    const newOrder = tiles.map((tile) => tile.dataset.cardKey);
+    newOrder.splice(toIndex, 0, newOrder.splice(fromIndex, 1)[0]);
+    const settings = loadSettings();
+    settings.card_order = newOrder;
+    saveSettings(settings);
+    document.getElementById("page-credit").classList.remove("is-reordering");
+    showCreditPage(settings);
+    showToast(fromIndex === toIndex ? "Card order unchanged." : "Card order saved.");
+  };
+  document.addEventListener("touchend", dropCard, { passive: true });
+  document.addEventListener("touchcancel", dropCard, { passive: true });
+})();
 
 let hsaMessage = ""; // one-time confirmation shown after adding money to the list
 let hsaFormOpen = false;
