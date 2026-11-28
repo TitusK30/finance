@@ -162,11 +162,11 @@ function vsLastMonthHtml(charges, yearMonth) {
   const rows = comparison.categories.slice(0, 6).map((entry) => `<div class="vs-row" style="--row-color:${CATEGORY_COLORS[entry.category] || "#9ca3af"}">
       <div class="vs-row-head"><span class="vs-name"><i class="vs-dot"></i>${escapeHtml(entry.name)}</span>${entry.difference === 0 ? trendPillHtml(0, "same") : trendPillHtml(entry.difference, (entry.difference > 0 ? "+" : "&minus;") + formatMoney(Math.abs(entry.difference)))}</div>
       <div class="vs-bars"><div class="vs-bar"><i style="width:${Math.round((entry.total / biggest) * 100)}%"></i></div><div class="vs-bar is-last"><i style="width:${Math.round((entry.previousTotal / biggest) * 100)}%"></i></div></div>
-      <div class="vs-row-foot"><span>${formatMoney(entry.total)} now</span><span>${formatMoney(entry.previousTotal)} in ${lastMonthName}</span></div></div>`).join("");
+      <div class="vs-row-foot"><span>${formatMoney(entry.total)} ${isCurrent ? "now" : "in " + monthLabel(yearMonth).slice(0, 3)}</span><span>${formatMoney(entry.previousTotal)} in ${lastMonthName}</span></div></div>`).join("");
   return `<details class="tile category-tile spending-accent insight-tile" style="--tile-accent:#818cf8"><summary><div class="insight-head"><b>Vs last month</b>${headPill}</div>
-      <div class="insight-stats"><div class="insight-stat"><span>${isCurrent ? "This month so far" : "This month"}</span><b>${formatMoney(comparison.total)}</b></div>
+      <div class="insight-stats"><div class="insight-stat"><span>${isCurrent ? "This month so far" : monthLabel(yearMonth).split(" ")[0]}</span><b>${formatMoney(comparison.total)}</b></div>
         <div class="insight-stat"><span>${lastMonthName}${isCurrent ? ` by day ${upToDay}` : ""}</span><b>${formatMoney(comparison.previousTotal)}</b></div></div></summary>
-    ${rows}<div class="small insight-foot">Bright bar is this month, faded bar is ${lastMonthName}.</div></details>`;
+    ${rows}<div class="small insight-foot">Bright bar is ${isCurrent ? "this month" : monthLabel(yearMonth).slice(0, 3)}, faded bar is ${lastMonthName}.</div></details>`;
 }
 
 // ---- Daily pace: a running total through the month, this month against last month.
@@ -184,6 +184,7 @@ function paceTileHtml(allCharges, yearMonth) {
   const areaUnderThisMonth = `${line(pace.thisMonth)} ${x(lastPoint).toFixed(1)},${height - pad} ${x(1).toFixed(1)},${height - pad}`;
   const headPill = !pace.hasLastMonth ? "" : pace.difference === 0 ? trendPillHtml(0, "On last month's pace") : trendPillHtml(pace.difference, `${formatMoney(Math.abs(pace.difference))} ${pace.difference > 0 ? "ahead" : "behind"}`);
   const thisMonthName = monthLabel(yearMonth).slice(0, 3);
+  const isCurrentPace = yearMonth === todayText().slice(0, 7);
   const lastMonthName = monthLabel(previousYearMonth(yearMonth)).slice(0, 3);
   return `<div class="tile spending-accent insight-tile pace-tile" style="--tile-accent:var(--accent)"><div class="insight-head"><b>Spending pace</b>${headPill}</div>
     <div class="small insight-sub">Running total through the month${pace.hasLastMonth ? `, against ${lastMonthName}` : ""}</div>
@@ -193,8 +194,8 @@ function paceTileHtml(allCharges, yearMonth) {
       ${pace.hasLastMonth ? `<polyline class="pace-last" points="${line(pace.lastMonth)}"/>` : ""}<polyline class="pace-this" points="${line(pace.thisMonth)}"/>
       <circle class="pace-halo" cx="${x(lastPoint).toFixed(1)}" cy="${y(pace.thisToDate).toFixed(1)}" r="9"/><circle class="pace-dot" cx="${x(lastPoint).toFixed(1)}" cy="${y(pace.thisToDate).toFixed(1)}" r="4"/></svg>
     <div class="pace-axis"><span>Day 1</span><span>Day ${pace.daysInMonth}</span></div>
-    <div class="insight-stats"><div class="insight-stat"><span><i class="dot pace-key-this"></i>${thisMonthName} by day ${pace.lastDayShown}</span><b>${formatMoney(pace.thisToDate)}</b></div>
-      ${pace.hasLastMonth ? `<div class="insight-stat"><span><i class="dot pace-key-last"></i>${lastMonthName} by day ${pace.lastDayShown}</span><b>${formatMoney(pace.lastAtSameDay)}</b></div>` : ""}</div>
+    <div class="insight-stats"><div class="insight-stat"><span><i class="dot pace-key-this"></i>${isCurrentPace ? `${thisMonthName} by day ${pace.lastDayShown}` : `${thisMonthName} total`}</span><b>${formatMoney(pace.thisToDate)}</b></div>
+      ${pace.hasLastMonth ? `<div class="insight-stat"><span><i class="dot pace-key-last"></i>${isCurrentPace ? `${lastMonthName} by day ${pace.lastDayShown}` : `${lastMonthName} total`}</span><b>${formatMoney(pace.lastAtSameDay)}</b></div>` : ""}</div>
     <div class="small insight-foot">Card and bank purchases. Transfers are left out.</div></div>`;
 }
 

@@ -210,25 +210,30 @@ document.addEventListener("click", (event) => {
 // ---- Questions: tap a bubble to open its answer in a bottom sheet. The answers are built with the page,
 // so they always match the month shown.
 let spendingAnswers = {};
+// Each question has a wording for the month still going and one for a finished month ({M} = that month, {P} = the month before).
 const SPENDING_QUESTIONS = [
-  ["earnedspent", "&#128181;", "How much have I earned compared to what I've spent?"],
-  ["pie", "&#129383;", "Where did my money go? (pie chart by category)"],
-  ["places", "&#128205;", "What are this month's top 5 spending places?"],
-  ["pace", "&#128200;", "How is my spending pace compared to last month at this time?"],
-  ["vslast", "&#9878;&#65039;", "How are my spending categories compared to last month at this time?"],
-  ["biggest", "&#128176;", "What were my biggest purchases this month?"],
-  ["weekday", "&#128197;", "Which day of the week do I spend the most?"],
-  ["outlook", "&#128302;", "What's my daily average, and where will the month end?"],
-  ["bycard", "&#128179;", "Which card or account did I spend the most on?"],
-  ["trend", "&#128202;", "How does this month compare to my last 6 months?"],
+  ["earnedspent", "&#128181;", "How much have I earned compared to what I've spent?", "How much did I earn compared to what I spent in {M}?"],
+  ["pie", "&#129383;", "Where did my money go? (pie chart by category)", "Where did my money go in {M}? (pie chart by category)"],
+  ["places", "&#128205;", "What are this month's top 5 spending places?", "What were {M}'s top 5 spending places?"],
+  ["pace", "&#128200;", "How is my spending pace compared to last month at this time?", "How did my spending pace in {M} compare to {P}?"],
+  ["vslast", "&#9878;&#65039;", "How are my spending categories compared to last month at this time?", "How did my spending categories in {M} compare to {P}?"],
+  ["biggest", "&#128176;", "What were my biggest purchases this month?", "What were my biggest purchases in {M}?"],
+  ["weekday", "&#128197;", "Which day of the week do I spend the most?", "Which day of the week did I spend the most in {M}?"],
+  ["outlook", "&#128302;", "What's my daily average, and where will the month end?", "What was my daily average in {M}, and how did it end?"],
+  ["bycard", "&#128179;", "Which card or account did I spend the most on?", "Which card or account did I spend the most on in {M}?"],
+  ["trend", "&#128202;", "How does this month compare to my last 6 months?", "How did {M} compare to the months before it?"],
 ];
+function spendingQuestionText(questionEntry, yearMonth) {
+  if (yearMonth === todayText().slice(0, 7)) return questionEntry[2];
+  return questionEntry[3].replace("{M}", monthLabel(yearMonth).split(" ")[0]).replace("{P}", monthLabel(previousYearMonth(yearMonth)).split(" ")[0]);
+}
 
 function spendingQuestionsHtml({ settings, store, month, merchantRows, allCharges, charges, billsTotal, transfersNetOut, spentTotal, billsStillToPayTotal, savingsMoves, isBill }) {
   const yearMonth = spendingMonthShown;
   const isCurrent = yearMonth === todayText().slice(0, 7);
   const earnedSoFar = earnedInMonth(store, yearMonth, settings).total;
   spendingAnswers = {
-    earnedspent: earnedSpentAnswerHtml(earnedVersusSpent({ earnedSoFar, payStillAhead: paydaysAhead(settings, store, yearMonth).amount, spentSoFar: spentTotal, billsStillToPay: isCurrent ? billsStillToPayTotal : 0 }), isCurrent),
+    earnedspent: earnedSpentAnswerHtml(earnedVersusSpent({ earnedSoFar, payStillAhead: paydaysAhead(settings, store, yearMonth).amount, spentSoFar: spentTotal, billsStillToPay: isCurrent ? billsStillToPayTotal : 0 }), isCurrent, monthLabel(yearMonth).split(" ")[0]),
     pie: spendingPieHtml(spendingPieSlices(month.categories, billsTotal, transfersNetOut)),
     places: merchantRows ? `<div class="places-tile">${merchantRows}</div>` : "",
     pace: paceTileHtml(allCharges, yearMonth),
@@ -240,22 +245,24 @@ function spendingQuestionsHtml({ settings, store, month, merchantRows, allCharge
     trend: trendAnswerHtml(fullMonthsOfHistory(recentYearMonths(yearMonth, 6), earliestTransactionDate(store), yearMonth).map((monthKey) => ({ yearMonth: monthKey,
       total: Math.round((monthlyBreakdown(charges, monthKey).total + Object.values(store.transactions).filter((charge) => isBill(charge) && charge.date.startsWith(monthKey) && charge.amount > 0).reduce((sum, charge) => sum + charge.amount, 0)) * 100) / 100 })), yearMonth),
   };
-  const bubbles = SPENDING_QUESTIONS.filter(([key]) => spendingAnswers[key]).map(([key, icon, question]) => `<button class="question-bubble" data-spending-question="${key}"><span class="question-icon">${icon}</span><span>${question}</span></button>`).join("");
+  const bubbles = SPENDING_QUESTIONS.filter(([key]) => spendingAnswers[key]).map((entry) => `<button class="question-bubble" data-spending-question="${entry[0]}"><span class="question-icon">${entry[1]}</span><span>${spendingQuestionText(entry, yearMonth)}</span></button>`).join("");
   return bubbles ? `<div class="tile questions-tile"><div class="hero-label">Ask about ${monthLabel(yearMonth)}</div><div class="question-list">${bubbles}</div></div>` : "";
 }
 
 // Earned against spent: two bars on the same scale, what is left so far, and (this month) the estimate to month end.
-function earnedSpentAnswerHtml(result, isCurrent) {
+function earnedSpentAnswerHtml(result, isCurrent, monthName) {
   if (result.earnedSoFar <= 0 && result.spentSoFar <= 0) return "";
   const scale = Math.max(result.earnedSoFar, result.spentSoFar, 1);
   const bar = (className, label, amount) => `<div class="versus-row ${className}"><div class="versus-label"><span>${label}</span><b>${formatMoney(amount)}</b></div><div class="versus-track"><i style="width:${Math.max(1.5, (amount / scale) * 100)}%"></i></div></div>`;
-  const headline = result.spentShareOfEarned === null ? "No pay has landed yet this month."
-    : result.netSoFar >= 0 ? `You've spent <b>${result.spentShareOfEarned}%</b> of what you earned so far.` : `You've spent <b>${formatMoney(-result.netSoFar)}</b> more than you earned so far.`;
+  const when = isCurrent ? "so far" : `in ${monthName}`;
+  const headline = result.spentShareOfEarned === null ? (isCurrent ? "No pay has landed yet this month." : `No pay landed in ${monthName}.`)
+    : isCurrent ? (result.netSoFar >= 0 ? `You've spent <b>${result.spentShareOfEarned}%</b> of what you earned so far.` : `You've spent <b>${formatMoney(-result.netSoFar)}</b> more than you earned so far.`)
+    : result.netSoFar >= 0 ? `You spent <b>${result.spentShareOfEarned}%</b> of what you earned in ${monthName}.` : `You spent <b>${formatMoney(-result.netSoFar)}</b> more than you earned in ${monthName}.`;
   const estimate = isCurrent ? `<div class="insight-stats"><div class="insight-stat"><span>Pay by month end</span><b>${formatMoney(result.estimatedEarned)}</b></div>
       <div class="insight-stat"><span>Spent + bills still to pay</span><b>${formatMoney(result.estimatedSpent)}</b></div></div>
     <div class="answer-note">${trendPillHtml(-result.estimatedLeft, `${formatMoney(Math.abs(result.estimatedLeft))} ${result.estimatedLeft >= 0 ? "left" : "over"} by month end (estimate)`)}</div>` : "";
-  return `<div class="answer-headline">${headline}</div>${bar("is-earned", "Earned so far", result.earnedSoFar)}${bar("is-spent", "Spent so far", result.spentSoFar)}
-    <div class="versus-net ${result.netSoFar >= 0 ? "positive" : "negative"}">${result.netSoFar >= 0 ? "+" : "&minus;"}${formatMoney(Math.abs(result.netSoFar))} <span>${result.netSoFar >= 0 ? "ahead" : "behind"} so far</span></div>
+  return `<div class="answer-headline">${headline}</div>${bar("is-earned", isCurrent ? "Earned so far" : `Earned in ${monthName}`, result.earnedSoFar)}${bar("is-spent", isCurrent ? "Spent so far" : `Spent in ${monthName}`, result.spentSoFar)}
+    <div class="versus-net ${result.netSoFar >= 0 ? "positive" : "negative"}">${result.netSoFar >= 0 ? "+" : "&minus;"}${formatMoney(Math.abs(result.netSoFar))} <span>${isCurrent ? `${result.netSoFar >= 0 ? "ahead" : "behind"} so far` : result.netSoFar >= 0 ? "left over" : "overspent"}</span></div>
     ${estimate}<div class="small insight-foot">Spent includes bills, subscriptions and money sent by transfer. Savings moves and card payments are left out.</div>`;
 }
 
@@ -313,14 +320,16 @@ function outlookAnswerHtml(outlook, lastMonthTotal, yearMonth) {
   const difference = outlook.projectedTotal - lastMonthTotal;
   const compareLine = lastMonthTotal > 0 ? `<div class="answer-note">${trendPillHtml(difference, `${formatMoney(Math.abs(difference))} ${difference > 0 ? "more" : "less"} than ${lastMonthName}`)}</div>` : "";
   return `<div class="insight-stats"><div class="insight-stat"><span>Average per day</span><b>${formatMoney(outlook.perDay)}</b></div>
-      <div class="insight-stat"><span>${isCurrent ? "Month at this rate" : "Month total"}</span><b>${formatMoney(isCurrent ? outlook.projectedTotal : outlook.perDay * outlook.daysInMonth)}</b></div></div>
+      <div class="insight-stat"><span>${isCurrent ? "Month at this rate" : "Month total"}</span><b>${formatMoney(outlook.projectedTotal)}</b></div></div>
     ${compareLine}<div class="small insight-foot">${isCurrent ? `Based on ${outlook.daysSoFar} of ${outlook.daysInMonth} days. ` : ""}Card and bank purchases, bills not included.</div>`;
 }
 
 document.addEventListener("click", (event) => {
   const bubble = event.target.closest("[data-spending-question]");
   if (!bubble) return;
-  const [key, icon, question] = SPENDING_QUESTIONS.find(([questionKey]) => questionKey === bubble.dataset.spendingQuestion);
+  const questionEntry = SPENDING_QUESTIONS.find(([questionKey]) => questionKey === bubble.dataset.spendingQuestion);
+  const [key, icon] = questionEntry;
+  const question = spendingQuestionText(questionEntry, spendingMonthShown);
   const cover = document.createElement("div");
   cover.className = "date-cover category-picker answer-sheet";
   cover.innerHTML = `<div class="date-box"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:#818cf8">${icon}</span><span>${question}</span></div>
@@ -406,7 +415,7 @@ function showSpendingPage(settings) {
     <div class="bar"><div class="bar-fill" style="width:${Math.round((merchant.amount / biggestMerchant) * 100)}%"></div></div></div>`).join("");
 
   const recurringTile = isCurrentMonthShown ? recurringTileHtml(settings, store) : "";
-  const heroTile = `<div class="tile spend-hero"><div class="hero-label">Total spent this month</div>
+  const heroTile = `<div class="tile spend-hero"><div class="hero-label">${spendingMonthShown === todayText().slice(0, 7) ? "Total spent this month" : `Total spent in ${monthLabel(spendingMonthShown).split(" ")[0]}`}</div>
       <div class="huge-number">${moneyHtml(Math.round((everythingElseTotal + billsTotal) * 100) / 100)}</div>
       <div class="split-bar"><div class="split-bills" style="width:${billsSharePercent}%"></div></div>
       <div class="spend-split">

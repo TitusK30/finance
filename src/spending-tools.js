@@ -60,7 +60,8 @@ function dailyPace(charges, yearMonth, todayDate) {
   const lastDayShown = isCurrent ? Number(todayDate.slice(8, 10)) : daysInYearMonth(yearMonth);
   const thisMonth = runningTotalByDay(charges, yearMonth, lastDayShown);
   const lastMonth = runningTotalByDay(charges, previousMonth, daysInYearMonth(previousMonth));
-  const lastAtSameDay = lastMonth[Math.min(lastDayShown, lastMonth.length) - 1] || 0;
+  // A finished month is compared with all of the month before; a month still going, with the same day of the month before.
+  const lastAtSameDay = (isCurrent ? lastMonth[Math.min(lastDayShown, lastMonth.length) - 1] : lastMonth[lastMonth.length - 1]) || 0;
   const thisToDate = thisMonth[thisMonth.length - 1] || 0;
   return { thisMonth, lastMonth, lastDayShown, daysInMonth: Math.max(daysInYearMonth(yearMonth), lastMonth.length), thisToDate, lastAtSameDay, difference: centsOf(thisToDate - lastAtSameDay), hasLastMonth: lastMonth.some((amount) => amount !== 0) };
 }
@@ -93,7 +94,8 @@ function monthEndOutlook(monthTotal, yearMonth, todayDate) {
   const daysInMonth = daysInYearMonth(yearMonth);
   const daysSoFar = todayDate.startsWith(yearMonth) ? Number(todayDate.slice(8, 10)) : daysInMonth;
   const perDay = centsOf(monthTotal / Math.max(1, daysSoFar));
-  return { perDay, daysSoFar, daysInMonth, projectedTotal: centsOf(perDay * daysInMonth) };
+  const isFinished = !todayDate.startsWith(yearMonth);
+  return { perDay, daysSoFar, daysInMonth, projectedTotal: isFinished ? centsOf(monthTotal) : centsOf(perDay * daysInMonth) };
 }
 
 // Earned against spent for a month: so far, and (this month) the estimate with paydays still ahead and bills still to pay.
