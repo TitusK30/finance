@@ -109,7 +109,7 @@ document.addEventListener("touchmove", (event) => {
 
 document.addEventListener("touchend", () => { clearTimeout(longPressTimer); longPressTimer = null; }, { passive: true });
 document.addEventListener("touchcancel", () => { clearTimeout(longPressTimer); longPressTimer = null; }, { passive: true });
-document.addEventListener("contextmenu", (event) => { if (event.target.closest("#page-spending .charge-row, #page-bills .bill-tile, #page-setup [data-setup-hold], #page-rewards [data-setup-hold], #page-credit [data-setup-hold], #page-credit .credit-tile, #page-credit .other-card-row, #page-rewards .rewards-tile, #page-spending [data-budget-hold], [data-item-hold]")) event.preventDefault(); });
+document.addEventListener("contextmenu", (event) => { if (event.target.closest("#page-spending .charge-row, #page-bills .bill-tile, #page-setup [data-setup-hold], #page-rewards [data-setup-hold], #page-credit [data-setup-hold], #page-credit .credit-tile, #page-credit .other-card-row, #page-rewards .rewards-tile, #page-spending .budget-card, [data-item-hold]")) event.preventDefault(); });
 // The tap that ends a long-press must not also open or toggle anything.
 document.addEventListener("click", (event) => { if (longPressFired) { longPressFired = false; event.preventDefault(); event.stopPropagation(); } }, true);
 

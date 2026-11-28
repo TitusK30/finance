@@ -436,6 +436,21 @@ holdToDragList({
   },
 });
 
+// Budget cards on Spending: hold and let go edits the budget, hold and move reorders (saved as budget_order).
+holdToDragList({
+  itemSelector: "#page-spending .budget-card",
+  onHoldWithoutMove: (card) => openBudgetSheet(card.dataset.budgetKey),
+  onDrop: (fromIndex, toIndex) => {
+    const order = [...document.querySelectorAll("#page-spending .budget-tile > .budget-card")].map((card) => card.dataset.budgetKey);
+    order.splice(toIndex, 0, order.splice(fromIndex, 1)[0]);
+    const settings = loadSettings();
+    settings.budget_order = order;
+    saveSettings(settings);
+    showSpendingKeepingOpen(settings);
+    showToast(fromIndex === toIndex ? "Order unchanged." : "Budget order saved.");
+  },
+});
+
 // Other cards: a hold without moving edits the card; hold and drag reorders the list (Set up shows the same order).
 holdToDragList({
   itemSelector: "#page-credit .other-card-row",

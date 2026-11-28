@@ -213,6 +213,9 @@ let spendingAnswers = {};
 // Each question has a wording for the month still going and one for a finished month ({M} = that month, {P} = the month before).
 const SPENDING_QUESTIONS = [
   ["earnedspent", "&#128181;", "How much have I earned compared to what I've spent?", "How much did I earn compared to what I spent in {M}?"],
+  ["budgets", "&#127919;", "Am I on track with my budgets?", "How did I do on my budgets in {M}?"],
+  ["cutback", "&#9986;&#65039;", "Where could I cut back this month?", "Where did I spend more than usual in {M}?"],
+  ["eatingout", "&#127869;&#65039;", "How often am I eating out, and what does a visit cost?", "How often did I eat out in {M}, and what did a visit cost?"],
   ["pie", "&#129383;", "Where did my money go? (pie chart by category)", "Where did my money go in {M}? (pie chart by category)"],
   ["places", "&#128205;", "What are this month's top 5 spending places?", "What were {M}'s top 5 spending places?"],
   ["pace", "&#128200;", "How is my spending pace compared to last month at this time?", "How did my spending pace in {M} compare to {P}?"],
@@ -232,7 +235,14 @@ function spendingQuestionsHtml({ settings, store, month, merchantRows, allCharge
   const yearMonth = spendingMonthShown;
   const isCurrent = yearMonth === todayText().slice(0, 7);
   const earnedSoFar = earnedInMonth(store, yearMonth, settings).total;
+  const daysInShownMonth = new Date(Date.UTC(Number(yearMonth.slice(0, 4)), Number(yearMonth.slice(5, 7)), 0)).getUTCDate();
+  const daysSoFar = isCurrent ? Number(todayText().slice(8, 10)) : daysInShownMonth;
+  const usualMonths = fullMonthsOfHistory(recentYearMonths(previousYearMonth(yearMonth), 3), earliestTransactionDate(store), null);
+  const usualAverages = categoryMonthlyAverages(charges, usualMonths);
   spendingAnswers = {
+    budgets: budgetsAnswerHtml(budgetProjections(budgetRows(settings, month), daysSoFar, daysInShownMonth), isCurrent),
+    cutback: usualMonths.length ? cutbackAnswerHtml(categoriesAboveUsual(month.categories, usualAverages, daysInShownMonth / daysSoFar), isCurrent, usualMonths.length) : "",
+    eatingout: eatingOutAnswerHtml(visitStats(charges.filter((charge) => charge.date.startsWith(yearMonth) && categoryOf(charge) === "FOOD_AND_DRINK")), (usualAverages.find((entry) => entry.category === "FOOD_AND_DRINK") || {}).average, isCurrent, daysInShownMonth / daysSoFar),
     earnedspent: earnedSpentAnswerHtml(earnedVersusSpent({ earnedSoFar, payStillAhead: paydaysAhead(settings, store, yearMonth).amount, spentSoFar: spentTotal, billsStillToPay: isCurrent ? billsStillToPayTotal : 0 }), isCurrent, monthLabel(yearMonth).split(" ")[0]),
     pie: spendingPieHtml(spendingPieSlices(month.categories, billsTotal, transfersNetOut)),
     places: merchantRows ? `<div class="places-tile">${merchantRows}</div>` : "",
@@ -287,6 +297,39 @@ function trendAnswerHtml(shown, yearMonth) {
     <div class="weekday-chart" style="grid-template-columns:repeat(${shown.length}, 1fr)">${bars}</div>
     <div class="answer-note">${trendPillHtml(current - average, `${formatMoney(Math.abs(current - average))} ${current > average ? "above" : "below"} average${isCurrent ? " so far" : ""}`)}</div>
     <div class="small insight-foot">Everything spent each month, bills included. Only full months of bank history are counted${isCurrent ? "; this month is still going" : ""}.</div>`;
+}
+
+// Each budget: spent so far against its limit, and (this month) where it lands at today's pace.
+function budgetsAnswerHtml(rows, isCurrent) {
+  if (!rows.length) return "";
+  const onTrack = rows.filter((row) => (isCurrent ? row.overBy : Math.max(0, row.spent - row.limit)) <= 0).length;
+  const rowHtml = rows.map((row) => {
+    const overAmount = isCurrent ? row.overBy : Math.max(0, row.spent - row.limit);
+    const pill = overAmount > 0 ? trendPillHtml(1, `${formatMoney(overAmount)} ${isCurrent ? "over at this pace" : "over"}`)
+      : trendPillHtml(-1, `${formatMoney(isCurrent ? row.underBy : row.limit - row.spent)} ${isCurrent ? "to spare" : "under"}`);
+    return `<div class="versus-row" style="--versus-color:${overAmount > 0 ? "#e88b8b" : CATEGORY_COLORS[row.category] || "#8b9cf7"}"><div class="versus-label"><span>${escapeHtml(row.name)}</span>${pill}</div>
+      <div class="versus-track"><i style="width:${Math.min(100, Math.max(1.5, (row.spent / row.limit) * 100))}%"></i></div><div class="vs-row-foot"><span>${formatMoney(row.spent)} of ${formatMoney(row.limit)}</span>${isCurrent ? `<span>heading to ${formatMoney(row.projected)}</span>` : ""}</div></div>`;
+  }).join("");
+  return `<div class="answer-headline"><b>${onTrack} of ${rows.length}</b> budget${rows.length === 1 ? "" : "s"} ${isCurrent ? "on track at today's pace" : "stayed on budget"}.</div>${rowHtml}`;
+}
+
+// Categories above what they usually cost (this month scaled up to a full month first).
+function cutbackAnswerHtml(above, isCurrent, monthsCounted) {
+  if (!above.length) return `<div class="answer-headline">Everything is at or below what you usually spend. Nice work.</div><div class="small insight-foot">Compared with your last ${monthsCounted} full month${monthsCounted === 1 ? "" : "s"}.</div>`;
+  const top = above[0];
+  const rows = above.slice(0, 4).map((entry) => `<div class="versus-row" style="--versus-color:${CATEGORY_COLORS[entry.category] || "#8b9cf7"}"><div class="versus-label"><span>${escapeHtml(entry.name)}</span>${trendPillHtml(1, "+" + formatMoney(entry.above))}</div>
+    <div class="vs-row-foot"><span>usually ${formatMoney(entry.usual)}</span><span>${isCurrent ? "heading to" : "spent"} ${formatMoney(entry.projected)}</span></div></div>`).join("");
+  return `<div class="answer-headline">The biggest chance is <b>${escapeHtml(top.name)}</b>: about <b>${formatMoney(top.above)}</b> above usual.</div>${rows}
+    <div class="small insight-foot">Compared with your last ${monthsCounted} full month${monthsCounted === 1 ? "" : "s"}${isCurrent ? "; this month is scaled to a full month at today's pace" : ""}.</div>`;
+}
+
+function eatingOutAnswerHtml(stats, usualMonthly, isCurrent, scaleToFullMonth) {
+  if (!stats.count) return "";
+  const monthAmount = Math.round(stats.total * (isCurrent ? scaleToFullMonth : 1) * 100) / 100;
+  const usualLine = usualMonthly > 0 ? `<div class="answer-note">${trendPillHtml(monthAmount - usualMonthly, isCurrent ? `On pace for ${formatMoney(monthAmount)} (usually ${formatMoney(usualMonthly)})` : `${formatMoney(Math.abs(monthAmount - usualMonthly))} ${monthAmount > usualMonthly ? "more" : "less"} than usual`)}</div>` : "";
+  return `<div class="insight-stats"><div class="insight-stat"><span>Visits</span><b>${stats.count}</b></div><div class="insight-stat"><span>Average visit</span><b>${formatMoney(stats.average)}</b></div></div>
+    <div class="versus-net">${formatMoney(stats.total)} <span>on food and drink</span></div>
+    ${stats.topPlace ? `<div class="answer-headline">Most visited: <b>${escapeHtml(stats.topPlace)}</b> (${stats.topVisits} time${stats.topVisits === 1 ? "" : "s"})</div>` : ""}${usualLine}`;
 }
 
 // A donut chart: each slice is a category in its Spending color, bills in amber, transfers in gray; total in the middle.

@@ -216,7 +216,7 @@ function budgetsTileHtml(settings, month) {
   const cards = rows.map((row) => {
     const color = stateColor(row);
     const perDay = isCurrentMonth && row.left > 0 ? ` \u00b7 about ${formatMoney(row.left / daysLeftIncludingToday)} a day for ${daysLeftIncludingToday} day${daysLeftIncludingToday === 1 ? "" : "s"}` : "";
-    return `<div class="charge-row budget-card budget-${row.state}" data-budget-hold="${escapeHtml(row.category)}" style="--budget-color:${color};--category-color:${CATEGORY_COLORS[row.category] || "#9ca3af"}">
+    return `<div class="charge-row budget-card budget-${row.state}" data-budget-key="${escapeHtml(row.category)}" style="--budget-color:${color};--category-color:${CATEGORY_COLORS[row.category] || "#9ca3af"}">
       <div class="budget-head"><span class="budget-name"><i class="budget-dot"></i>${escapeHtml(row.name)}</span><span class="budget-amounts"><b>${formatMoney(row.spent)}</b> / ${formatMoney(row.limit)}</span></div>
       <div class="budget-track"><div class="budget-fill" style="width:${Math.min(100, row.percent)}%"></div>${isCurrentMonth ? `<i class="budget-pace" style="left:${monthPacePercent}%"></i>` : ""}</div>
       <div class="budget-foot"><span class="${row.left < 0 ? "negative" : ""}">${row.left >= 0 ? formatMoney(row.left) + " left" : formatMoney(-row.left) + " over"}${perDay}</span><b class="budget-percent">${statePill(row)}${row.percent}%</b></div>
@@ -226,9 +226,10 @@ function budgetsTileHtml(settings, month) {
   const totalLimit = rows.reduce((sum, row) => sum + row.limit, 0);
   const note = !rows.length ? "None set yet" : overCount ? `<span class="negative">${overCount} over budget</span>` : `<span class="positive">All on track</span>`;
   const totals = rows.length ? `<span class="budget-amounts"><b>${formatMoney(totalSpent)}</b> / ${formatMoney(totalLimit)}</span>` : "";
-  const hint = rows.length ? `<div class="small budget-hint">Hold a budget to change it, swipe it to delete.${isCurrentMonth ? " The thin line is today." : ""}</div>` : "";
+  const hint = rows.length ? `<div class="small budget-hint">Hold to change, hold and drag to move, swipe to delete.${isCurrentMonth ? " The thin line is today." : ""}</div>` : "";
   return `<details class="tile category-tile spending-accent budget-tile no-swipe-parent" style="--tile-accent:#8b9cf7"><summary><div class="tile-row"><b>Budgets</b>${totals}</div><div class="small">${note}</div></summary>
-    ${cards}<button class="budget-add" data-add-budget="yes">+ Add a budget</button>${hint}</details>`;
+    ${cards}<button class="budget-plan" data-plan-budgets="yes"><span class="budget-plan-icon">&#10024;</span><span><b>Help me plan my budgets</b><em>From your pay, bills and usual spending</em></span></button>
+    <button class="budget-add" data-add-budget="yes">+ Add a budget</button>${hint}</details>`;
 }
 
 // How much went to one category in a month (bills left out, like the budget bars).
@@ -280,6 +281,80 @@ function openBudgetSheet(category) {
   });
   document.body.appendChild(cover);
 }
+
+// ---- Budget planner: pay minus bills minus what you want to save = "everything else", split by what each category usually costs.
+// Uses the last full months of bank history (or this month if there are none yet). Every number can be changed in the sheet.
+function budgetPlannerData(settings) {
+  const store = loadTransactionStore();
+  const billMatches = matchBills(settings, store, loadBillMarks(), todayText());
+  const charges = nonBillCharges(settings, store, billMatches);
+  const thisMonth = todayText().slice(0, 7);
+  const fullMonths = fullMonthsOfHistory(recentYearMonths(previousYearMonth(thisMonth), 3), earliestTransactionDate(store), null);
+  const months = fullMonths.length ? fullMonths : [thisMonth];
+  const average = (amounts) => Math.round(amounts.reduce((sum, amount) => sum + amount, 0) / Math.max(1, amounts.length));
+  const billsInMonth = (yearMonth) => Object.values(store.transactions).filter((charge) => billMatches.billCharges[charge.transaction_id] && charge.date.startsWith(yearMonth) && charge.amount > 0).reduce((sum, charge) => sum + charge.amount, 0);
+  return { months, averages: categoryMonthlyAverages(charges, months), usualPay: average(months.map((yearMonth) => earnedInMonth(store, yearMonth, settings).total)),
+    usualBills: average(months.map(billsInMonth)), earnedThisMonth: earnedInMonth(store, thisMonth, settings).total };
+}
+
+function openBudgetPlanner() {
+  const settings = loadSettings();
+  const plan = budgetPlannerData(settings);
+  const typed = { pay: plan.usualPay, bills: plan.usualBills, save: 300 };
+  const monthsText = plan.months.length === 1 ? monthLabel(plan.months[0]).split(" ")[0] : `your last ${plan.months.length} full months`;
+  const cover = document.createElement("div");
+  cover.className = "date-cover category-picker filter-sheet planner-sheet";
+  const wholeDollars = (amount) => "$" + Math.round(amount).toLocaleString("en-US");
+  const moneyBox = (key, label) => `<label class="planner-field"><span>${label}</span><span class="add-pay-money"><i>$</i><input data-planner-input="${key}" type="number" inputmode="decimal" value="${typed[key]}"></span></label>`;
+  const suggestionRows = () => {
+    const everythingElse = Math.max(0, typed.pay - typed.bills - typed.save);
+    const suggestions = suggestBudgets(plan.averages, everythingElse);
+    return { everythingElse, suggestions, html: suggestions.map((entry) => `<div class="planner-row"><span><i style="background:${CATEGORY_COLORS[entry.category] || "#9ca3af"}"></i>${escapeHtml(entry.name)}</span><em>usually ${wholeDollars(entry.average)}</em><b>${wholeDollars(entry.suggested)}</b></div>`).join("") };
+  };
+  const drawResult = () => {
+    const result = suggestionRows();
+    const usualTotal = plan.averages.reduce((sum, entry) => sum + entry.average, 0);
+    const cutNeeded = Math.round(usualTotal - result.everythingElse);
+    cover.querySelector(".planner-result").innerHTML = `<div class="planner-total"><span>Left for everything else</span><b>${wholeDollars(result.everythingElse)}</b></div>
+      ${cutNeeded > 0 ? `<div class="planner-note">That's ${wholeDollars(cutNeeded)} less than you usually spend on these.</div>` : `<div class="planner-note is-good">That covers your usual spending with ${wholeDollars(-cutNeeded)} to spare.</div>`}
+      <div class="planner-list">${result.html || '<div class="small">No spending history yet.</div>'}</div>`;
+  };
+  cover.innerHTML = `<div class="date-box"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:#8b9cf7">&#10024;</span><span>Plan my budgets</span></div>
+    <div class="planner-chips"><span class="earn-chip">Earned this month ${wholeDollars(plan.earnedThisMonth)}</span><span class="earn-chip earn-chip-soft">Usual pay ${wholeDollars(plan.usualPay)}</span></div>
+    <div class="planner-grid">${moneyBox("pay", "Monthly pay")}${moneyBox("bills", "Bills and subs")}${moneyBox("save", "Save / month")}</div>
+    <div class="planner-result"></div>
+    <div class="small insight-foot">Based on ${monthsText}. A starting point, not financial advice: change any number above.</div>
+    <div class="choice-list filter-actions"><button class="choice-button is-wide is-apply" data-planner-apply><b>Use these budgets</b></button><button class="choice-button is-wide" data-planner-cancel><b>Cancel</b></button></div></div>`;
+  drawResult();
+  cover.addEventListener("input", (event) => {
+    const box = event.target.closest("[data-planner-input]");
+    if (!box) return;
+    typed[box.dataset.plannerInput] = parseFloat(box.value) || 0;
+    drawResult();
+  });
+  cover.addEventListener("click", (event) => {
+    if (event.target.closest("[data-planner-apply]")) {
+      const { suggestions } = suggestionRows();
+      const picked = suggestions.filter((entry) => entry.suggested > 0);
+      if (!picked.length) { showToast("Nothing to set yet: pay is less than bills and savings."); return; }
+      settings.category_budgets = Object.fromEntries(picked.map((entry) => [entry.category, entry.suggested]));
+      settings.budget_order = picked.map((entry) => entry.category);
+      saveSettings(settings);
+      cover.remove();
+      showSpendingKeepingOpen(settings);
+      showToast(`Budgets set for ${picked.length} categories.`);
+      return;
+    }
+    if (event.target.closest("[data-planner-cancel]") || event.target === cover) cover.remove();
+  });
+  document.body.appendChild(cover);
+}
+
+document.addEventListener("click", (event) => {
+  if (!event.target.closest("[data-plan-budgets]")) return;
+  event.preventDefault();
+  openBudgetPlanner();
+});
 
 function showSpendingKeepingOpen(settings) {
   const openTiles = [...document.querySelectorAll("#spending-main details")].map((tile) => tile.open);

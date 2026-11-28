@@ -1,6 +1,6 @@
 // Spending tools: search and filter, the daily pace line, budgets, merchant rules from one charge, and the recurring-charge detector.
 // Pure math. It never touches the page or the network.
-if (typeof require !== "undefined" && typeof categoryOf === "undefined") { var { categoryOf, merchantName, plainMerchantText, previousYearMonth, categoryDisplayName } = require("./spending.js"); }
+if (typeof require !== "undefined" && typeof categoryOf === "undefined") { var { categoryOf, merchantName, plainMerchantText, previousYearMonth, categoryDisplayName, monthlyBreakdown } = require("./spending.js"); }
 
 const SPENDING_PERIODS = [["shown", "Month shown"], ["this", "This month"], ["last", "Last month"], ["all", "All history"]];
 
@@ -140,7 +140,62 @@ function budgetRows(settings, monthBreakdown) {
     const spent = spentByCategory[category] || 0;
     const percent = Math.round((spent / limit) * 100);
     return { category, name: categoryDisplayName(category), limit, spent, percent, left: centsOf(limit - spent), state: percent > 100 ? "over" : percent >= 85 ? "near" : "ok" };
-  }).sort((first, second) => second.percent - first.percent);
+  }).sort((first, second) => {
+    // Your own order (set by dragging) wins; budgets not placed yet go after it, fullest first.
+    const order = settings.budget_order || [];
+    const firstPlace = order.includes(first.category) ? order.indexOf(first.category) : order.length;
+    const secondPlace = order.includes(second.category) ? order.indexOf(second.category) : order.length;
+    return firstPlace - secondPlace || second.percent - first.percent;
+  });
+}
+
+// ---- Budget planner: what each category usually costs, and a split of an "everything else" amount that follows it.
+// Average per category over the given months (a month with nothing in a category counts as $0 for it), biggest first.
+function categoryMonthlyAverages(charges, months) {
+  const totals = {};
+  for (const yearMonth of months) for (const entry of monthlyBreakdown(charges, yearMonth).categories) {
+    totals[entry.category] = totals[entry.category] || { category: entry.category, name: entry.name, total: 0 };
+    totals[entry.category].total += entry.total;
+  }
+  return Object.values(totals).map((entry) => ({ category: entry.category, name: entry.name, average: centsOf(entry.total / Math.max(1, months.length)) }))
+    .filter((entry) => entry.average > 0).sort((first, second) => second.average - first.average);
+}
+
+// Split an amount across categories in proportion to what they usually cost, in whole $5 steps, never more than the amount.
+function suggestBudgets(averages, everythingElseBudget) {
+  const usualTotal = averages.reduce((sum, entry) => sum + entry.average, 0);
+  if (!(usualTotal > 0) || !(everythingElseBudget > 0)) return averages.map((entry) => ({ ...entry, suggested: 0 }));
+  const suggestions = averages.map((entry) => ({ ...entry, suggested: Math.floor((entry.average / usualTotal) * everythingElseBudget / 5) * 5 }));
+  const leftOver = Math.floor((everythingElseBudget - suggestions.reduce((sum, entry) => sum + entry.suggested, 0)) / 5) * 5;
+  if (suggestions.length && leftOver > 0) suggestions[0].suggested += leftOver; // the round-down change goes to the biggest category
+  return suggestions;
+}
+
+// Where each budget lands at month end at today's pace (a finished month just uses what was spent).
+function budgetProjections(rows, daysSoFar, daysInMonth) {
+  return rows.map((row) => {
+    const projected = centsOf(daysSoFar < daysInMonth ? (row.spent / Math.max(1, daysSoFar)) * daysInMonth : row.spent);
+    return { ...row, projected, overBy: centsOf(Math.max(0, projected - row.limit)), underBy: centsOf(Math.max(0, row.limit - projected)) };
+  });
+}
+
+// Categories running above what they usually cost. A month still going is scaled up to a full month first.
+function categoriesAboveUsual(monthCategories, averages, scaleToFullMonth = 1) {
+  const usual = Object.fromEntries(averages.map((entry) => [entry.category, entry.average]));
+  return monthCategories.filter((entry) => usual[entry.category] > 0)
+    .map((entry) => ({ category: entry.category, name: entry.name, projected: centsOf(entry.total * scaleToFullMonth), usual: usual[entry.category] }))
+    .map((entry) => ({ ...entry, above: centsOf(entry.projected - entry.usual) }))
+    .filter((entry) => entry.above > 0).sort((first, second) => second.above - first.above);
+}
+
+// How many charges, the average one, and the place visited most (by count) for a list of charges.
+function visitStats(charges) {
+  const paid = charges.filter((charge) => charge.amount > 0);
+  const total = centsOf(paid.reduce((sum, charge) => sum + charge.amount, 0));
+  const visitsByPlace = {};
+  for (const charge of paid) visitsByPlace[merchantName(charge)] = (visitsByPlace[merchantName(charge)] || 0) + 1;
+  const [topPlace, topVisits] = Object.entries(visitsByPlace).sort((first, second) => second[1] - first[1])[0] || [null, 0];
+  return { count: paid.length, total, average: paid.length ? centsOf(total / paid.length) : 0, topPlace, topVisits };
 }
 
 // ---- Merchant rules: the words of a charge's merchant (up to three, no numbers) become a rule for every charge with that text.
@@ -216,4 +271,4 @@ function addRecurringToSettings(settings, candidate, payer) {
   else settings.monthly_bills_paid_from_checking = [...(settings.monthly_bills_paid_from_checking || []), item];
 }
 
-if (typeof module !== "undefined") module.exports = { fullMonthsOfHistory, earliestTransactionDate, earnedVersusSpent, spendingByAccount, recentYearMonths, spendingPieSlices, weekdayTotals, biggestCharges, monthEndOutlook, SPENDING_PERIODS, emptySpendingFilter, spendingFilterIsOn, filterCharges, chargeTotals, dailyPace, budgetRows, merchantRuleText, chargesWithText, applyMerchantRule, recurringCandidates, payerForAccount, addRecurringToSettings };
+if (typeof module !== "undefined") module.exports = { categoryMonthlyAverages, suggestBudgets, budgetProjections, categoriesAboveUsual, visitStats, fullMonthsOfHistory, earliestTransactionDate, earnedVersusSpent, spendingByAccount, recentYearMonths, spendingPieSlices, weekdayTotals, biggestCharges, monthEndOutlook, SPENDING_PERIODS, emptySpendingFilter, spendingFilterIsOn, filterCharges, chargeTotals, dailyPace, budgetRows, merchantRuleText, chargesWithText, applyMerchantRule, recurringCandidates, payerForAccount, addRecurringToSettings };
