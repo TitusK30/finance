@@ -112,6 +112,18 @@ function spendingByAccount(charges, yearMonth) {
   return Object.entries(totals).filter(([, total]) => total > 0).map(([accountId, total]) => ({ accountId, total })).sort((first, second) => second.total - first.total);
 }
 
+// Months the bank history fully covers: it must start by the 3rd of the month (a day or two can pass with no charges).
+// The month being looked at is always kept, even while it is still going.
+function fullMonthsOfHistory(months, earliestDate, monthShown) {
+  if (!earliestDate) return months.filter((yearMonth) => yearMonth === monthShown);
+  return months.filter((yearMonth) => yearMonth === monthShown || earliestDate <= yearMonth + "-03");
+}
+
+// The first date in the saved bank history.
+function earliestTransactionDate(store) {
+  return Object.values(store.transactions || {}).reduce((earliest, charge) => (!earliest || charge.date < earliest ? charge.date : earliest), null);
+}
+
 // The months before (and including) yearMonth, oldest first, for a trend chart.
 function recentYearMonths(yearMonth, howMany) {
   const months = [yearMonth];
@@ -202,4 +214,4 @@ function addRecurringToSettings(settings, candidate, payer) {
   else settings.monthly_bills_paid_from_checking = [...(settings.monthly_bills_paid_from_checking || []), item];
 }
 
-if (typeof module !== "undefined") module.exports = { earnedVersusSpent, spendingByAccount, recentYearMonths, spendingPieSlices, weekdayTotals, biggestCharges, monthEndOutlook, SPENDING_PERIODS, emptySpendingFilter, spendingFilterIsOn, filterCharges, chargeTotals, dailyPace, budgetRows, merchantRuleText, chargesWithText, applyMerchantRule, recurringCandidates, payerForAccount, addRecurringToSettings };
+if (typeof module !== "undefined") module.exports = { fullMonthsOfHistory, earliestTransactionDate, earnedVersusSpent, spendingByAccount, recentYearMonths, spendingPieSlices, weekdayTotals, biggestCharges, monthEndOutlook, SPENDING_PERIODS, emptySpendingFilter, spendingFilterIsOn, filterCharges, chargeTotals, dailyPace, budgetRows, merchantRuleText, chargesWithText, applyMerchantRule, recurringCandidates, payerForAccount, addRecurringToSettings };

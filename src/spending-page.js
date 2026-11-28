@@ -221,7 +221,6 @@ const SPENDING_QUESTIONS = [
   ["outlook", "&#128302;", "What's my daily average, and where will the month end?"],
   ["bycard", "&#128179;", "Which card or account did I spend the most on?"],
   ["trend", "&#128202;", "How does this month compare to my last 6 months?"],
-  ["saved", "&#127974;", "How much did I move to savings this month?"],
 ];
 
 function spendingQuestionsHtml({ settings, store, month, merchantRows, allCharges, charges, billsTotal, transfersNetOut, spentTotal, billsStillToPayTotal, savingsMoves, isBill }) {
@@ -238,9 +237,8 @@ function spendingQuestionsHtml({ settings, store, month, merchantRows, allCharge
     weekday: weekdayAnswerHtml(weekdayTotals(charges, yearMonth)),
     outlook: outlookAnswerHtml(monthEndOutlook(month.total, yearMonth, todayText()), monthlyBreakdown(charges, previousYearMonth(yearMonth)).total, yearMonth),
     bycard: byCardAnswerHtml(spendingByAccount(allCharges, yearMonth).map((entry) => ({ ...entry, name: cardNameForAccount(settings, store, entry.accountId) || "Other account" }))),
-    trend: trendAnswerHtml(recentYearMonths(yearMonth, 6).map((monthKey) => ({ yearMonth: monthKey,
+    trend: trendAnswerHtml(fullMonthsOfHistory(recentYearMonths(yearMonth, 6), earliestTransactionDate(store), yearMonth).map((monthKey) => ({ yearMonth: monthKey,
       total: Math.round((monthlyBreakdown(charges, monthKey).total + Object.values(store.transactions).filter((charge) => isBill(charge) && charge.date.startsWith(monthKey) && charge.amount > 0).reduce((sum, charge) => sum + charge.amount, 0)) * 100) / 100 })), yearMonth),
-    saved: savingsMoves.items.length ? savedAnswerHtml(savingsMoves, earnedSoFar) : "",
   };
   const bubbles = SPENDING_QUESTIONS.filter(([key]) => spendingAnswers[key]).map(([key, icon, question]) => `<button class="question-bubble" data-spending-question="${key}"><span class="question-icon">${icon}</span><span>${question}</span></button>`).join("");
   return bubbles ? `<div class="tile questions-tile"><div class="hero-label">Ask about ${monthLabel(yearMonth)}</div><div class="question-list">${bubbles}</div></div>` : "";
@@ -270,9 +268,7 @@ function byCardAnswerHtml(rows) {
     `<div class="small insight-foot">Everything charged to each card or paid from each account, bills included.</div>`;
 }
 
-function trendAnswerHtml(months, yearMonth) {
-  const firstWithSpending = months.findIndex((entry) => entry.total > 0);
-  const shown = firstWithSpending < 0 ? [] : months.slice(firstWithSpending);
+function trendAnswerHtml(shown, yearMonth) {
   if (shown.length < 2) return "";
   const biggest = Math.max(1, ...shown.map((entry) => entry.total));
   const earlier = shown.filter((entry) => entry.yearMonth !== yearMonth);
@@ -283,15 +279,7 @@ function trendAnswerHtml(months, yearMonth) {
   return `<div class="answer-headline">Your average over the ${earlier.length} month${earlier.length === 1 ? "" : "s"} before: <b>${formatMoney(average)}</b></div>
     <div class="weekday-chart" style="grid-template-columns:repeat(${shown.length}, 1fr)">${bars}</div>
     <div class="answer-note">${trendPillHtml(current - average, `${formatMoney(Math.abs(current - average))} ${current > average ? "above" : "below"} average${isCurrent ? " so far" : ""}`)}</div>
-    <div class="small insight-foot">Everything spent each month, bills included.${isCurrent ? " This month is still going." : ""}</div>`;
-}
-
-function savedAnswerHtml(savingsMoves, earnedSoFar) {
-  const netSaved = Math.round((savingsMoves.toSavings - savingsMoves.fromSavings) * 100) / 100;
-  const rateLine = earnedSoFar > 0 && netSaved > 0 ? `<div class="answer-headline">That's <b>${Math.round((netSaved / earnedSoFar) * 100)}%</b> of what you earned this month.</div>` : "";
-  return `${rateLine}<div class="insight-stats"><div class="insight-stat"><span>Into savings</span><b class="positive">+${formatMoney(savingsMoves.toSavings)}</b></div>
-      <div class="insight-stat"><span>Out of savings</span><b class="negative">&minus;${formatMoney(savingsMoves.fromSavings)}</b></div></div>
-    <div class="versus-net ${netSaved >= 0 ? "positive" : "negative"}">${netSaved >= 0 ? "+" : "&minus;"}${formatMoney(Math.abs(netSaved))} <span>net to savings</span></div>`;
+    <div class="small insight-foot">Everything spent each month, bills included. Only full months of bank history are counted${isCurrent ? "; this month is still going" : ""}.</div>`;
 }
 
 // A donut chart: each slice is a category in its Spending color, bills in amber, transfers in gray; total in the middle.
