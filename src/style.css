@@ -1043,12 +1043,38 @@ html, body { overflow-x: hidden; }
 /* Hold and drag to reorder: the held item pops up a little and casts a shadow, the others slide out of the way */
 #page-credit .other-card-row { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .drag-sibling { transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
-#page-credit .is-lifted { position: relative; z-index: 5; scale: 1.02; transition: box-shadow 0.2s ease; box-shadow: 0 16px 36px rgba(0, 0, 0, 0.5), 0 0 0 1px color-mix(in srgb, var(--tile-accent, #a78bfa) 60%, transparent); animation: lift-pop 0.28s ease; }
+.is-lifted { position: relative; z-index: 5; scale: 1.02; transition: box-shadow 0.2s ease; box-shadow: 0 16px 36px rgba(0, 0, 0, 0.5), 0 0 0 1px color-mix(in srgb, var(--tile-accent, #a78bfa) 60%, transparent); animation: lift-pop 0.28s ease; }
 #page-credit .other-card-row.is-lifted { border-radius: 12px; padding-left: 8px; padding-right: 8px; }
-#page-credit .is-lifted.is-settling { transition: transform 0.22s ease, box-shadow 0.22s ease; }
+.is-lifted.is-settling { transition: transform 0.22s ease, box-shadow 0.22s ease; }
 @keyframes lift-pop { 0% { scale: 1; } 55% { scale: 1.045; } 100% { scale: 1.02; } }
 /* The goal on each card: a line under the name and a "goal" label on the bar's middle tick */
 #page-credit .goal-line { font-size: 12px; color: var(--muted-text); margin-top: 2px; }
 #page-credit .goal-line b { color: var(--main-text); font-weight: 600; }
 #page-credit .target-bar { overflow: visible; margin-bottom: 18px; }
 .goal-tick-label { position: absolute; left: 50%; top: 13px; transform: translateX(-50%); font-size: 10px; color: var(--muted-text); letter-spacing: 0.04em; }
+
+/* ===== Points and benefits can be held (edit) and dragged (move) ===== */
+#page-rewards .rewards-tile { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.points-list, .benefit-list { display: grid; }
+/* ===== Card tile: calmer layout with one clear bar (at close, goal, limit) ===== */
+#page-credit .credit-subline { font-size: 12px; color: var(--muted-text); margin-top: 2px; }
+.credit-meter { --meter-now: #5fdcaa; margin: 14px 0 6px; padding: 12px 12px 10px; border-radius: 14px; background: rgba(255, 255, 255, 0.035); }
+.credit-meter.is-over { --meter-now: #e88b8b; }
+.meter-track { position: relative; height: 10px; border-radius: 5px; background: rgba(255, 255, 255, 0.07); margin: 6px 2px 14px; }
+.meter-fill { position: relative; height: 100%; border-radius: 5px; background: linear-gradient(90deg, color-mix(in srgb, var(--meter-now) 55%, transparent), var(--meter-now)); transform-origin: left center; animation: budget-grow 0.7s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.meter-fill::after { content: ""; position: absolute; right: -6px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; background: var(--meter-now); box-shadow: 0 0 0 3px var(--tile-background); }
+.meter-goal { position: absolute; left: var(--goal-at); top: -5px; bottom: -5px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: #eef0f3; }
+.meter-limit { position: absolute; right: 0; top: -5px; bottom: -5px; width: 2px; border-radius: 1px; background: rgba(255, 255, 255, 0.35); }
+.meter-break { position: absolute; left: 85%; top: -2px; bottom: -2px; width: 5px; margin-left: -2.5px; background: var(--tile-background); transform: skewX(-20deg); }
+.meter-legend { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+.meter-legend span { display: grid; gap: 2px; font-size: 11px; color: var(--muted-text); letter-spacing: 0.02em; min-width: 0; }
+.meter-legend span:nth-child(2) { text-align: center; }
+.meter-legend span:nth-child(3) { text-align: right; }
+.meter-legend em { font-style: normal; white-space: nowrap; }
+.meter-legend b { font-size: 15px; font-weight: 600; color: var(--main-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.meter-key { display: inline-block; vertical-align: middle; margin-right: 5px; }
+.key-now { width: 8px; height: 8px; border-radius: 50%; background: var(--meter-now); }
+.key-goal { width: 3px; height: 10px; border-radius: 2px; background: #eef0f3; }
+.key-limit { width: 2px; height: 10px; border-radius: 1px; background: rgba(255, 255, 255, 0.35); }
+.meter-over { margin-top: 8px; font-size: 13px; color: #f0a3a3; }
+#page-credit .big-pair { margin-top: 12px; }
