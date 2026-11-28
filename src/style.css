@@ -1392,3 +1392,13 @@ html, body { overflow-x: hidden; }
 #home-blocks .review-tile .negative { color: #f0a3a3; }
 #home-blocks .review-tile .remove-link { display: none; }
 #home-blocks .review-tile { cursor: pointer; -webkit-user-select: none; user-select: none; }
+/* Budgets: usual budgets vs a month's own plan */
+:is(#page-spending) .budget-source { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 10px 2px 0; font-size: 12px; color: var(--muted-text); }
+.budget-source > span { flex: 1 1 auto; }
+:is(#page-spending) .budget-source button { margin: 0; padding: 5px 10px; border-radius: 999px; border: 1px solid rgba(139, 156, 247, 0.4); background: rgba(139, 156, 247, 0.12); color: #c7cffc; font-size: 12px; font-weight: 600; }
+.budget-scope { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 4px 0 10px; padding: 4px; border-radius: 12px; background: rgba(0, 0, 0, 0.25); }
+.filter-sheet .budget-scope button { margin: 0; padding: 9px 6px; border-radius: 9px; border: 0; background: transparent; color: var(--muted-text); font-size: 13px; font-weight: 600; }
+.filter-sheet .budget-scope button.is-on { background: rgba(255, 255, 255, 0.1); color: var(--main-text); }
+.planner-save-as { margin: 12px 0 4px; }
+.planner-save-as > span { display: block; margin: 0 2px 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted-text); }
+.planner-save-as .pay-segment { margin: 0; }

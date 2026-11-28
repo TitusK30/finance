@@ -136,10 +136,32 @@ function recentYearMonths(yearMonth, howMany) {
 // ---- Budgets per month: settings.monthly_budgets = { "YYYY-MM": { CATEGORY: monthly limit } }. A month uses its own set,
 // else the latest earlier one, else the older single settings.category_budgets. So a plan for next month starts on its 1st,
 // and past months keep the budgets they had.
+// Usual budgets (settings.usual_budgets = { since: "YYYY-MM", budgets: {...} }): from that month on, a month without its own
+// plan uses your usual set instead of the last month's plan, so a one-off month (holidays) does not carry forward.
+function budgetSourceForMonth(settings, yearMonth) {
+  const monthly = settings.monthly_budgets || {};
+  if (monthly[yearMonth]) return "month";
+  const usual = settings.usual_budgets;
+  if (usual && usual.since && yearMonth >= usual.since) return "usual";
+  return "carried";
+}
+
 function budgetsForMonth(settings, yearMonth) {
   const monthly = settings.monthly_budgets || {};
+  const source = budgetSourceForMonth(settings, yearMonth);
+  if (source === "month") return { ...monthly[yearMonth] };
+  if (source === "usual") return { ...settings.usual_budgets.budgets };
   const startingMonth = Object.keys(monthly).filter((key) => key <= yearMonth).sort().pop();
   return { ...(startingMonth ? monthly[startingMonth] : settings.category_budgets || {}) };
+}
+
+// Saves your usual budgets. The first time, months before fromMonth keep what they had (their sets are saved first).
+function setUsualBudgets(settings, budgets, fromMonth) {
+  if (!settings.usual_budgets) {
+    settings.monthly_budgets = { ...(settings.monthly_budgets || {}) };
+    if (!Object.keys(settings.monthly_budgets).length && Object.keys(settings.category_budgets || {}).length) settings.monthly_budgets["0000-00"] = { ...settings.category_budgets };
+  }
+  settings.usual_budgets = { since: (settings.usual_budgets || {}).since || fromMonth, budgets: { ...budgets } };
 }
 
 // Saves a month's budgets; that set is used from that month on, until a later month has its own.
@@ -302,4 +324,4 @@ function monthReviewFacts(rows, comparison) {
   return { bestBudget: byUse[0] || null, worstBudget: byUse.length > 1 ? byUse[byUse.length - 1] : null, biggestUp: ups[0] || null, biggestDown: downs[0] || null };
 }
 
-if (typeof module !== "undefined") module.exports = { monthReviewFacts, budgetsForMonth, setBudgetsForMonth, categoryMonthlyAverages, suggestBudgets, budgetProjections, categoriesAboveUsual, visitStats, fullMonthsOfHistory, earliestTransactionDate, earnedVersusSpent, spendingByAccount, recentYearMonths, spendingPieSlices, weekdayTotals, biggestCharges, monthEndOutlook, SPENDING_PERIODS, emptySpendingFilter, spendingFilterIsOn, filterCharges, chargeTotals, dailyPace, budgetRows, merchantRuleText, chargesWithText, applyMerchantRule, recurringCandidates, payerForAccount, addRecurringToSettings };
+if (typeof module !== "undefined") module.exports = { monthReviewFacts, budgetSourceForMonth, setUsualBudgets, budgetsForMonth, setBudgetsForMonth, categoryMonthlyAverages, suggestBudgets, budgetProjections, categoriesAboveUsual, visitStats, fullMonthsOfHistory, earliestTransactionDate, earnedVersusSpent, spendingByAccount, recentYearMonths, spendingPieSlices, weekdayTotals, biggestCharges, monthEndOutlook, SPENDING_PERIODS, emptySpendingFilter, spendingFilterIsOn, filterCharges, chargeTotals, dailyPace, budgetRows, merchantRuleText, chargesWithText, applyMerchantRule, recurringCandidates, payerForAccount, addRecurringToSettings };
