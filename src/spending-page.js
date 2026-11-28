@@ -189,6 +189,8 @@ document.addEventListener("click", (event) => {
   }, () => {});
 });
 
+const REVIEW_HIDDEN_KEY = "finance_review_hidden_month"; // swipe the card away to hide it until next month (this phone only)
+
 // ---- Month in review (Home, the first 7 days of a month): last month's earned, spent and net, the best and worst budget,
 // and the categories that moved most against the month before. Tap it to open that month on Spending.
 function showMonthReview(settings) {
@@ -197,7 +199,7 @@ function showMonthReview(settings) {
   const thisMonth = todayText().slice(0, 7);
   const reviewedMonth = previousYearMonth(thisMonth);
   const hasMonth = Object.values(store.transactions).some((charge) => charge.date.startsWith(reviewedMonth));
-  if (Number(todayText().slice(8, 10)) > 7 || !hasMonth) { box.innerHTML = ""; return; }
+  if (Number(todayText().slice(8, 10)) > 7 || !hasMonth || localStorage.getItem(REVIEW_HIDDEN_KEY) === thisMonth) { box.innerHTML = ""; return; }
   const billMatches = matchBills(settings, store, loadBillMarks(), todayText());
   const charges = nonBillCharges(settings, store, billMatches);
   const isBill = (charge) => Boolean(billMatches.billCharges[charge.transaction_id]);
@@ -218,15 +220,22 @@ function showMonthReview(settings) {
     facts.biggestUp ? factRow("&#9650;", `Up most vs ${previousName}`, `${escapeHtml(facts.biggestUp.name)} +${wholeDollars(facts.biggestUp.difference)}`, "negative") : "",
     facts.biggestDown ? factRow("&#9660;", `Down most vs ${previousName}`, `${escapeHtml(facts.biggestDown.name)} ${wholeDollars(facts.biggestDown.difference)}`, "positive") : "",
   ].join("");
-  box.innerHTML = `<button class="tile review-tile" data-open-review="${reviewedMonth}">
+  box.innerHTML = `<div class="tile review-tile" role="button" data-open-review="${reviewedMonth}">
     <div class="review-head"><span class="review-badge">&#128198;</span><div><div class="small">Month in review</div><b class="review-title">${monthName}</b></div><span class="review-open">See ${monthName.slice(0, 3)} &#8250;</span></div>
     <div class="review-stats"><div><span>Earned</span><b>${wholeDollars(earned)}</b></div><div><span>Spent</span><b>${wholeDollars(spent)}</b></div><div><span>${net >= 0 ? "Left over" : "Short"}</span><b class="${net >= 0 ? "positive" : "negative"}">${net >= 0 ? "+" : ""}${wholeDollars(net)}</b></div></div>
-    ${rows ? `<div class="review-rows">${rows}</div>` : ""}</button>`;
+    ${rows ? `<div class="review-rows">${rows}</div>` : ""}<button class="remove-link" data-hide-review="${thisMonth}" data-swipe-label="Hide">hide</button></div>`;
 }
 
 document.addEventListener("click", (event) => {
+  const hideButton = event.target.closest("[data-hide-review]");
+  if (hideButton) {
+    localStorage.setItem(REVIEW_HIDDEN_KEY, hideButton.dataset.hideReview);
+    document.getElementById("month-review").innerHTML = "";
+    showToast("Month in review hidden until next month.");
+    return;
+  }
   const reviewTile = event.target.closest("[data-open-review]");
-  if (!reviewTile) return;
+  if (!reviewTile || event.target.closest(".swipe-delete") || reviewTile.classList.contains("swiped")) return;
   spendingMonthShown = reviewTile.dataset.openReview;
   const settings = loadSettings();
   showSpendingPage(settings);

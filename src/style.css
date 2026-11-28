@@ -1390,3 +1390,5 @@ html, body { overflow-x: hidden; }
 .review-row b { text-align: right; font-weight: 600; }
 #home-blocks .review-tile .positive { color: #7fe3bb; }
 #home-blocks .review-tile .negative { color: #f0a3a3; }
+#home-blocks .review-tile .remove-link { display: none; }
+#home-blocks .review-tile { cursor: pointer; -webkit-user-select: none; user-select: none; }
