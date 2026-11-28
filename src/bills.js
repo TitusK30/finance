@@ -129,4 +129,26 @@ function matchBills(settings, store, userMarks = [], todayText = "9999-12-31") {
   return { billCharges, byMonth };
 }
 
-if (typeof module !== "undefined") module.exports = { matchBills, recurringBills, billMarkKey, textMatches };
+// Price changes on your bills and subscriptions. One counts only when the last two charges matched to the item agree
+// with each other (within 2 cents), differ from the amount you set by at least $0.50 but no more than 30%, and the newest
+// is from the last 45 days. A one-off charge that shares a name (an Amazon order near a subscription's day) almost never
+// lands twice in a row at the same new price, so it is not flagged. Bills that change every month, refill-style items
+// and items with several days a month are skipped. dismissed: ["Name|12.34"] changes you said to ignore.
+function priceChanges(billMatches, todayText, dismissed = []) {
+  const chargesByBill = {};
+  for (const month of Object.values(billMatches.byMonth)) for (const { bill, charge } of month.seen) {
+    if (bill.varies || bill.anyDay || bill.days.length > 1) continue;
+    (chargesByBill[bill.name] = chargesByBill[bill.name] || { bill, charges: [] }).charges.push(charge);
+  }
+  return Object.values(chargesByBill).map(({ bill, charges }) => {
+    const [previous, latest] = charges.sort((first, second) => first.date.localeCompare(second.date)).slice(-2);
+    if (!previous || !latest || dayNumber(todayText) - dayNumber(latest.date) > 45) return null;
+    const difference = Math.round((latest.amount - bill.amount) * 100) / 100;
+    if (Math.abs(latest.amount - previous.amount) > 0.02) return null;
+    if (Math.abs(difference) < 0.5 || Math.abs(difference) > bill.amount * 0.3) return null;
+    if (dismissed.includes(`${bill.name}|${latest.amount.toFixed(2)}`)) return null;
+    return { name: bill.name, kind: bill.kind, setAmount: bill.amount, newAmount: latest.amount, difference, firstDate: previous.date, latestDate: latest.date };
+  }).filter(Boolean);
+}
+
+if (typeof module !== "undefined") module.exports = { priceChanges, matchBills, recurringBills, billMarkKey, textMatches };

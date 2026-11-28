@@ -70,7 +70,7 @@ function showBalances(settings) {
 }
 
 // ---- Customize Home: the order of the blocks and which are hidden live in settings.home_layout.
-const HOME_BLOCK_NAMES = { outlook: "Left to spend", earned: "Earned this month", transfer: "Savings transfer advice", balances: "Balances", score: "Credit score", cards: "Credit cards", chart: "Checking chart", calendar: "Next 40 days" }; // this order is the default Home order
+const HOME_BLOCK_NAMES = { review: "Month in review (first week of a month)", outlook: "Left to spend", earned: "Earned this month", transfer: "Savings transfer advice", balances: "Balances", score: "Credit score", cards: "Credit cards", chart: "Checking chart", calendar: "Next 40 days" }; // this order is the default Home order
 // A saved layout ({ order, hidden }) checked against the known blocks; new blocks join at the end.
 function blockLayoutOf(savedLayout, blockNames) {
   const layout = savedLayout || {};
@@ -81,6 +81,8 @@ function homeLayoutOf(settings) {
   const layout = blockLayoutOf(settings.home_layout, HOME_BLOCK_NAMES);
   // Earned this month moved here from Spending: a saved Home order without it gets it right under Left to spend.
   const savedOrder = (settings.home_layout || {}).order || [];
+  // Month in review is new: a saved Home order without it gets it at the top.
+  if (savedOrder.length && !savedOrder.includes("review")) layout.order = ["review", ...layout.order.filter((key) => key !== "review")];
   if (savedOrder.length && !savedOrder.includes("earned")) {
     layout.order = layout.order.filter((key) => key !== "earned");
     layout.order.splice(layout.order.indexOf("outlook") + 1, 0, "earned");
@@ -99,7 +101,7 @@ function applyHomeLayout(settings) {
 }
 
 // Icon and color for each Home block in the Customize sheet.
-const HOME_BLOCK_LOOKS = { outlook: ["&#128181;", "#4ade80"], earned: ["&#128176;", "#34d399"], balances: ["&#128176;", "#5aa2ff"], score: ["&#128200;", "#a78bfa"], transfer: ["&#128257;", "#2dd4bf"], chart: ["&#128202;", "#5aa2ff"], cards: ["&#128179;", "#fb923c"], calendar: ["&#128467;&#65039;", "#f472b6"] };
+const HOME_BLOCK_LOOKS = { review: ["&#128198;", "#8b9cf7"], outlook: ["&#128181;", "#4ade80"], earned: ["&#128176;", "#34d399"], balances: ["&#128176;", "#5aa2ff"], score: ["&#128200;", "#a78bfa"], transfer: ["&#128257;", "#2dd4bf"], chart: ["&#128202;", "#5aa2ff"], cards: ["&#128179;", "#fb923c"], calendar: ["&#128467;&#65039;", "#f472b6"] };
 
 // Customize Home: drag a row by its handle to move it, flip the switch to show or hide it. Changes apply right away.
 function openCustomizeHome() {
@@ -495,6 +497,7 @@ function showEverything() {
   showBalances(settings);
   try { showMonthOutlook(settings); } catch (error) { document.getElementById("month-outlook").innerHTML = ""; }
   try { showHomeEarned(settings); } catch (error) { document.getElementById("home-earned").innerHTML = ""; }
+  try { showMonthReview(settings); } catch (error) { document.getElementById("month-review").innerHTML = ""; }
   showTransferAdvice(settings, forecast);
   showBalanceChart(settings, forecast);
   showCards(settings);
@@ -511,7 +514,7 @@ document.getElementById("settings-file-input").addEventListener("change", async 
   const incomingSettings = JSON.parse(await chosenFile.text());
   // Keep what you typed into the Rewards and HSA pages if the file doesn't have it.
   const previousSettings = loadSettings();
-  for (const sectionName of ["rewards", "card_benefits", "hsa", "retirement", "credit_utilization", "overtime", "pto", "car_loan", "loans", "todo_items", "savings_goals", "net_worth_history", "credit_scores", "annual_card_fees", "card_expirations", "other_cards", "account_masks", "card_masks", "hidden_tabs", "expected_money", "transfers_ignore_text", "merchant_rules", "transaction_categories", "category_budgets", "other_points", "home_layout", "spending_layout", "card_order", "points_order", "budget_order", "budget_plan", "monthly_budgets", "save_this_month", "planner_layout", "planner_scenarios", "card_earn_rates", "card_value", "optional_monthly_variable_spending_allowance"]) {
+  for (const sectionName of ["rewards", "card_benefits", "hsa", "retirement", "credit_utilization", "overtime", "pto", "car_loan", "loans", "todo_items", "savings_goals", "net_worth_history", "credit_scores", "annual_card_fees", "card_expirations", "other_cards", "account_masks", "card_masks", "hidden_tabs", "expected_money", "transfers_ignore_text", "merchant_rules", "transaction_categories", "category_budgets", "other_points", "home_layout", "spending_layout", "card_order", "points_order", "budget_order", "budget_plan", "monthly_budgets", "save_this_month", "planner_layout", "optional_monthly_variable_spending_allowance"]) {
     if (!incomingSettings[sectionName] && previousSettings) incomingSettings[sectionName] = previousSettings[sectionName];
   }
   keepBankAndTypedData(incomingSettings, previousSettings);

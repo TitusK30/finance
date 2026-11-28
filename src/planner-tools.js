@@ -24,13 +24,6 @@ function workCost(amount, rates) {
   return { hours: per(rates.perHour), days: per(rates.perDay), overtimeHours: per(rates.perOvertimeHour), shareOfCheck: rates.perCheck > 0 ? Math.round((amount / rates.perCheck) * 100) : null };
 }
 
-// Which card to use for a purchase. Each option: { key, name, earnRate (points per $), roomUnderGoal, payDate, daysUntilPaid }.
-// Cards that keep you under your goal come first, then the most rewards, then the longest wait before you pay.
-function rankCardsForPurchase(options, amount, centsPerPoint = 1) {
-  return options.map((option) => ({ ...option, fitsGoal: option.roomUnderGoal >= amount, rewardValue: roundPlannerMoney((amount * (option.earnRate || 1) * centsPerPoint) / 100) }))
-    .sort((first, second) => Number(second.fitsGoal) - Number(first.fitsGoal) || second.rewardValue - first.rewardValue || second.daysUntilPaid - first.daysUntilPaid);
-}
-
 // Days between two "YYYY-MM-DD" dates.
 function daysBetweenDates(fromDate, toDate) {
   return Math.round((new Date(toDate + "T00:00:00Z") - new Date(fromDate + "T00:00:00Z")) / 86400000);
@@ -60,13 +53,6 @@ function monthsToReach(remaining, perMonth) {
   return Math.ceil(remaining / perMonth);
 }
 
-// Is a card worth its annual fee? Credits you used plus the points you earn in a year, against the fee.
-function cardWorth(fee, creditsUsed, pointsPerYear, centsPerPoint) {
-  const pointsValue = roundPlannerMoney(((pointsPerYear || 0) * (centsPerPoint || 0)) / 100);
-  const value = roundPlannerMoney((creditsUsed || 0) + pointsValue);
-  return { pointsValue, value, net: roundPlannerMoney(value - (fee || 0)) };
-}
-
 // Monday to Friday days from one date to another, both included.
 function workdaysBetween(startDate, endDate) {
   let count = 0;
@@ -76,4 +62,4 @@ function workdaysBetween(startDate, endDate) {
   return count;
 }
 
-if (typeof module !== "undefined") module.exports = { payRates, workCost, rankCardsForPurchase, daysBetweenDates, saveUpByAmount, saveUpByDate, monthsToReach, cardWorth, workdaysBetween };
+if (typeof module !== "undefined") module.exports = { payRates, workCost, daysBetweenDates, saveUpByAmount, saveUpByDate, monthsToReach, workdaysBetween };

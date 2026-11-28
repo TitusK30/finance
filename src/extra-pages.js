@@ -581,7 +581,8 @@ function showPtoPage(settings) {
       <button class="remove-link" data-remove-pto="${position}">remove</button></div>`;
   }).join("");
   document.getElementById("page-pto").innerHTML = `<h2>Work time off</h2>${blocks || `<div class="tile small">Nothing listed. Add PTO, sick time, comp time or anything you track in hours.</div>`}
-    <button id="add-pto-button">Add item</button>`;
+    <button id="add-pto-button">Add item</button>
+    <button class="pto-plan-button" data-open-tool="timeoff" style="--tool-color:#38bdf8"><span class="planner-tile-icon">&#127958;&#65039;</span><span><b>Plan time off + a trip</b><em>Hours left after the days off, and how to pay for the trip</em></span><span class="planner-tool-chevron">&#8250;</span></button>`;
 }
 
 document.addEventListener("click", (event) => {
@@ -686,8 +687,47 @@ function showBillsTotal(settings) {
     <button id="bills-filter-button" class="filter-chip${filterOn ? " is-on" : ""}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>Filter</button></div>`;
   document.getElementById("bills-total").innerHTML = nothingAddedYet
     ? `<div class="tile"><div class="small">No bills or subscriptions yet. Add them in Settings → Set up in the app.</div></div>`
-    : `${filterRow}<div class="tile bills-total-tile"><div class="small">${filterOn ? "Matching your filter" : "All bills and subscriptions"}</div><div class="huge-number">${formatMoney(monthlyTotal)} / month</div></div>`;
+    : `${filterRow}<div class="tile bills-total-tile"><div class="small">${filterOn ? "Matching your filter" : "All bills and subscriptions"}</div><div class="huge-number">${formatMoney(monthlyTotal)} / month</div></div>${billPriceChangesHtml(settings)}`;
 }
+
+// ---- Price changes: a bill or subscription charged at a new price twice in a row (see priceChanges in bills.js).
+const PRICE_DISMISSED_KEY = "finance_price_changes_ignored";
+function billPriceChangesHtml(settings) {
+  let dismissed = [];
+  try { dismissed = JSON.parse(localStorage.getItem(PRICE_DISMISSED_KEY)) || []; } catch (error) { dismissed = []; }
+  const changes = priceChanges(matchBills(settings, loadTransactionStore(), loadBillMarks(), todayText()), todayText(), dismissed);
+  if (!changes.length) return "";
+  const shortDay = (dateText) => new Date(dateText + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return `<div class="tile price-change-tile"><div class="price-change-title">&#128200; Price change${changes.length === 1 ? "" : "s"}</div>${changes.map((change) => {
+    const wentUp = change.difference > 0;
+    return `<div class="price-change-row"><div class="tile-row"><b>${escapeHtml(change.name)}</b><b class="${wentUp ? "negative" : "positive"}">${wentUp ? "&#9650; +" : "&#9660; -"}${formatMoney(Math.abs(change.difference))}</b></div>
+      <div class="small">You set ${formatMoney(change.setAmount)}; charged ${formatMoney(change.newAmount)} on ${shortDay(change.firstDate)} and ${shortDay(change.latestDate)}</div>
+      <div class="price-change-actions"><button class="price-change-apply" data-price-update="${escapeHtml(change.kind)}|${escapeHtml(change.name)}|${change.newAmount}">Update to ${formatMoney(change.newAmount)}</button><button class="price-change-ignore" data-price-ignore="${escapeHtml(change.name)}|${change.newAmount.toFixed(2)}">Ignore</button></div></div>`;
+  }).join("")}</div>`;
+}
+
+document.addEventListener("click", (event) => {
+  const updateButton = event.target.closest("[data-price-update]");
+  const ignoreButton = event.target.closest("[data-price-ignore]");
+  if (!updateButton && !ignoreButton) return;
+  if (ignoreButton) {
+    let dismissed = [];
+    try { dismissed = JSON.parse(localStorage.getItem(PRICE_DISMISSED_KEY)) || []; } catch (error) { dismissed = []; }
+    localStorage.setItem(PRICE_DISMISSED_KEY, JSON.stringify([...dismissed, ignoreButton.dataset.priceIgnore]));
+    showBillsTotal(loadSettings());
+    showToast("Ignored. It will show again if the price changes again.");
+    return;
+  }
+  const [kind, name, newAmount] = updateButton.dataset.priceUpdate.split("|");
+  const settings = loadSettings();
+  const list = kind === "bill" ? settings.monthly_bills_paid_from_checking : settings.subscriptions_charged_to_cards;
+  const item = list.find((entry) => entry.name === name);
+  if (!item) return;
+  item.amount = Number(newAmount);
+  saveSettings(settings);
+  showEverything();
+  showToast(`${name} is now ${formatMoney(item.amount)} a month.`);
+});
 
 // The filter sheet: tap chips to pick cards or accounts and a time range, then Show.
 function openBillsFilter(settings) {

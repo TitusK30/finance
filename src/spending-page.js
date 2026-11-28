@@ -189,6 +189,51 @@ document.addEventListener("click", (event) => {
   }, () => {});
 });
 
+// ---- Month in review (Home, the first 7 days of a month): last month's earned, spent and net, the best and worst budget,
+// and the categories that moved most against the month before. Tap it to open that month on Spending.
+function showMonthReview(settings) {
+  const box = document.getElementById("month-review");
+  const store = loadTransactionStore();
+  const thisMonth = todayText().slice(0, 7);
+  const reviewedMonth = previousYearMonth(thisMonth);
+  const hasMonth = Object.values(store.transactions).some((charge) => charge.date.startsWith(reviewedMonth));
+  if (Number(todayText().slice(8, 10)) > 7 || !hasMonth) { box.innerHTML = ""; return; }
+  const billMatches = matchBills(settings, store, loadBillMarks(), todayText());
+  const charges = nonBillCharges(settings, store, billMatches);
+  const isBill = (charge) => Boolean(billMatches.billCharges[charge.transaction_id]);
+  const transfers = transfersInMonth(store, reviewedMonth, settings, isBill);
+  const monthCharges = monthlyBreakdown(charges, reviewedMonth);
+  const billsPaid = Object.values(store.transactions).filter((charge) => isBill(charge) && charge.date.startsWith(reviewedMonth) && charge.amount > 0).reduce((sum, charge) => sum + charge.amount, 0);
+  const earned = earnedInMonth(store, reviewedMonth, settings).total;
+  const spent = monthCharges.total + billsPaid + transfers.totalOut - transfers.totalIn;
+  const net = earned - spent;
+  const facts = monthReviewFacts(budgetRows(settings, monthCharges), monthComparison(charges, reviewedMonth));
+  const monthName = monthLabel(reviewedMonth).split(" ")[0];
+  const previousName = monthLabel(previousYearMonth(reviewedMonth)).split(" ")[0].slice(0, 3);
+  const wholeDollars = (amount) => (amount < 0 ? "-$" : "$") + Math.round(Math.abs(amount)).toLocaleString("en-US");
+  const factRow = (icon, label, text, tone = "") => `<div class="review-row"><span class="review-icon">${icon}</span><span class="review-label">${label}</span><b class="${tone}">${text}</b></div>`;
+  const rows = [
+    facts.bestBudget ? factRow("&#127942;", "Best budget", `${escapeHtml(facts.bestBudget.name)} &middot; ${facts.bestBudget.percent}% used`, "positive") : "",
+    facts.worstBudget ? factRow(facts.worstBudget.percent > 100 ? "&#9888;&#65039;" : "&#128202;", facts.worstBudget.percent > 100 ? "Over budget" : "Closest to its limit", `${escapeHtml(facts.worstBudget.name)} &middot; ${facts.worstBudget.percent}%`, facts.worstBudget.percent > 100 ? "negative" : "") : "",
+    facts.biggestUp ? factRow("&#9650;", `Up most vs ${previousName}`, `${escapeHtml(facts.biggestUp.name)} +${wholeDollars(facts.biggestUp.difference)}`, "negative") : "",
+    facts.biggestDown ? factRow("&#9660;", `Down most vs ${previousName}`, `${escapeHtml(facts.biggestDown.name)} ${wholeDollars(facts.biggestDown.difference)}`, "positive") : "",
+  ].join("");
+  box.innerHTML = `<button class="tile review-tile" data-open-review="${reviewedMonth}">
+    <div class="review-head"><span class="review-badge">&#128198;</span><div><div class="small">Month in review</div><b class="review-title">${monthName}</b></div><span class="review-open">See ${monthName.slice(0, 3)} &#8250;</span></div>
+    <div class="review-stats"><div><span>Earned</span><b>${wholeDollars(earned)}</b></div><div><span>Spent</span><b>${wholeDollars(spent)}</b></div><div><span>${net >= 0 ? "Left over" : "Short"}</span><b class="${net >= 0 ? "positive" : "negative"}">${net >= 0 ? "+" : ""}${wholeDollars(net)}</b></div></div>
+    ${rows ? `<div class="review-rows">${rows}</div>` : ""}</button>`;
+}
+
+document.addEventListener("click", (event) => {
+  const reviewTile = event.target.closest("[data-open-review]");
+  if (!reviewTile) return;
+  spendingMonthShown = reviewTile.dataset.openReview;
+  const settings = loadSettings();
+  showSpendingPage(settings);
+  showPage("spending");
+  showToast(`Showing ${monthLabel(spendingMonthShown).split(" ")[0]} on Spending.`);
+});
+
 // ---- Earned this month (on Home, under Left to spend): pay deposits, paychecks typed in by hand, and the add-paycheck form.
 function earnedTileHtml(settings, store, yearMonth) {
   const isCurrentMonth = yearMonth === todayText().slice(0, 7);

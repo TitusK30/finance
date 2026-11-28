@@ -293,4 +293,13 @@ function addRecurringToSettings(settings, candidate, payer) {
   else settings.monthly_bills_paid_from_checking = [...(settings.monthly_bills_paid_from_checking || []), item];
 }
 
-if (typeof module !== "undefined") module.exports = { budgetsForMonth, setBudgetsForMonth, categoryMonthlyAverages, suggestBudgets, budgetProjections, categoriesAboveUsual, visitStats, fullMonthsOfHistory, earliestTransactionDate, earnedVersusSpent, spendingByAccount, recentYearMonths, spendingPieSlices, weekdayTotals, biggestCharges, monthEndOutlook, SPENDING_PERIODS, emptySpendingFilter, spendingFilterIsOn, filterCharges, chargeTotals, dailyPace, budgetRows, merchantRuleText, chargesWithText, applyMerchantRule, recurringCandidates, payerForAccount, addRecurringToSettings };
+// Month in review: the budget that went best and worst (by share used) and the categories that moved most against the
+// month before. rows = budgetRows for the month; comparison = monthComparison for the month.
+function monthReviewFacts(rows, comparison) {
+  const byUse = [...rows].sort((first, second) => first.percent - second.percent);
+  const ups = comparison.hasPrevious ? comparison.categories.filter((entry) => entry.difference > 0).sort((first, second) => second.difference - first.difference) : [];
+  const downs = comparison.hasPrevious ? comparison.categories.filter((entry) => entry.difference < 0).sort((first, second) => first.difference - second.difference) : [];
+  return { bestBudget: byUse[0] || null, worstBudget: byUse.length > 1 ? byUse[byUse.length - 1] : null, biggestUp: ups[0] || null, biggestDown: downs[0] || null };
+}
+
+if (typeof module !== "undefined") module.exports = { monthReviewFacts, budgetsForMonth, setBudgetsForMonth, categoryMonthlyAverages, suggestBudgets, budgetProjections, categoriesAboveUsual, visitStats, fullMonthsOfHistory, earliestTransactionDate, earnedVersusSpent, spendingByAccount, recentYearMonths, spendingPieSlices, weekdayTotals, biggestCharges, monthEndOutlook, SPENDING_PERIODS, emptySpendingFilter, spendingFilterIsOn, filterCharges, chargeTotals, dailyPace, budgetRows, merchantRuleText, chargesWithText, applyMerchantRule, recurringCandidates, payerForAccount, addRecurringToSettings };
