@@ -109,7 +109,7 @@ Tap **↻** (or open the app after 30 minutes away).
 
 ## What is in the app
 
-Menu: **Home**, **Spending**, **Cards**, **Bills**, **Tasks**, **Goals**, **Planner**, **HSA**, **PTO**, **Loans**, **Set up**, **Settings**. Open it with the top-left button or a swipe from the left edge. Tabs you do not use can be hidden in Set up. **Customize Home** (bottom of Home) and **Customize Spending** (bottom of Spending): drag a block by its handle to move it, and flip its switch to show or hide it. The Spending search box has a round x that clears the word in one tap.
+Menu: **Home**, **Spending**, **Cards**, **Bills**, **Tasks**, **Goals**, **Planner**, **HSA**, **PTO**, **Loans**, **Set up**, **Settings**. Open it with the top-left button or a swipe from the left edge. Tabs you do not use can be hidden in Set up. **Customize Home** (bottom of Home), **Customize Spending** (bottom of Spending) and **Customize Planner** (bottom of Planner): drag a block by its handle to move it, and flip its switch to show or hide it. The Spending search box has a round x that clears the word in one tap.
 
 | Page | What it gives you |
 |---|---|
@@ -118,7 +118,7 @@ Menu: **Home**, **Spending**, **Cards**, **Bills**, **Tasks**, **Goals**, **Plan
 | **Cards** | Each card's utilization plan (how much you can spend before its statement closes to stay under your target), expiry and annual fee, your other cards, and rewards points and card benefits. Hold a card and drag it to a new spot (it lifts and the others slide aside); each card shows one bar: the fill is where the statement is heading at close, the white tick is your goal and the end is the credit limit (the legend shows goal and limit); hold the bar to give that card its own goal (a percent or a dollar amount); hold its bottom line to change expiry and annual fee; hold an other card to edit it, hold and drag to reorder, swipe to delete, or tap **+ Add other card**. A card benefit can be on a credit card or on **Other**. Points and benefits: hold to change, hold and drag to move, swipe to delete. Changes show in Set up too |
 | **Bills** | Bills from checking and subscriptions on cards, with one monthly total. **Filter** picks cards/accounts and a part of the month, and sorts by date (1st to end or end to 1st), name A to Z, or amount (high to low or low to high) |
 | **Goals** | Savings goals with a finish-by-date planner |
-| **Planner** | Overtime planner and a what-if simulator |
+| **Planner** | A picture of checking for the next 60 days (gray line as things stand, colored line with your plan, dashed line your floor, the lowest point marked), **Safe to spend** (the most you could spend in one go today and stay above your floor, plus in a week, after payday and the best day in the next 30), then two folding tools: **Can I buy it?** (add a purchase) and **Overtime** (add hours, with quick hour buttons). Both add to one plan that the picture and Safe to spend follow. **Customize Planner** at the bottom moves or hides blocks |
 | **Tasks, HSA, PTO, Loans** | Dated to-dos, HSA and PTO numbers (the HSA page also takes money you expect to put in or pay out on a date, and shows the balance after each), loan payoff |
 | **Set up** | Every setting, in sections (Basics, Paycheck, Cards, Bills and more) |
 | **Settings** | Load a settings file, export a backup, back up and restore spending history, update the app, refresh, connect to the relay, show linked accounts, undo the last refresh, PIN |
