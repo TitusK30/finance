@@ -415,6 +415,14 @@ function showSpendingPage(settings) {
     <div class="bar"><div class="bar-fill" style="width:${Math.round((merchant.amount / biggestMerchant) * 100)}%"></div></div></div>`).join("");
 
   const recurringTile = isCurrentMonthShown ? recurringTileHtml(settings, store) : "";
+  // A finished month gets one small line at the bottom: what came in and what was left (or overspent).
+  let monthResultLine = "";
+  if (spendingMonthShown !== todayText().slice(0, 7)) {
+    const earnedThatMonth = earnedInMonth(store, spendingMonthShown, settings).total;
+    const netThatMonth = Math.round((earnedThatMonth - everythingElseTotal - billsTotal) * 100) / 100;
+    monthResultLine = `<div class="month-result"><span class="month-result-item"><i class="dot dot-earned-past"></i>Earned <b>${formatMoney(earnedThatMonth)}</b></span>
+      <span class="month-result-item">Net <b class="${netThatMonth >= 0 ? "positive" : "negative"}">${netThatMonth >= 0 ? "+" : "&minus;"}${formatMoney(Math.abs(netThatMonth))}</b></span><i class="month-result-line ${netThatMonth >= 0 ? "is-good" : "is-bad"}"></i></div>`;
+  }
   const heroTile = `<div class="tile spend-hero"><div class="hero-label">${spendingMonthShown === todayText().slice(0, 7) ? "Total spent this month" : `Total spent in ${monthLabel(spendingMonthShown).split(" ")[0]}`}</div>
       <div class="huge-number">${moneyHtml(Math.round((everythingElseTotal + billsTotal) * 100) / 100)}</div>
       <div class="split-bar"><div class="split-bills" style="width:${billsSharePercent}%"></div></div>
@@ -422,7 +430,7 @@ function showSpendingPage(settings) {
         <div class="spend-split-card"><div class="spend-split-label"><span class="dot dot-bills"></span>Bills and subscriptions</div><div class="split-number">${formatMoney(billsTotal)}</div></div>
         <div class="spend-split-card"><div class="spend-split-label"><span class="dot dot-else"></span>Everything else</div><div class="split-number">${formatMoney(everythingElseTotal)}</div>${month.pendingTotal > 0 ? `<div class="spend-split-note">incl. ${formatMoney(month.pendingTotal)} pending</div>` : ""}</div>
       </div>
-      ${stillToPayLine}</div>`;
+      ${stillToPayLine}${monthResultLine}</div>`;
   // Every block by its key; Customize Spending decides the order and which are shown.
   const spendingBlocks = { hero: heroTile, budgets: budgetsTileHtml(settings, month), pending: pendingTile, categories: categoryRows,
     bills: billsTile, transfers: transfersTile, savings: savingsTile, recurring: recurringTile,

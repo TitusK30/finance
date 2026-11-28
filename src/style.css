@@ -1134,3 +1134,15 @@ html, body { overflow-x: hidden; }
 .versus-track i { display: block; height: 100%; border-radius: 6px; background: var(--versus-color); transform-origin: left center; animation: budget-grow 0.7s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
 .versus-net { font-size: 22px; font-weight: 700; margin: 8px 0 14px; font-variant-numeric: tabular-nums; }
 .versus-net span { font-size: 14px; font-weight: 500; color: var(--muted-text); }
+
+/* Finished month: a small earned / net line at the bottom of Total spent, with a line that draws itself in */
+.month-result { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 12px; padding: 10px 2px 2px; font-size: 13px; color: var(--muted-text); animation: month-result-in 0.5s ease 0.15s backwards; }
+.month-result-item b { margin-left: 4px; font-size: 15px; color: var(--main-text); font-variant-numeric: tabular-nums; }
+.month-result-item b.positive { color: #5fdcaa; }
+.month-result-item b.negative { color: #f0a3a3; }
+.dot-earned-past { background: #5fdcaa; }
+.month-result-line { position: absolute; left: 0; right: 0; top: 0; height: 2px; border-radius: 1px; transform-origin: left center; animation: month-result-draw 0.9s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.month-result-line.is-good { background: linear-gradient(90deg, transparent, #5fdcaa 40%, transparent); }
+.month-result-line.is-bad { background: linear-gradient(90deg, transparent, #f0a3a3 40%, transparent); }
+@keyframes month-result-draw { from { transform: scaleX(0); opacity: 0; } }
+@keyframes month-result-in { from { opacity: 0; transform: translateY(4px); } }
