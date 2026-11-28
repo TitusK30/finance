@@ -350,8 +350,8 @@ function showSpendingPage(settings) {
   // Money moved to or from your savings (found by the savings words in Set up). Not spending, just shown here.
   const savingsMoves = savingsMovesInMonth(store, spendingMonthShown, settings);
   const netToSavings = Math.round((savingsMoves.toSavings - savingsMoves.fromSavings) * 100) / 100;
-  const savingsRows = savingsMoves.items.map((move) => openRowHtml(dateBadgeHtml(move.date), escapeHtml(merchantName(move)), (move.amount > 0 ? "to savings" : "from savings") + (move.pending ? ' <span class="pending-tag">pending</span>' : ""), `<span class="amount-nowrap">${formatMoney(Math.abs(move.amount))}</span>`)).join("");
-  const savingsTile = savingsMoves.items.length ? `<details class="tile category-tile spending-accent" style="--tile-accent:var(--accent)"><summary><div class="tile-row"><b>Savings</b><b>${netToSavings >= 0 ? "+" : "&minus;"}${formatMoney(Math.abs(netToSavings))}</b></div>
+  const savingsRows = savingsMoves.items.map((move) => openRowHtml(dateBadgeHtml(move.date), escapeHtml(merchantName(move)), (move.amount > 0 ? "to savings" : "from savings") + (move.pending ? ' <span class="pending-tag">pending</span>' : ""), `<span class="amount-nowrap ${move.amount > 0 ? "positive" : "negative"}">${move.amount > 0 ? "+" : "&minus;"}${formatMoney(Math.abs(move.amount))}</span>`)).join(""); // into savings is +green, out of savings is -red
+  const savingsTile = savingsMoves.items.length ? `<details class="tile category-tile spending-accent" style="--tile-accent:${netToSavings >= 0 ? "var(--good)" : "var(--bad)"}"><summary><div class="tile-row"><b>Savings</b><b class="${netToSavings >= 0 ? "positive" : "negative"}">${netToSavings >= 0 ? "+" : "&minus;"}${formatMoney(Math.abs(netToSavings))}</b></div>
     <div class="small">${formatMoney(savingsMoves.toSavings)} in · ${formatMoney(savingsMoves.fromSavings)} out · not counted as spending</div></summary>${savingsRows}</details>` : "";
 
   const biggestMerchant = Math.max(1, ...month.topMerchants.map((merchant) => merchant.amount));
