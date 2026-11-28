@@ -344,8 +344,17 @@ function openBudgetPlanner() {
     const categoryRows = result.suggestions.map((entry) => `<div class="planner-row" data-plan-category="${escapeHtml(entry.category)}"><span><i style="background:${CATEGORY_COLORS[entry.category] || "#9ca3af"}"></i>${escapeHtml(entry.name)}${entry.isSetByYou ? '<small class="planner-yours">yours</small>' : ""}</span><em>usually ${wholeDollars(entry.average)}</em><b>${wholeDollars(entry.suggested)}</b></div>`).join("");
     const scheduledRows = plan.scheduled.map((fee) => `<div class="planner-row planner-oneoff is-scheduled"><span><i class="planner-emoji">&#128197;</i>${escapeHtml(fee.name)}<small class="planner-yours">scheduled</small></span><em>${monthName(monthKey).slice(0, 3)} ${fee.day}</em><b>${wholeDollars(fee.amount)}</b></div>`).join("");
     const extraRows = state.extras.map((extra, position) => `<div class="planner-row planner-oneoff" data-plan-extra="${position}"><span><i class="planner-emoji">${(ONE_TIME_KINDS.find(([kind]) => kind === extra.kind) || ONE_TIME_KINDS[3])[2]}</i>${escapeHtml(extra.name)}</span><em>one time</em><b>${wholeDollars(extra.amount)}</b></div>`).join("");
-    cover.querySelector(".planner-result").innerHTML = `<div class="planner-total"><span>Left for everything else</span><b>${wholeDollars(result.everythingElse)}</b></div>
-      ${shortBy > 0 ? `<div class="planner-note">That's ${wholeDollars(shortBy)} less than you usually spend on these.</div>` : `<div class="planner-note is-good">That covers your usual spending with ${wholeDollars(-shortBy)} to spare.</div>`}
+    // Live tally: what the category amounts add up to against what is left, pinned while you scroll and edit.
+    const plannedTotal = result.suggestions.reduce((sum, entry) => sum + entry.suggested, 0);
+    const setByYouTotal = result.suggestions.filter((entry) => entry.isSetByYou).reduce((sum, entry) => sum + entry.suggested, 0);
+    const notPlanned = Math.round(result.everythingElse - plannedTotal);
+    const filledPercent = result.everythingElse > 0 ? Math.min(100, (plannedTotal / result.everythingElse) * 100) : (plannedTotal > 0 ? 100 : 0);
+    cover.querySelector(".planner-result").innerHTML = `<div class="planner-total${notPlanned < 0 ? " is-over" : ""}">
+        <div class="planner-total-top"><span>Left for everything else</span><b>${wholeDollars(result.everythingElse)}</b></div>
+        <div class="planner-tally-bar"><i style="width:${filledPercent}%"></i></div>
+        <div class="planner-tally"><span>Planned <b>${wholeDollars(plannedTotal)}</b>${setByYouTotal > 0 ? ` <em>(yours ${wholeDollars(setByYouTotal)})</em>` : ""}</span><span>${notPlanned < 0 ? `Over by <b>${wholeDollars(-notPlanned)}</b>` : `<b>${wholeDollars(notPlanned)}</b> not planned`}</span></div>
+      </div>
+      ${notPlanned < 0 ? `<div class="planner-note">Your amounts add up to ${wholeDollars(-notPlanned)} more than what's left. Lower a category, or change pay, bills or savings.</div>` : shortBy > 0 ? `<div class="planner-note">That's ${wholeDollars(shortBy)} less than you usually spend on these.</div>` : `<div class="planner-note is-good">That covers your usual spending with ${wholeDollars(-shortBy)} to spare.</div>`}
       <div class="planner-list">${categoryRows || '<div class="small">No spending history yet.</div>'}</div>
       <div class="planner-subhead">One-time costs in ${monthName(monthKey)}${result.scheduledTotal + result.extrasTotal > 0 ? ` <b>${wholeDollars(result.scheduledTotal + result.extrasTotal)}</b>` : ""}</div>
       <div class="planner-list">${scheduledRows}${extraRows}${scheduledRows || extraRows ? "" : '<div class="small planner-empty">No annual fees due this month.</div>'}</div>
