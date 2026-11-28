@@ -750,6 +750,7 @@ function showExtraPages(settings) {
   showSetupPage(settings);
   showTrackingPages(settings);
   showOvertimePlanner(settings);
+  showPlannerTools(settings);
   applyPlannerLayout(settings);
 }
 

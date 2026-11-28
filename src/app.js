@@ -385,7 +385,7 @@ function showWhatIf(settings) {
   const purchaseRows = whatIfPurchases.map((purchase, position) => {
     const payerName = purchase.paid_with === "checking" ? "checking" : settings.credit_cards[purchase.paid_with].display_name;
     return `<div class="tile entry-tile entry-out"><span class="timeline-icon timeline-out">&#8595;</span>
-      <div class="entry-body"><b>${purchase.label}</b><div class="small">${formatDate(purchase.date)} &middot; ${payerName}</div></div>
+      <div class="entry-body"><b>${purchase.label}</b><div class="small">${formatDate(purchase.date)} &middot; ${payerName}${workCost(purchase.amount, plannerPayRates(settings)).hours !== null ? ` &middot; ${workCost(purchase.amount, plannerPayRates(settings)).hours} hrs of work` : ""}</div></div>
       <b class="negative">-${formatMoney(purchase.amount)}</b>
       <button class="remove-link" data-whatif-remove data-position="${position}">remove</button></div>`;
   }).join("");
@@ -511,7 +511,7 @@ document.getElementById("settings-file-input").addEventListener("change", async 
   const incomingSettings = JSON.parse(await chosenFile.text());
   // Keep what you typed into the Rewards and HSA pages if the file doesn't have it.
   const previousSettings = loadSettings();
-  for (const sectionName of ["rewards", "card_benefits", "hsa", "retirement", "credit_utilization", "overtime", "pto", "car_loan", "loans", "todo_items", "savings_goals", "net_worth_history", "credit_scores", "annual_card_fees", "card_expirations", "other_cards", "account_masks", "card_masks", "hidden_tabs", "expected_money", "transfers_ignore_text", "merchant_rules", "transaction_categories", "category_budgets", "other_points", "home_layout", "spending_layout", "card_order", "points_order", "budget_order", "budget_plan", "monthly_budgets", "save_this_month", "planner_layout", "optional_monthly_variable_spending_allowance"]) {
+  for (const sectionName of ["rewards", "card_benefits", "hsa", "retirement", "credit_utilization", "overtime", "pto", "car_loan", "loans", "todo_items", "savings_goals", "net_worth_history", "credit_scores", "annual_card_fees", "card_expirations", "other_cards", "account_masks", "card_masks", "hidden_tabs", "expected_money", "transfers_ignore_text", "merchant_rules", "transaction_categories", "category_budgets", "other_points", "home_layout", "spending_layout", "card_order", "points_order", "budget_order", "budget_plan", "monthly_budgets", "save_this_month", "planner_layout", "planner_scenarios", "card_earn_rates", "card_value", "optional_monthly_variable_spending_allowance"]) {
     if (!incomingSettings[sectionName] && previousSettings) incomingSettings[sectionName] = previousSettings[sectionName];
   }
   keepBankAndTypedData(incomingSettings, previousSettings);

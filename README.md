@@ -118,7 +118,7 @@ Menu: **Home**, **Spending**, **Cards**, **Bills**, **Tasks**, **Goals**, **Plan
 | **Cards** | Each card's utilization plan (how much you can spend before its statement closes to stay under your target), expiry and annual fee, your other cards, and rewards points and card benefits. Hold a card and drag it to a new spot (it lifts and the others slide aside); each card shows one bar: the fill is where the statement is heading at close, the white tick is your goal and the end is the credit limit (the legend shows goal and limit); hold the bar to give that card its own goal (a percent or a dollar amount); hold its bottom line to change expiry and annual fee; hold an other card to edit it, hold and drag to reorder, swipe to delete, or tap **+ Add other card**. A card benefit can be on a credit card or on **Other**. Points and benefits: hold to change, hold and drag to move, swipe to delete. Changes show in Set up too |
 | **Bills** | Bills from checking and subscriptions on cards, with one monthly total. **Filter** picks cards/accounts and a part of the month, and sorts by date (1st to end or end to 1st), name A to Z, or amount (high to low or low to high) |
 | **Goals** | Savings goals with a finish-by-date planner |
-| **Planner** | Two folding tools: **Can I buy it?** (add a purchase and see what checking does) and **Overtime** (add hours, with quick hour buttons). **Customize Planner** at the bottom moves or hides blocks |
+| **Planner** | Two folding tools: **Can I buy it?** (add a purchase and see what checking does, plus what it costs in work hours) and **Overtime** (add hours, with quick hour buttons). Under them, tool tiles (each shows one live line; tap to open): **Which card?** (under your goal, most rewards, longest wait to pay; set earn rates per card), **Best day to buy** (buy today vs the day after each card closes), **Price in work hours**, **Overtime math** (hours into money toward goals and loans, or the hours a price needs), **Saved plans** (save, load and compare sets of purchases and overtime), **Save up for it** (per paycheck or by a date; make it a goal), **Pay a card early** (what to pay before close to land under your goal), **Extra on a loan**, **Cut subscriptions** (tick the ones to cancel), **Keep or cancel a card** (fee vs credits used and points earned) and **Time off + trip** (PTO hours left and how to pay for it; add the trip to that month's budget plan). **Customize Planner** at the bottom moves or hides blocks |
 | **Tasks, HSA, PTO, Loans** | Dated to-dos, HSA and PTO numbers (the HSA page also takes money you expect to put in or pay out on a date, and shows the balance after each), loan payoff |
 | **Set up** | Every setting, in sections (Basics, Paycheck, Cards, Bills and more) |
 | **Settings** | Load a settings file, export a backup, back up and restore spending history, update the app, refresh, connect to the relay, show linked accounts, undo the last refresh, PIN |
@@ -271,6 +271,8 @@ src/loan.js              loan math (car, mortgage, any other)
 src/tracking*.js         goals, to-dos, credit score
 src/extra-pages.js       bills, rewards, HSA, PTO pages
 src/loans-page.js        Loans tab: one chip per loan, All overview, add and edit
+src/planner-tools.js     Planner tool math (cards, work hours, saving up, card worth)
+src/planner-page.js      Planner tool tiles and their sheets
 src/gestures.js          swipe to delete, hold to edit, menu swipe
 relay/worker.mjs         Cloudflare Worker
 finance_settings.example.json   fake data showing the file format
