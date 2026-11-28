@@ -321,13 +321,15 @@ function openBudgetPlanner() {
     plan = budgetPlannerData(settings, monthKey);
     const saved = (settings.budget_plan || {})[monthKey] || {};
     if (draftsByMonth[monthKey]) { state = draftsByMonth[monthKey]; return; }
-    state = draftsByMonth[monthKey] = { pay: saved.pay ?? plan.autoPay, bills: saved.bills ?? plan.autoBills, save: saved.save ?? 300, setByYou: { ...(saved.setByYou || {}) }, extras: [...(saved.extras || [])] };
+    state = draftsByMonth[monthKey] = { pay: saved.pay ?? plan.autoPay, bills: saved.bills ?? plan.autoBills, save: saved.save ?? 300, setByYou: { ...(saved.setByYou || {}) }, held: { ...(saved.held || {}) }, extras: [...(saved.extras || [])] };
   };
+  const categoryIsYours = (entry) => entry.category in state.setByYou;
   const totals = () => {
     const scheduledTotal = plan.scheduled.reduce((sum, fee) => sum + fee.amount, 0);
     const extrasTotal = state.extras.reduce((sum, extra) => sum + extra.amount, 0);
     const everythingElse = Math.max(0, state.pay - state.bills - state.save - scheduledTotal - extrasTotal);
-    return { everythingElse, scheduledTotal, extrasTotal, suggestions: suggestBudgets(plan.averages, everythingElse, state.setByYou) };
+    // After your first change, the other categories hold still (state.held), so the total moves by exactly what you change.
+    return { everythingElse, scheduledTotal, extrasTotal, suggestions: suggestBudgets(plan.averages, everythingElse, { ...state.held, ...state.setByYou }) };
   };
   const cover = document.createElement("div");
   cover.className = "date-cover category-picker filter-sheet planner-sheet";
@@ -341,18 +343,19 @@ function openBudgetPlanner() {
     const result = totals();
     const usualTotal = plan.averages.reduce((sum, entry) => sum + entry.average, 0);
     const shortBy = Math.round(usualTotal - result.everythingElse);
-    const categoryRows = result.suggestions.map((entry) => `<div class="planner-row" data-plan-category="${escapeHtml(entry.category)}"><span><i style="background:${CATEGORY_COLORS[entry.category] || "#9ca3af"}"></i>${escapeHtml(entry.name)}${entry.isSetByYou ? '<small class="planner-yours">yours</small>' : ""}</span><em>usually ${wholeDollars(entry.average)}</em><b>${wholeDollars(entry.suggested)}</b></div>`).join("");
+    const categoryRows = result.suggestions.map((entry) => `<div class="planner-row" data-plan-category="${escapeHtml(entry.category)}"><span><i style="background:${CATEGORY_COLORS[entry.category] || "#9ca3af"}"></i>${escapeHtml(entry.name)}${categoryIsYours(entry) ? '<small class="planner-yours">yours</small>' : ""}</span><em>usually ${wholeDollars(entry.average)}</em><b>${wholeDollars(entry.suggested)}</b></div>`).join("");
     const scheduledRows = plan.scheduled.map((fee) => `<div class="planner-row planner-oneoff is-scheduled"><span><i class="planner-emoji">&#128197;</i>${escapeHtml(fee.name)}<small class="planner-yours">scheduled</small></span><em>${monthName(monthKey).slice(0, 3)} ${fee.day}</em><b>${wholeDollars(fee.amount)}</b></div>`).join("");
     const extraRows = state.extras.map((extra, position) => `<div class="planner-row planner-oneoff" data-plan-extra="${position}"><span><i class="planner-emoji">${(ONE_TIME_KINDS.find(([kind]) => kind === extra.kind) || ONE_TIME_KINDS[3])[2]}</i>${escapeHtml(extra.name)}</span><em>one time</em><b>${wholeDollars(extra.amount)}</b></div>`).join("");
     // Live tally: what the category amounts add up to against what is left, pinned while you scroll and edit.
     const plannedTotal = result.suggestions.reduce((sum, entry) => sum + entry.suggested, 0);
-    const setByYouTotal = result.suggestions.filter((entry) => entry.isSetByYou).reduce((sum, entry) => sum + entry.suggested, 0);
+    const setByYouTotal = result.suggestions.filter(categoryIsYours).reduce((sum, entry) => sum + entry.suggested, 0);
     const notPlanned = Math.round(result.everythingElse - plannedTotal);
     const filledPercent = result.everythingElse > 0 ? Math.min(100, (plannedTotal / result.everythingElse) * 100) : (plannedTotal > 0 ? 100 : 0);
     cover.querySelector(".planner-result").innerHTML = `<div class="planner-total${notPlanned < 0 ? " is-over" : ""}">
-        <div class="planner-total-top"><span>Left for everything else</span><b>${wholeDollars(result.everythingElse)}</b></div>
+        <div class="planner-total-pair"><div><span>Left for everything else</span><b>${wholeDollars(result.everythingElse)}</b></div><div class="planner-plan-total"><span>Your plan total</span><b>${wholeDollars(plannedTotal)}</b></div></div>
         <div class="planner-tally-bar"><i style="width:${filledPercent}%"></i></div>
-        <div class="planner-tally"><span>Planned <b>${wholeDollars(plannedTotal)}</b>${setByYouTotal > 0 ? ` <em>(yours ${wholeDollars(setByYouTotal)})</em>` : ""}</span><span>${notPlanned < 0 ? `Over by <b>${wholeDollars(-notPlanned)}</b>` : `<b>${wholeDollars(notPlanned)}</b> not planned`}</span></div>
+        <div class="planner-tally"><span>${setByYouTotal > 0 ? `<em>You set ${wholeDollars(setByYouTotal)}</em>` : "Hold a category to change it"}</span><span>${notPlanned < 0 ? `Over by <b>${wholeDollars(-notPlanned)}</b>` : notPlanned === 0 ? "<b>Every dollar planned</b>" : `<b>${wholeDollars(notPlanned)}</b> not planned`}</span></div>
+        ${Object.keys(state.held).length && Math.abs(notPlanned) >= 5 ? `<button class="planner-resplit" data-planner-resplit>Fit the others to ${wholeDollars(result.everythingElse)}</button>` : ""}
       </div>
       ${notPlanned < 0 ? `<div class="planner-note">Your amounts add up to ${wholeDollars(-notPlanned)} more than what's left. Lower a category, or change pay, bills or savings.</div>` : shortBy > 0 ? `<div class="planner-note">That's ${wholeDollars(shortBy)} less than you usually spend on these.</div>` : `<div class="planner-note is-good">That covers your usual spending with ${wholeDollars(-shortBy)} to spare.</div>`}
       <div class="planner-list">${categoryRows || '<div class="small">No spending history yet.</div>'}</div>
@@ -363,7 +366,7 @@ function openBudgetPlanner() {
   const drawAll = () => {
     cover.innerHTML = `<div class="date-box"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:#8b9cf7">&#10024;</span><span>Plan my budgets</span></div>
       <div class="planner-top"></div><div class="planner-result"></div>
-      <div class="small insight-foot">Hold a category to set it yourself; the rest re-splits. Usual amounts come from ${plan.months.length === 1 ? monthLabel(plan.months[0]).split(" ")[0] : `your last ${plan.months.length} full months`}. A starting point, not financial advice.</div>
+      <div class="small insight-foot">Hold a category to change it; the others stay put, so your plan total moves by the same amount. "Fit the others" spreads what's left over them. Usual amounts come from ${plan.months.length === 1 ? monthLabel(plan.months[0]).split(" ")[0] : `your last ${plan.months.length} full months`}. A starting point, not financial advice.</div>
       <div class="choice-list filter-actions"><button class="choice-button is-wide is-apply" data-planner-apply><b>Use these budgets</b></button><button class="choice-button is-wide" data-planner-cancel><b>Cancel</b></button></div></div>`;
     drawTop();
     drawResult();
@@ -373,10 +376,12 @@ function openBudgetPlanner() {
     const entry = totals().suggestions.find((suggestion) => suggestion.category === category);
     openSetupItemSheet({
       title: `${entry.name} budget`, icon: "&#127919;", accent: CATEGORY_COLORS[category] || "#8b9cf7", saveLabel: "Set",
-      fields: [{ id: "amount", label: `Amount for ${monthName(monthKey)} ($, empty goes back to automatic; usually ${wholeDollars(entry.average)})`, isMoney: true, value: entry.isSetByYou ? entry.suggested : "" }],
+      fields: [{ id: "amount", label: `Amount for ${monthName(monthKey)} ($; usually ${wholeDollars(entry.average)})`, isMoney: true, value: entry.suggested }],
       save: (values) => {
-        if (Number.isNaN(values.amount)) { delete state.setByYou[category]; return; }
-        if (values.amount < 0) return "Type an amount of 0 or more.";
+        if (!(values.amount >= 0)) return "Type an amount of 0 or more.";
+        // Hold every other category at what it shows now, so only this one changes and the total moves by the same amount.
+        totals().suggestions.forEach((suggestion) => { if (!(suggestion.category in state.setByYou)) state.held[suggestion.category] = suggestion.suggested; });
+        delete state.held[category];
         state.setByYou[category] = Math.round(values.amount);
       },
     }, () => { drawResult(); showToast(`${entry.name} updated.`); });
@@ -425,12 +430,13 @@ function openBudgetPlanner() {
     const monthButton = event.target.closest("[data-planner-month]");
     if (monthButton) { monthKey = monthButton.dataset.plannerMonth; loadMonth(); drawTop(); drawResult(); showToast(`Planning ${monthName(monthKey)}.`); return; }
     if (event.target.closest("[data-planner-add-oneoff]")) { editOneTime(null); return; }
+    if (event.target.closest("[data-planner-resplit]")) { state.held = {}; drawResult(); showToast("Fit the other categories to what's left."); return; }
     if (event.target.closest("[data-planner-apply]")) {
       const picked = totals().suggestions.filter((entry) => entry.suggested > 0);
       if (!picked.length) { showToast("Nothing to set yet: pay is less than bills, savings and one-time costs."); return; }
       settings.category_budgets = Object.fromEntries(picked.map((entry) => [entry.category, entry.suggested]));
       settings.budget_order = picked.map((entry) => entry.category);
-      settings.budget_plan = { ...(settings.budget_plan || {}), [monthKey]: { pay: state.pay, bills: state.bills, save: state.save, setByYou: state.setByYou, extras: state.extras } };
+      settings.budget_plan = { ...(settings.budget_plan || {}), [monthKey]: { pay: state.pay, bills: state.bills, save: state.save, setByYou: state.setByYou, held: state.held, extras: state.extras } };
       saveSettings(settings);
       cover.remove();
       showSpendingKeepingOpen(settings);

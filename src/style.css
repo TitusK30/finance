@@ -1196,3 +1196,11 @@ html, body { overflow-x: hidden; }
 .planner-total.is-over .planner-tally span:last-child, .planner-total.is-over .planner-tally span:last-child b { color: #f87171; }
 .planner-total .planner-tally b { font-size: 12px; }
 .planner-tally span { white-space: nowrap; }
+.planner-total-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.planner-total-pair > div { display: flex; flex-direction: column; gap: 2px; }
+.planner-total-pair span { font-size: 12px; color: var(--muted-text); }
+.planner-total-pair b { font-size: 22px; font-variant-numeric: tabular-nums; }
+.planner-plan-total { text-align: right; align-items: flex-end; }
+.planner-plan-total b { color: #4ade80; }
+.planner-total.is-over .planner-plan-total b { color: #f87171; }
+.planner-sheet .planner-resplit { width: 100%; margin: 10px 0 0; padding: 8px; border-radius: 10px; border: 0; background: rgba(139, 156, 247, 0.16); color: #b8c2fb; font-size: 13px; font-weight: 600; }
