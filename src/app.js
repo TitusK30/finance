@@ -70,7 +70,7 @@ function showBalances(settings) {
 }
 
 // ---- Customize Home: the order of the blocks and which are hidden live in settings.home_layout.
-const HOME_BLOCK_NAMES = { outlook: "Left to spend", transfer: "Savings transfer advice", balances: "Balances", score: "Credit score", cards: "Credit cards", chart: "Checking chart", calendar: "Next 40 days" }; // this order is the default Home order
+const HOME_BLOCK_NAMES = { outlook: "Left to spend", earned: "Earned this month", transfer: "Savings transfer advice", balances: "Balances", score: "Credit score", cards: "Credit cards", chart: "Checking chart", calendar: "Next 40 days" }; // this order is the default Home order
 // A saved layout ({ order, hidden }) checked against the known blocks; new blocks join at the end.
 function blockLayoutOf(savedLayout, blockNames) {
   const layout = savedLayout || {};
@@ -78,7 +78,14 @@ function blockLayoutOf(savedLayout, blockNames) {
   return { order: [...savedOrder, ...Object.keys(blockNames).filter((key) => !savedOrder.includes(key))], hidden: (layout.hidden || []).filter((key) => blockNames[key]) };
 }
 function homeLayoutOf(settings) {
-  return blockLayoutOf(settings.home_layout, HOME_BLOCK_NAMES);
+  const layout = blockLayoutOf(settings.home_layout, HOME_BLOCK_NAMES);
+  // Earned this month moved here from Spending: a saved Home order without it gets it right under Left to spend.
+  const savedOrder = (settings.home_layout || {}).order || [];
+  if (savedOrder.length && !savedOrder.includes("earned")) {
+    layout.order = layout.order.filter((key) => key !== "earned");
+    layout.order.splice(layout.order.indexOf("outlook") + 1, 0, "earned");
+  }
+  return layout;
 }
 
 function applyHomeLayout(settings) {
@@ -92,7 +99,7 @@ function applyHomeLayout(settings) {
 }
 
 // Icon and color for each Home block in the Customize sheet.
-const HOME_BLOCK_LOOKS = { outlook: ["&#128181;", "#4ade80"], balances: ["&#128176;", "#5aa2ff"], score: ["&#128200;", "#a78bfa"], transfer: ["&#128257;", "#2dd4bf"], chart: ["&#128202;", "#5aa2ff"], cards: ["&#128179;", "#fb923c"], calendar: ["&#128467;&#65039;", "#f472b6"] };
+const HOME_BLOCK_LOOKS = { outlook: ["&#128181;", "#4ade80"], earned: ["&#128176;", "#34d399"], balances: ["&#128176;", "#5aa2ff"], score: ["&#128200;", "#a78bfa"], transfer: ["&#128257;", "#2dd4bf"], chart: ["&#128202;", "#5aa2ff"], cards: ["&#128179;", "#fb923c"], calendar: ["&#128467;&#65039;", "#f472b6"] };
 
 // Customize Home: drag a row by its handle to move it, flip the switch to show or hide it. Changes apply right away.
 function openCustomizeHome() {
@@ -102,7 +109,7 @@ function openCustomizeHome() {
 // The Customize sheet shared by Home and Spending. The layout is saved in settings[layoutKey].
 function openCustomizeSheet({ pageName, layoutKey, blockNames, blockLooks, applyLayout }) {
   const settings = loadSettings();
-  const layout = blockLayoutOf(settings[layoutKey], blockNames);
+  const layout = layoutKey === "home_layout" ? homeLayoutOf(settings) : blockLayoutOf(settings[layoutKey], blockNames);
   const cover = document.createElement("div");
   cover.className = "date-cover category-picker filter-sheet bill-editor customize-sheet";
   const draw = () => {
@@ -487,6 +494,7 @@ function showEverything() {
   document.getElementById("home-date").textContent = new Date(todayText() + "T12:00:00").toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
   showBalances(settings);
   try { showMonthOutlook(settings); } catch (error) { document.getElementById("month-outlook").innerHTML = ""; }
+  try { showHomeEarned(settings); } catch (error) { document.getElementById("home-earned").innerHTML = ""; }
   showTransferAdvice(settings, forecast);
   showBalanceChart(settings, forecast);
   showCards(settings);

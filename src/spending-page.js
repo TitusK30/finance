@@ -157,10 +157,46 @@ function showMonthOutlook(settings) {
   box.querySelector("details").addEventListener("toggle", (event) => localStorage.setItem(OUTLOOK_OPEN_KEY, event.target.open ? "yes" : "no"));
 }
 
+// ---- Earned this month (on Home, under Left to spend): pay deposits, paychecks typed in by hand, and the add-paycheck form.
+function earnedTileHtml(settings, store, yearMonth) {
+  const isCurrentMonth = yearMonth === todayText().slice(0, 7);
+  const earned = earnedInMonth(store, yearMonth, settings);
+  const ahead = paydaysAhead(settings, store, yearMonth);
+  const paydaysLeft = ahead.count;
+  const expectedPayLeft = ahead.amount;
+  const depositCountText = `${earned.count} deposit${earned.count === 1 ? "" : "s"}`;
+  const expectedChip = ahead.known ? `<span class="earn-chip earn-chip-soft">${formatMoney(earned.total + expectedPayLeft)} expected by month end</span>` : "";
+  const weekdayOf = (dateText) => new Date(dateText + "T00:00:00Z").toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
+  const depositRows = earned.deposits.map((deposit) => openRowHtml(dateBadgeHtml(deposit.date), "Deposit", weekdayOf(deposit.date) + (deposit.pending ? ` <span class="pending-tag">pending</span>` : ""), `<span class="positive">+${formatMoney(-deposit.amount)}</span>`, ` class="open-row pay-row"`)).join("");
+  // Paychecks typed in by hand: tap the chip to say whether the bank balance already holds it; swipe the row to delete.
+  const typedPayRows = isCurrentMonth ? expectedPaychecks(store, settings, todayText()).list.map((entry) => openRowHtml(dateBadgeHtml(entry.date), "Upcoming paycheck",
+    `<button class="pay-chip pay-chip-button${entry.in_balance ? " pay-chip-good" : ""}" data-toggle-typed-pay="${entry.date}">${entry.in_balance ? "in balance \u2713" : "arrives that day"}</button>`,
+    `<span class="positive">+${formatMoney(entry.amount)}</span><button class="remove-link" data-remove-typed-pay="${entry.date}">remove</button>`, ` class="open-row pay-row tile-row open-row-upcoming"`)).join("") : "";
+  const typedPayForm = isCurrentMonth ? `<details class="add-pay"><summary><span class="add-pay-plus">+</span>Add upcoming paycheck</summary>
+    <div class="add-pay-body">
+      <div class="add-pay-grid">
+        <label class="add-pay-field"><span>Pay date</span><input id="typed-pay-date" type="date" value="${todayText()}"></label>
+        <label class="add-pay-field"><span>Amount</span><span class="add-pay-money"><i>$</i><input id="typed-pay-amount" type="number" inputmode="decimal" placeholder="0.00"></span></label>
+      </div>
+      <input type="hidden" id="typed-pay-in-balance" value="">
+      <div class="pay-segment"><button class="is-on" data-pay-arrival="">Arrives that day</button><button data-pay-arrival="yes">Already in balance</button></div>
+      <button id="typed-pay-add" class="add-pay-save">Add paycheck</button><div id="typed-pay-message" class="small"></div>
+    </div></details>` : "";
+  const earnedTile = `<details class="tile category-tile spending-accent no-swipe-parent earned-tile" style="--tile-accent:#34d399"${earnedTileOpen ? " open" : ""}><summary><div class="hero-label">Earned this month</div><div class="earned-number">${moneyHtml(Math.round(earned.total * 100) / 100)}</div>
+    <div class="earn-chips"><span class="earn-chip">${depositCountText}</span>${expectedChip}</div></summary>${depositRows}${typedPayRows}${typedPayForm}</details>`;
+  return earnedTile;
+}
+
+function showHomeEarned(settings) {
+  const box = document.getElementById("home-earned");
+  const store = loadTransactionStore();
+  box.innerHTML = spendingCharges(store).length || (settings.paycheck.expected_paychecks || []).length ? earnedTileHtml(settings, store, todayText().slice(0, 7)) : "";
+}
+
 // ---- Customize Spending: the order of the blocks and which are hidden live in settings.spending_layout.
-const SPENDING_BLOCK_NAMES = { hero: "Total spent", earned: "Earned", left: "Left to spend", budgets: "Budgets", pending: "Pending", categories: "Categories",
+const SPENDING_BLOCK_NAMES = { hero: "Total spent", budgets: "Budgets", pending: "Pending", categories: "Categories",
   bills: "Bills and subscriptions", transfers: "Transfers", savings: "Savings", recurring: "Looks recurring", questions: "Questions" }; // this order is the default Spending order
-const SPENDING_BLOCK_LOOKS = { hero: ["&#128184;", "#5aa2ff"], earned: ["&#128181;", "#34d399"], left: ["&#127919;", "#2dd4bf"], budgets: ["&#128203;", "#a78bfa"], pending: ["&#9203;", "#fbbf24"],
+const SPENDING_BLOCK_LOOKS = { hero: ["&#128184;", "#5aa2ff"], budgets: ["&#128203;", "#a78bfa"], pending: ["&#9203;", "#fbbf24"],
   categories: ["&#128722;", "#fb923c"], bills: ["&#129534;", "#fbbf24"], transfers: ["&#128257;", "#5aa2ff"], savings: ["&#127974;", "#5aa2ff"], recurring: ["&#128260;", "#fbbf24"],
   questions: ["&#128172;", "#818cf8"] };
 function spendingLayoutOf(settings) {
@@ -304,44 +340,7 @@ function showSpendingPage(settings) {
   }).join("");
 
   const isCurrentMonthShown = spendingMonthShown === todayText().slice(0, 7);
-  const earned = earnedInMonth(store, spendingMonthShown, settings);
-  const ahead = paydaysAhead(settings, store, spendingMonthShown);
-  const paydaysLeft = ahead.count;
-  const expectedPayLeft = ahead.amount;
-  const depositCountText = `${earned.count} deposit${earned.count === 1 ? "" : "s"}`;
-  const expectedChip = ahead.known ? `<span class="earn-chip earn-chip-soft">${formatMoney(earned.total + expectedPayLeft)} expected by month end</span>` : "";
-  const weekdayOf = (dateText) => new Date(dateText + "T00:00:00Z").toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
-  const depositRows = earned.deposits.map((deposit) => openRowHtml(dateBadgeHtml(deposit.date), "Deposit", weekdayOf(deposit.date) + (deposit.pending ? ` <span class="pending-tag">pending</span>` : ""), `<span class="positive">+${formatMoney(-deposit.amount)}</span>`, ` class="open-row pay-row"`)).join("");
-  // Paychecks typed in by hand: tap the chip to say whether the bank balance already holds it; swipe the row to delete.
-  const typedPayRows = isCurrentMonthShown ? expectedPaychecks(store, settings, todayText()).list.map((entry) => openRowHtml(dateBadgeHtml(entry.date), "Upcoming paycheck",
-    `<button class="pay-chip pay-chip-button${entry.in_balance ? " pay-chip-good" : ""}" data-toggle-typed-pay="${entry.date}">${entry.in_balance ? "in balance \u2713" : "arrives that day"}</button>`,
-    `<span class="positive">+${formatMoney(entry.amount)}</span><button class="remove-link" data-remove-typed-pay="${entry.date}">remove</button>`, ` class="open-row pay-row tile-row open-row-upcoming"`)).join("") : "";
-  const typedPayForm = isCurrentMonthShown ? `<details class="add-pay"><summary><span class="add-pay-plus">+</span>Add upcoming paycheck</summary>
-    <div class="add-pay-body">
-      <div class="add-pay-grid">
-        <label class="add-pay-field"><span>Pay date</span><input id="typed-pay-date" type="date" value="${todayText()}"></label>
-        <label class="add-pay-field"><span>Amount</span><span class="add-pay-money"><i>$</i><input id="typed-pay-amount" type="number" inputmode="decimal" placeholder="0.00"></span></label>
-      </div>
-      <input type="hidden" id="typed-pay-in-balance" value="">
-      <div class="pay-segment"><button class="is-on" data-pay-arrival="">Arrives that day</button><button data-pay-arrival="yes">Already in balance</button></div>
-      <button id="typed-pay-add" class="add-pay-save">Add paycheck</button><div id="typed-pay-message" class="small"></div>
-    </div></details>` : "";
-  const earnedTile = `<details class="tile category-tile spending-accent no-swipe-parent earned-tile" style="--tile-accent:#34d399"${earnedTileOpen ? " open" : ""}><summary><div class="hero-label">Earned this month</div><div class="earned-number">${moneyHtml(Math.round(earned.total * 100) / 100)}</div>
-    <div class="earn-chips"><span class="earn-chip">${depositCountText}</span>${expectedChip}</div></summary>${depositRows}${typedPayRows}${typedPayForm}</details>`;
 
-  // Estimated month: pay earned plus paychecks still ahead, minus everything spent plus bills still to pay.
-  const isCurrentMonth = spendingMonthShown === todayText().slice(0, 7);
-  const estimatedEarned = earned.total + expectedPayLeft;
-  const estimatedSpent = everythingElseTotal + billsTotal + (isCurrentMonth ? stillToPay : 0);
-  const leftToSpend = Math.round((estimatedEarned - estimatedSpent) * 100) / 100;
-  const spentShareOfEarned = estimatedEarned > 0 ? Math.min(100, Math.round((estimatedSpent / estimatedEarned) * 100)) : 100;
-  const leftTile = `<div class="tile left-tile ${leftToSpend >= 0 ? "is-good" : "is-over"}"><div class="hero-label">${isCurrentMonth ? "Estimated left to spend this month" : "Left over this month"}</div>
-    <div class="left-number">${moneyHtml(leftToSpend)}</div>
-    <div class="left-meter"><div class="left-meter-fill" style="width:${spentShareOfEarned}%"></div></div>
-    <div class="left-rows">
-      <div class="left-row"><span><i class="dot dot-earned"></i>${isCurrentMonth ? "Estimated earned" : "Earned"}</span><b>${formatMoney(estimatedEarned)}</b></div>
-      <div class="left-row"><span><i class="dot dot-spent"></i>Total spent${isCurrentMonth ? " + unpaid bills" : ""}</span><b>&minus;${formatMoney(estimatedSpent)}</b></div>
-    </div></div>`;
 
   const transferRows = transfers.items.map((transfer) => openRowHtml(dateBadgeHtml(transfer.date), escapeHtml(merchantName(transfer)), transfer.amount < 0 ? "money in" : "money out", `<span class="amount-nowrap ${transfer.amount < 0 ? "positive" : "negative"}">${transfer.amount < 0 ? "+" : "&minus;"}${formatMoney(Math.abs(transfer.amount))}</span>`)).join("");
   const netTransfers = Math.round((transfers.totalIn - transfers.totalOut) * 100) / 100;
@@ -369,7 +368,7 @@ function showSpendingPage(settings) {
       </div>
       ${stillToPayLine}</div>`;
   // Every block by its key; Customize Spending decides the order and which are shown.
-  const spendingBlocks = { hero: heroTile, earned: earnedTile, left: leftTile, budgets: budgetsTileHtml(settings, month), pending: pendingTile, categories: categoryRows,
+  const spendingBlocks = { hero: heroTile, budgets: budgetsTileHtml(settings, month), pending: pendingTile, categories: categoryRows,
     bills: billsTile, transfers: transfersTile, savings: savingsTile, recurring: recurringTile,
     questions: spendingQuestionsHtml({ month, merchantRows, allCharges, charges, billsTotal, transfersNetOut: transfers.totalOut - transfers.totalIn }) };
   const layout = spendingLayoutOf(settings);
@@ -430,7 +429,6 @@ document.addEventListener("click", (event) => {
   saveSettings(settings);
   earnedTileOpen = true;
   showEverything();
-  showSpendingPage(settings);
   showToast(toastText);
 });
 
