@@ -147,6 +147,32 @@ function cardPlaybook(settings, monthlyAmounts = {}) {
   };
 }
 
+// Spread a monthly total over kinds of purchase in the same shares as baseAmounts (whole dollars). With no base to go by,
+// it all goes to "everything else".
+function scaleAmounts(baseAmounts, total) {
+  const baseTotal = Object.values(baseAmounts).reduce((sum, amount) => sum + (amount || 0), 0);
+  if (!(total >= 0)) return { ...baseAmounts };
+  if (!(baseTotal > 0)) return { other: Math.round(total) };
+  return Object.fromEntries(Object.entries(baseAmounts).map(([kind, amount]) => [kind, Math.round(((amount || 0) / baseTotal) * total)]));
+}
+
+// The playbook from each card's side: how much to put on it a month, what it earns back, and for which kinds.
+function playbookByCard(plan, settings) {
+  return Object.keys(settings.credit_cards || {}).map((cardKey) => {
+    const rows = plan.rows.filter((row) => row.chosen.cardKey === cardKey);
+    return { cardKey, name: settings.credit_cards[cardKey].display_name, product: productForCard(settings, cardKey), rows,
+      monthlySpend: rows.reduce((sum, row) => sum + row.amount, 0), monthlyBack: Math.round(rows.reduce((sum, row) => sum + row.chosen.monthly, 0) * 100) / 100 };
+  }).sort((first, second) => second.monthlySpend - first.monthlySpend);
+}
+
+// What the best single card would earn if it took every purchase (to show what splitting your cards adds).
+function bestSingleCard(plan) {
+  const totals = {};
+  for (const row of plan.rows) for (const option of row.ranked) totals[option.cardKey] = (totals[option.cardKey] || 0) + option.monthly;
+  const [cardKey, monthlyBack] = Object.entries(totals).sort((first, second) => second[1] - first[1])[0] || [null, 0];
+  return { cardKey, monthlyBack: Math.round(monthlyBack * 100) / 100 };
+}
+
 // The kind of purchase a spending category belongs to.
 function rewardKindForCategory(category) {
   return (REWARD_KINDS.find((rewardKind) => rewardKind.categories.includes(category)) || { kind: "other" }).kind;
@@ -160,4 +186,4 @@ function rewardForCharge(settings, cardKey, category, amount) {
   return Math.round(amount * rateFor(product, rewardKindForCategory(category)) * pointCents(settings, product.program, holdsPremiumChaseCard)) / 100;
 }
 
-if (typeof module !== "undefined") module.exports = { REWARD_KINDS, POINT_PROGRAMS, CARD_CATALOG, matchCatalogCard, productForCard, pointCents, cardPlaybook, rewardKindForCategory, rewardForCharge };
+if (typeof module !== "undefined") module.exports = { scaleAmounts, playbookByCard, bestSingleCard, REWARD_KINDS, POINT_PROGRAMS, CARD_CATALOG, matchCatalogCard, productForCard, pointCents, cardPlaybook, rewardKindForCategory, rewardForCharge };

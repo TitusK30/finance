@@ -298,7 +298,9 @@ function showCreditPage(settings) {
   const holdHint = Object.keys(settings.credit_cards).length ? `<div class="small benefit-hint">Hold a card and drag to move it. Hold the bar to change the goal, or the bottom line to change expiry and fee.</div>` : "";
   let playbookTile = "";
   try { playbookTile = cardPlaybookTileHtml(settings); } catch (error) { playbookTile = ""; }
-  document.getElementById("page-credit").innerHTML = `${playbookTile}<h2>Credit utilization</h2>${noCardsYet}${cardTiles}${holdHint}${otherCardsTile}`;
+  document.getElementById("page-credit").innerHTML = `<h2>Credit utilization</h2>${noCardsYet}${cardTiles}${holdHint}${otherCardsTile}`;
+  // The card playbook sits under everything else on the Cards tab (after points and benefits).
+  document.getElementById("page-playbook").innerHTML = playbookTile ? `<h2>Card playbook</h2>${playbookTile}` : "";
 }
 
 // "+ Add other card" opens the same styled sheet as a hold; swiping an other card deletes it.

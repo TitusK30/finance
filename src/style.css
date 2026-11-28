@@ -1403,7 +1403,7 @@ html, body { overflow-x: hidden; }
 .planner-save-as > span { display: block; margin: 0 2px 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted-text); }
 .planner-save-as .pay-segment { margin: 0; }
 /* ===== Cards: card playbook ===== */
-#page-credit .playbook-tile { padding: 0; overflow: hidden; border: 1px solid rgba(139, 156, 247, 0.22); background: linear-gradient(160deg, rgba(139, 156, 247, 0.1), var(--tile-background) 60%); }
+#page-playbook .playbook-tile { padding: 0; overflow: hidden; border: 1px solid rgba(139, 156, 247, 0.22); background: linear-gradient(160deg, rgba(139, 156, 247, 0.1), var(--tile-background) 60%); }
 .playbook-tile > summary { list-style: none; padding: 16px; cursor: pointer; }
 .playbook-tile > summary::-webkit-details-marker { display: none; }
 .playbook-head { display: flex; align-items: center; gap: 12px; }
@@ -1416,8 +1416,8 @@ html, body { overflow-x: hidden; }
 .playbook-history { display: flex; justify-content: space-between; gap: 8px; margin: 0 16px 6px; padding: 9px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.04); font-size: 12px; color: var(--muted-text); }
 .playbook-history b { color: var(--main-text); }
 .playbook-rows { display: grid; gap: 6px; padding: 6px 12px 0; }
-#page-credit .playbook-row { display: grid; grid-template-columns: 30px 1fr auto; align-items: center; gap: 10px; width: 100%; margin: 0; padding: 10px; border-radius: 14px; text-align: left; border: 1px solid rgba(255, 255, 255, 0.05); background: rgba(255, 255, 255, 0.03); color: var(--main-text); font-weight: 400; }
-#page-credit .playbook-row:active { background: rgba(139, 156, 247, 0.12); }
+#page-playbook .playbook-row { display: grid; grid-template-columns: 30px 1fr auto; align-items: center; gap: 10px; width: 100%; margin: 0; padding: 10px; border-radius: 14px; text-align: left; border: 1px solid rgba(255, 255, 255, 0.05); background: rgba(255, 255, 255, 0.03); color: var(--main-text); font-weight: 400; }
+#page-playbook .playbook-row:active { background: rgba(139, 156, 247, 0.12); }
 .playbook-icon { font-size: 18px; text-align: center; }
 .playbook-main { min-width: 0; }
 .playbook-main b { display: block; font-size: 14px; }
@@ -1431,12 +1431,62 @@ html, body { overflow-x: hidden; }
 .playbook-section { margin: 16px 16px 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted-text); }
 .playbook-cards { display: grid; gap: 6px; padding: 0 12px; }
 .playbook-card { padding: 10px 12px; border-radius: 14px; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.05); }
-#page-credit .playbook-card-match { display: block; width: 100%; margin: 0; padding: 0; border: 0; background: none; text-align: left; color: var(--main-text); font-weight: 400; }
+#page-playbook .playbook-card-match { display: block; width: 100%; margin: 0; padding: 0; border: 0; background: none; text-align: left; color: var(--main-text); font-weight: 400; }
 .playbook-card-match b { display: block; font-size: 14px; }
-#page-credit .playbook-point { margin: 8px 0 0; padding: 4px 10px; border-radius: 999px; border: 1px solid color-mix(in srgb, #e6b85c 40%, transparent); background: color-mix(in srgb, #e6b85c 10%, transparent); color: #f1d08f; font-size: 12px; font-weight: 600; }
+#page-playbook .playbook-point { margin: 8px 0 0; padding: 4px 10px; border-radius: 999px; border: 1px solid color-mix(in srgb, #e6b85c 40%, transparent); background: color-mix(in srgb, #e6b85c 10%, transparent); color: #f1d08f; font-size: 12px; font-weight: 600; }
 .playbook-note { margin: 10px 16px 0; }
 .playbook-tile > .playbook-note:last-child { margin-bottom: 16px; }
 /* Budgets: which card to use */
 .budget-card-pay { margin-top: 6px; font-size: 12px; color: #b8c2fb; }
 .planner-rewards { margin: 4px 2px 8px; font-size: 12px; color: #7fe3bb; }
 .planner-rewards b { color: #7fe3bb; }
+/* Card playbook v2: spending box, views, rows that lead with the card to use, per-card boxes */
+.playbook-controls { padding: 0 16px 6px; }
+.playbook-spend { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.playbook-spend > span:first-child { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted-text); }
+.playbook-spend-box { position: relative; width: 140px; }
+.playbook-spend-box i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-style: normal; font-weight: 700; color: #8b9cf7; pointer-events: none; }
+#page-playbook .playbook-spend-box input { width: 100%; margin: 0; min-height: 44px; padding-left: 26px; font-size: 18px; font-weight: 700; text-align: right; box-sizing: border-box; }
+.playbook-chips { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin-top: 10px; }
+#page-playbook .playbook-chips button { margin: 0; padding: 7px 2px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.12); background: transparent; color: var(--muted-text); font-size: 12px; font-weight: 600; }
+#page-playbook .playbook-chips button.is-on { border-color: rgba(139, 156, 247, 0.6); background: rgba(139, 156, 247, 0.18); color: var(--main-text); }
+.playbook-views { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 12px; padding: 4px; border-radius: 12px; background: rgba(0, 0, 0, 0.25); }
+#page-playbook .playbook-views button { margin: 0; padding: 9px 4px; border-radius: 9px; border: 0; background: transparent; color: var(--muted-text); font-size: 13px; font-weight: 600; }
+#page-playbook .playbook-views button.is-on { background: rgba(255, 255, 255, 0.1); color: var(--main-text); }
+.playbook-body { padding-bottom: 16px; }
+.playbook-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 12px 0; }
+.playbook-summary div { display: flex; flex-direction: column; gap: 2px; padding: 9px 10px; border-radius: 12px; background: rgba(255, 255, 255, 0.05); }
+.playbook-summary span { font-size: 11px; color: var(--muted-text); }
+.playbook-summary b { font-size: 17px; font-variant-numeric: tabular-nums; }
+.playbook-summary .positive { color: #7fe3bb; }
+.playbook-facts { display: grid; gap: 4px; margin: 8px 14px 4px; font-size: 12px; color: var(--muted-text); }
+#page-playbook .playbook-row { display: block; grid-template-columns: none; padding: 11px 12px; cursor: pointer; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; box-shadow: inset 3px 0 0 var(--card-color); }
+.playbook-row-top { display: flex; align-items: center; gap: 10px; }
+.playbook-row-name { flex: 1; font-size: 15px; }
+.playbook-row-amount { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.playbook-row-amount small { font-size: 11px; font-weight: 500; color: var(--muted-text); }
+.playbook-row-amount.is-own { color: #c7cffc; }
+.playbook-row-pay { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 7px 0 0 40px; }
+.playbook-card-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: color-mix(in srgb, var(--card-color) 16%, transparent); color: var(--main-text); }
+.playbook-card-chip i, .playbook-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--card-color); }
+.playbook-dot { margin-right: 8px; }
+.playbook-row-back { margin-left: auto; font-size: 14px; font-weight: 700; color: #7fe3bb; font-variant-numeric: tabular-nums; }
+.playbook-perk { margin: 5px 0 0 40px; font-size: 11px; color: #e6b85c; }
+.playbook-perk.is-cost { color: var(--muted-text); }
+.playbook-cardlist { display: grid; gap: 8px; padding: 10px 12px 0; }
+.playbook-cardbox { padding: 12px 14px; border-radius: 14px; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.05); box-shadow: inset 3px 0 0 var(--card-color); }
+.playbook-cardbox-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.playbook-cardbox-head b { font-size: 15px; }
+.playbook-cardbox-back { font-size: 16px; font-weight: 700; color: #7fe3bb; white-space: nowrap; }
+.playbook-cardbox-back small { font-size: 11px; color: var(--muted-text); font-weight: 500; }
+.playbook-cardbox-spend { margin-top: 4px; font-size: 13px; color: var(--muted-text); }
+.playbook-cardbox-spend b { color: var(--main-text); font-size: 15px; }
+.playbook-cardbox-bar { margin: 8px 0; }
+.playbook-cardbox-bar i { background: var(--card-color); }
+.playbook-cardbox-kinds { display: flex; flex-wrap: wrap; gap: 5px; }
+.playbook-cardbox-kinds span { padding: 2px 8px; border-radius: 999px; font-size: 11px; background: rgba(255, 255, 255, 0.06); color: var(--muted-text); }
+.playbook-cardbox-fee { margin-top: 8px; }
+.playbook-resets { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 12px 0; }
+#page-playbook .playbook-resets button { margin: 0; padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.14); background: transparent; color: var(--muted-text); font-size: 12px; font-weight: 600; }
+#page-playbook .playbook-row, .playbook-cardbox, .playbook-card { box-sizing: border-box; width: 100%; }
+#page-playbook .playbook-rows { padding: 8px 12px 0; }
