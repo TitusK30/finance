@@ -162,12 +162,17 @@ function categoryMonthlyAverages(charges, months) {
 }
 
 // Split an amount across categories in proportion to what they usually cost, in whole $5 steps, never more than the amount.
-function suggestBudgets(averages, everythingElseBudget) {
-  const usualTotal = averages.reduce((sum, entry) => sum + entry.average, 0);
-  if (!(usualTotal > 0) || !(everythingElseBudget > 0)) return averages.map((entry) => ({ ...entry, suggested: 0 }));
-  const suggestions = averages.map((entry) => ({ ...entry, suggested: Math.floor((entry.average / usualTotal) * everythingElseBudget / 5) * 5 }));
-  const leftOver = Math.floor((everythingElseBudget - suggestions.reduce((sum, entry) => sum + entry.suggested, 0)) / 5) * 5;
-  if (suggestions.length && leftOver > 0) suggestions[0].suggested += leftOver; // the round-down change goes to the biggest category
+// Categories you set yourself (setByYou = { CATEGORY: amount }) keep their amount; only what is left is split over the others.
+function suggestBudgets(averages, everythingElseBudget, setByYou = {}) {
+  const fixedTotal = averages.reduce((sum, entry) => sum + (setByYou[entry.category] >= 0 ? setByYou[entry.category] : 0), 0);
+  const toSplit = Math.max(0, everythingElseBudget - fixedTotal);
+  const splitOver = averages.filter((entry) => !(setByYou[entry.category] >= 0));
+  const usualTotal = splitOver.reduce((sum, entry) => sum + entry.average, 0);
+  const suggestions = averages.map((entry) => setByYou[entry.category] >= 0 ? { ...entry, suggested: setByYou[entry.category], isSetByYou: true }
+    : { ...entry, suggested: usualTotal > 0 ? Math.floor((entry.average / usualTotal) * toSplit / 5) * 5 : 0, isSetByYou: false });
+  const leftOver = Math.floor((toSplit - suggestions.filter((entry) => !entry.isSetByYou).reduce((sum, entry) => sum + entry.suggested, 0)) / 5) * 5;
+  const biggestSplit = suggestions.find((entry) => !entry.isSetByYou);
+  if (biggestSplit && usualTotal > 0 && leftOver > 0) biggestSplit.suggested += leftOver; // the round-down change goes to the biggest category
   return suggestions;
 }
 

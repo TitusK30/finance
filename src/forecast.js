@@ -194,4 +194,12 @@ function balanceOn(forecast, dateText) {
 }
 
 // Lets the same file run in a browser (plain script) and in the tests.
-if (typeof module !== "undefined") module.exports = { setUnpaidBillsDueToday, setTypedPaychecks, setPaidEarlyDates, buildForecast, cardRoom, balanceOn, dueDateForCharge, isPaydayOn, paychecksPerYear };
+// How many paydays fall in a month ("YYYY-MM"), by the same rule the forecast uses.
+function paydaysInMonth(paycheck, yearMonth) {
+  const daysInMonth = new Date(Date.UTC(Number(yearMonth.slice(0, 4)), Number(yearMonth.slice(5, 7)), 0)).getUTCDate();
+  let count = 0;
+  for (let day = 1; day <= daysInMonth; day++) if (isPaydayOn(paycheck, `${yearMonth}-${String(day).padStart(2, "0")}`)) count++;
+  return count;
+}
+
+if (typeof module !== "undefined") module.exports = { paydaysInMonth, setUnpaidBillsDueToday, setTypedPaychecks, setPaidEarlyDates, buildForecast, cardRoom, balanceOn, dueDateForCharge, isPaydayOn, paychecksPerYear };

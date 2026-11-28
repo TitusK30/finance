@@ -270,6 +270,20 @@ function cardExpiryStatus(expiresMonth, asOfDateText) {
   return { label: `${String(month).padStart(2, "0")}/${String(year).slice(2)}`, lastGoodDate, daysLeft, isExpiringSoon: daysLeft <= 90 };
 }
 
+// Card annual fees charged in a month ("YYYY-MM"): [{ card, name, amount, day }].
+function annualFeesInMonth(settings, yearMonth) {
+  const monthNumber = Number(yearMonth.slice(5, 7));
+  return (settings.annual_card_fees || []).filter((fee) => fee.month === monthNumber && fee.amount > 0)
+    .map((fee) => ({ card: fee.card, name: `${((settings.credit_cards || {})[fee.card] || {}).display_name || "Card"} annual fee`, amount: fee.amount, day: fee.day || 1 }));
+}
+
+// What the Bills tab plans for a month (bills and subscriptions). Refill-style items like a toll tag are left out:
+// their charges are counted with everyday spending (the Tolls category) instead.
+function plannedBillsForMonth(settings) {
+  const everyItem = [...monthlyItemsForTab(settings, "subscriptions"), ...monthlyItemsForTab(settings, "expenses")].filter((item) => !item.refillsPerMonth);
+  return roundMoney(everyItem.reduce((sum, item) => sum + item.monthlyAmount, 0));
+}
+
 function nextAnnualFeeFor(settings, cardKey) {
   const feePosition = (settings.annual_card_fees || []).findIndex((fee) => fee.card === cardKey);
   if (feePosition === -1) return null;
@@ -284,5 +298,5 @@ function totalAnnualFees(settings) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { sortBillItems, cardTargetFor, cardTargetFromText, cardChargesBetween, daysUntilNextDayOfMonth, monthlyAmountOfSubscription, monthlyItemsForTab, totalsForItems, benefitRemaining, hsaMonthlyContribution, hsaMonthsUntilBillPaidOff, hsaBalanceAfterMonths, hsaExpectedBetween, nextStatementCloseDate, cardUtilizationPlan, netWorth, paydayForWorkDate, lowestBalanceFrom, settingsWithOvertime, nextYearlyDate, cardExpiryStatus, nextAnnualFeeFor, totalAnnualFees };
+  module.exports = { annualFeesInMonth, plannedBillsForMonth, sortBillItems, cardTargetFor, cardTargetFromText, cardChargesBetween, daysUntilNextDayOfMonth, monthlyAmountOfSubscription, monthlyItemsForTab, totalsForItems, benefitRemaining, hsaMonthlyContribution, hsaMonthsUntilBillPaidOff, hsaBalanceAfterMonths, hsaExpectedBetween, nextStatementCloseDate, cardUtilizationPlan, netWorth, paydayForWorkDate, lowestBalanceFrom, settingsWithOvertime, nextYearlyDate, cardExpiryStatus, nextAnnualFeeFor, totalAnnualFees };
 }
