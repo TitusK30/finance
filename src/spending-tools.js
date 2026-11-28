@@ -65,6 +65,37 @@ function dailyPace(charges, yearMonth, todayDate) {
   return { thisMonth, lastMonth, lastDayShown, daysInMonth: Math.max(daysInYearMonth(yearMonth), lastMonth.length), thisToDate, lastAtSameDay, difference: centsOf(thisToDate - lastAtSameDay), hasLastMonth: lastMonth.some((amount) => amount !== 0) };
 }
 
+// ---- Spending questions on the Spending tab (pure math for the answer sheets).
+// Pie slices: every spending category, plus bills and subscriptions, plus money sent by transfer (net), biggest first.
+function spendingPieSlices(categories, billsTotal, transfersNetOut) {
+  const slices = categories.map((entry) => ({ key: entry.category, name: entry.name, amount: entry.total }));
+  if (billsTotal > 0) slices.push({ key: "BILLS", name: "Bills and subscriptions", amount: centsOf(billsTotal) });
+  if (transfersNetOut > 0) slices.push({ key: "TRANSFERS", name: "Transfers out", amount: centsOf(transfersNetOut) });
+  const total = centsOf(slices.reduce((sum, slice) => sum + slice.amount, 0));
+  return { total, slices: slices.sort((first, second) => second.amount - first.amount).map((slice) => ({ ...slice, share: total > 0 ? (slice.amount / total) * 100 : 0 })) };
+}
+
+// What each day of the week cost this month (Sunday first), and which day cost the most.
+function weekdayTotals(charges, yearMonth) {
+  const totals = [0, 0, 0, 0, 0, 0, 0];
+  for (const charge of charges) if (charge.date.startsWith(yearMonth)) totals[new Date(charge.date + "T00:00:00Z").getUTCDay()] += charge.amount;
+  const rounded = totals.map(centsOf);
+  return { totals: rounded, biggestDay: rounded.indexOf(Math.max(...rounded)) };
+}
+
+// The biggest single charges of the month, biggest first.
+function biggestCharges(charges, yearMonth, howMany = 5) {
+  return charges.filter((charge) => charge.date.startsWith(yearMonth) && charge.amount > 0).sort((first, second) => second.amount - first.amount).slice(0, howMany);
+}
+
+// Average per day so far, and where the month lands at that rate (a finished month just shows its own numbers).
+function monthEndOutlook(monthTotal, yearMonth, todayDate) {
+  const daysInMonth = daysInYearMonth(yearMonth);
+  const daysSoFar = todayDate.startsWith(yearMonth) ? Number(todayDate.slice(8, 10)) : daysInMonth;
+  const perDay = centsOf(monthTotal / Math.max(1, daysSoFar));
+  return { perDay, daysSoFar, daysInMonth, projectedTotal: centsOf(perDay * daysInMonth) };
+}
+
 // ---- Budgets: settings.category_budgets = { CATEGORY: monthly limit }. Spent = that category's total for the month.
 function budgetRows(settings, monthBreakdown) {
   const spentByCategory = Object.fromEntries(monthBreakdown.categories.map((entry) => [entry.category, entry.total]));
@@ -148,4 +179,4 @@ function addRecurringToSettings(settings, candidate, payer) {
   else settings.monthly_bills_paid_from_checking = [...(settings.monthly_bills_paid_from_checking || []), item];
 }
 
-if (typeof module !== "undefined") module.exports = { SPENDING_PERIODS, emptySpendingFilter, spendingFilterIsOn, filterCharges, chargeTotals, dailyPace, budgetRows, merchantRuleText, chargesWithText, applyMerchantRule, recurringCandidates, payerForAccount, addRecurringToSettings };
+if (typeof module !== "undefined") module.exports = { spendingPieSlices, weekdayTotals, biggestCharges, monthEndOutlook, SPENDING_PERIODS, emptySpendingFilter, spendingFilterIsOn, filterCharges, chargeTotals, dailyPace, budgetRows, merchantRuleText, chargesWithText, applyMerchantRule, recurringCandidates, payerForAccount, addRecurringToSettings };

@@ -159,16 +159,91 @@ function showMonthOutlook(settings) {
 
 // ---- Customize Spending: the order of the blocks and which are hidden live in settings.spending_layout.
 const SPENDING_BLOCK_NAMES = { hero: "Total spent", earned: "Earned", left: "Left to spend", budgets: "Budgets", pending: "Pending", categories: "Categories",
-  bills: "Bills and subscriptions", transfers: "Transfers", savings: "Savings", recurring: "Looks recurring", places: "Top places", pace: "Spending pace", vslast: "Vs last month" }; // this order is the default Spending order
+  bills: "Bills and subscriptions", transfers: "Transfers", savings: "Savings", recurring: "Looks recurring", questions: "Questions" }; // this order is the default Spending order
 const SPENDING_BLOCK_LOOKS = { hero: ["&#128184;", "#5aa2ff"], earned: ["&#128181;", "#34d399"], left: ["&#127919;", "#2dd4bf"], budgets: ["&#128203;", "#a78bfa"], pending: ["&#9203;", "#fbbf24"],
   categories: ["&#128722;", "#fb923c"], bills: ["&#129534;", "#fbbf24"], transfers: ["&#128257;", "#5aa2ff"], savings: ["&#127974;", "#5aa2ff"], recurring: ["&#128260;", "#fbbf24"],
-  places: ["&#128205;", "#f472b6"], pace: ["&#128200;", "#5aa2ff"], vslast: ["&#9878;&#65039;", "#818cf8"] };
+  questions: ["&#128172;", "#818cf8"] };
 function spendingLayoutOf(settings) {
   return blockLayoutOf(settings.spending_layout, SPENDING_BLOCK_NAMES);
 }
 document.addEventListener("click", (event) => {
   if (!event.target.closest("[data-customize-spending]")) return;
   openCustomizeSheet({ pageName: "Spending", layoutKey: "spending_layout", blockNames: SPENDING_BLOCK_NAMES, blockLooks: SPENDING_BLOCK_LOOKS, applyLayout: showSpendingPage });
+});
+
+// ---- Questions: tap a bubble to open its answer in a bottom sheet. The answers are built with the page,
+// so they always match the month shown.
+let spendingAnswers = {};
+const SPENDING_QUESTIONS = [
+  ["pie", "&#129383;", "Where did my money go? (pie chart by category)"],
+  ["places", "&#128205;", "What are this month's top 5 spending places?"],
+  ["pace", "&#128200;", "How is my spending pace compared to last month at this time?"],
+  ["vslast", "&#9878;&#65039;", "How are my spending categories compared to last month at this time?"],
+  ["biggest", "&#128176;", "What were my biggest purchases this month?"],
+  ["weekday", "&#128197;", "Which day of the week do I spend the most?"],
+  ["outlook", "&#128302;", "What's my daily average, and where will the month end?"],
+];
+
+function spendingQuestionsHtml({ month, merchantRows, allCharges, charges, billsTotal, transfersNetOut }) {
+  const yearMonth = spendingMonthShown;
+  spendingAnswers = {
+    pie: spendingPieHtml(spendingPieSlices(month.categories, billsTotal, transfersNetOut)),
+    places: merchantRows ? `<div class="places-tile">${merchantRows}</div>` : "",
+    pace: paceTileHtml(allCharges, yearMonth),
+    vslast: vsLastMonthHtml(charges, yearMonth).replace("<details", "<details open"),
+    biggest: biggestCharges(charges, yearMonth).map((charge) => openRowHtml(dateBadgeHtml(charge.date), escapeHtml(merchantName(charge)), escapeHtml(categoryDisplayName(categoryOf(charge))) + (charge.pending ? ` <span class="pending-tag">pending</span>` : ""), formatMoney(charge.amount))).join(""),
+    weekday: weekdayAnswerHtml(weekdayTotals(charges, yearMonth)),
+    outlook: outlookAnswerHtml(monthEndOutlook(month.total, yearMonth, todayText()), monthlyBreakdown(charges, previousYearMonth(yearMonth)).total, yearMonth),
+  };
+  const bubbles = SPENDING_QUESTIONS.filter(([key]) => spendingAnswers[key]).map(([key, icon, question]) => `<button class="question-bubble" data-spending-question="${key}"><span class="question-icon">${icon}</span><span>${question}</span></button>`).join("");
+  return bubbles ? `<div class="tile questions-tile"><div class="hero-label">Ask about ${monthLabel(yearMonth)}</div><div class="question-list">${bubbles}</div></div>` : "";
+}
+
+// A donut chart: each slice is a category in its Spending color, bills in amber, transfers in gray; total in the middle.
+function spendingPieHtml(pie) {
+  if (!pie.slices.length) return "";
+  const sliceColor = (key) => key === "BILLS" ? "#e6b85c" : key === "TRANSFERS" ? "#94a3b8" : CATEGORY_COLORS[key] || "#9ca3af";
+  let startShare = 0;
+  const arcs = pie.slices.map((slice) => {
+    const arc = `<circle class="pie-slice" r="15.915" cx="21" cy="21" stroke="${sliceColor(slice.key)}" stroke-dasharray="${Math.max(0, slice.share - 0.6).toFixed(2)} ${(100 - Math.max(0, slice.share - 0.6)).toFixed(2)}" stroke-dashoffset="${(25 - startShare).toFixed(2)}"></circle>`;
+    startShare += slice.share;
+    return arc;
+  }).join("");
+  const legend = pie.slices.map((slice) => `<div class="pie-legend-row"><span><i style="background:${sliceColor(slice.key)}"></i>${escapeHtml(slice.name)}</span><b>${formatMoney(slice.amount)}</b><em>${Math.round(slice.share)}%</em></div>`).join("");
+  return `<div class="pie-wrap"><svg viewBox="0 0 42 42" class="pie-chart" role="img" aria-label="Spending by category">${arcs}
+      <text x="21" y="20.6" class="pie-total">$${Math.round(pie.total).toLocaleString("en-US")}</text><text x="21" y="25.5" class="pie-caption">spent</text></svg></div>
+    <div class="pie-legend">${legend}</div>`;
+}
+
+function weekdayAnswerHtml(week) {
+  const biggest = Math.max(1, ...week.totals);
+  if (!week.totals.some((amount) => amount > 0)) return "";
+  const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const bars = week.totals.map((amount, day) => `<div class="weekday-bar${day === week.biggestDay ? " is-top" : ""}"><b>${amount >= 1000 ? "$" + (amount / 1000).toFixed(1) + "k" : "$" + Math.round(amount)}</b><div class="weekday-column"><i style="height:${Math.max(3, Math.round((amount / biggest) * 100))}%"></i></div><span>${dayNames[day]}</span></div>`).join("");
+  const fullDayName = new Date(Date.UTC(2026, 10, 1 + week.biggestDay)).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
+  return `<div class="answer-headline">${fullDayName}s cost the most: <b>${formatMoney(week.totals[week.biggestDay])}</b></div><div class="weekday-chart">${bars}</div>`;
+}
+
+function outlookAnswerHtml(outlook, lastMonthTotal, yearMonth) {
+  const isCurrent = todayText().startsWith(yearMonth);
+  const lastMonthName = monthLabel(previousYearMonth(yearMonth)).slice(0, 3);
+  const difference = outlook.projectedTotal - lastMonthTotal;
+  const compareLine = lastMonthTotal > 0 ? `<div class="answer-note">${trendPillHtml(difference, `${formatMoney(Math.abs(difference))} ${difference > 0 ? "more" : "less"} than ${lastMonthName}`)}</div>` : "";
+  return `<div class="insight-stats"><div class="insight-stat"><span>Average per day</span><b>${formatMoney(outlook.perDay)}</b></div>
+      <div class="insight-stat"><span>${isCurrent ? "Month at this rate" : "Month total"}</span><b>${formatMoney(isCurrent ? outlook.projectedTotal : outlook.perDay * outlook.daysInMonth)}</b></div></div>
+    ${compareLine}<div class="small insight-foot">${isCurrent ? `Based on ${outlook.daysSoFar} of ${outlook.daysInMonth} days. ` : ""}Card and bank purchases, bills not included.</div>`;
+}
+
+document.addEventListener("click", (event) => {
+  const bubble = event.target.closest("[data-spending-question]");
+  if (!bubble) return;
+  const [key, icon, question] = SPENDING_QUESTIONS.find(([questionKey]) => questionKey === bubble.dataset.spendingQuestion);
+  const cover = document.createElement("div");
+  cover.className = "date-cover category-picker answer-sheet";
+  cover.innerHTML = `<div class="date-box"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:#818cf8">${icon}</span><span>${question}</span></div>
+    <div class="answer-body">${spendingAnswers[key]}</div><div class="choice-list filter-actions"><button class="choice-button is-wide" data-answer-close><b>Done</b></button></div></div>`;
+  cover.addEventListener("click", (closeEvent) => { if (closeEvent.target === cover || closeEvent.target.closest("[data-answer-close]")) cover.remove(); });
+  document.getElementById("page-spending").appendChild(cover); // inside the page so the Spending styles apply
 });
 
 function showSpendingPage(settings) {
@@ -295,8 +370,8 @@ function showSpendingPage(settings) {
       ${stillToPayLine}</div>`;
   // Every block by its key; Customize Spending decides the order and which are shown.
   const spendingBlocks = { hero: heroTile, earned: earnedTile, left: leftTile, budgets: budgetsTileHtml(settings, month), pending: pendingTile, categories: categoryRows,
-    bills: billsTile, transfers: transfersTile, savings: savingsTile, recurring: recurringTile, places: merchantRows ? `<div class="tile places-tile"><b>Top places</b>${merchantRows}</div>` : "",
-    pace: paceTileHtml(allCharges, spendingMonthShown), vslast: vsLastMonthHtml(charges, spendingMonthShown) };
+    bills: billsTile, transfers: transfersTile, savings: savingsTile, recurring: recurringTile,
+    questions: spendingQuestionsHtml({ month, merchantRows, allCharges, charges, billsTotal, transfersNetOut: transfers.totalOut - transfers.totalIn }) };
   const layout = spendingLayoutOf(settings);
   page.innerHTML = `<h2>Spending</h2>
     <div class="tile-row month-nav">${monthButton("‹", olderMonth)}<b>${monthLabel(spendingMonthShown)}</b>${monthButton("›", newerMonth)}</div>
