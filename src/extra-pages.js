@@ -641,11 +641,9 @@ function showOvertimePlanner(settings) {
     ${dipComesFirstNote}</div>${rows}`;
 }
 
-// ---- Planner page: a picture of the next 60 days of checking (now vs with your plan), how much is safe to spend,
-// then the two tools (Can I buy it? and Overtime). Blocks can be moved or hidden with Customize Planner.
-const PLANNER_BLOCK_NAMES = { picture: "Next 60 days picture", safe: "Safe to spend", purchase: "Can I buy it?", overtime: "Overtime" };
-const PLANNER_BLOCK_LOOKS = { picture: ["&#128200;", "#8b9cf7"], safe: ["&#128737;&#65039;", "#2dd4bf"], purchase: ["&#128161;", "#5aa2ff"], overtime: ["&#9201;", "#4ade80"] };
-const PLANNER_DAYS = 60;
+// ---- Planner page: two folding tools (Can I buy it? and Overtime). Blocks can be moved or hidden with Customize Planner.
+const PLANNER_BLOCK_NAMES = { purchase: "Can I buy it?", overtime: "Overtime" };
+const PLANNER_BLOCK_LOOKS = { purchase: ["&#128161;", "#5aa2ff"], overtime: ["&#9201;", "#4ade80"] };
 
 function plannerLayoutOf(settings) {
   return blockLayoutOf(settings.planner_layout, PLANNER_BLOCK_NAMES);
@@ -674,69 +672,6 @@ document.addEventListener("click", (event) => {
   event.preventDefault();
   document.getElementById("overtime-hours").value = chip.dataset.overtimeQuick;
 });
-
-function showPlannerOverview(settings) {
-  const floor = settings.minimum_checking_floor || 0;
-  const today = todayText();
-  const hasPlan = whatIfPurchases.length + plannedOvertime.length > 0;
-  const fromToday = (forecast) => forecast.days.filter((day) => day.date >= today);
-  const now = buildForecast(settings, PLANNER_DAYS);
-  const withPlan = hasPlan ? buildForecast(settingsWithOvertime(settings, plannedOvertime), PLANNER_DAYS, whatIfPurchases) : now;
-  const nowDays = fromToday(now);
-  const planDays = fromToday(withPlan);
-  const pictureBox = document.getElementById("planner-picture");
-  const safeBox = document.getElementById("planner-safe");
-  if (planDays.length < 2) { pictureBox.innerHTML = ""; safeBox.innerHTML = ""; return; }
-  const wholeDollars = (amount) => (amount < 0 ? "-$" : "$") + Math.round(Math.abs(amount)).toLocaleString("en-US");
-  const shortDate = (dateText) => new Date(dateText + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
-
-  // The picture: gray line = checking as things stand, colored line = with your plan, dashed line = your floor.
-  const allBalances = [...nowDays, ...planDays].map((day) => day.checking_balance).concat(floor);
-  const high = Math.max(...allBalances);
-  const low = Math.min(...allBalances);
-  const spread = high - low || 1;
-  const width = 320;
-  const height = 120;
-  const xOf = (position) => (position / (planDays.length - 1)) * width;
-  const yOf = (balance) => 8 + (1 - (balance - low) / spread) * (height - 16);
-  const linePoints = (days) => days.map((day, position) => `${xOf(position).toFixed(1)},${yOf(day.checking_balance).toFixed(1)}`).join(" ");
-  const lowestDay = planDays.reduce((lowest, day) => (day.checking_balance < lowest.checking_balance ? day : lowest), planDays[0]);
-  const lowestNow = nowDays.reduce((lowest, day) => (day.checking_balance < lowest.checking_balance ? day : lowest), nowDays[0]);
-  const lowestPosition = planDays.indexOf(lowestDay);
-  const lastDay = planDays[planDays.length - 1];
-  const lineColor = lowestDay.checking_balance < floor ? "#f0a3a3" : "#8b9cf7";
-  const lowestChange = lowestDay.checking_balance - lowestNow.checking_balance;
-  pictureBox.innerHTML = `<div class="tile planner-picture">
-    <div class="planner-picture-head"><div><div class="small">Checking, next ${PLANNER_DAYS} days</div>
-      <div class="planner-picture-big ${lowestDay.checking_balance < floor ? "negative" : ""}">${wholeDollars(lowestDay.checking_balance)}</div><div class="small">lowest point, ${shortDate(lowestDay.date)}</div></div>
-      ${hasPlan ? `<span class="planner-pill ${lowestChange < 0 ? "is-down" : "is-up"}">${lowestChange < 0 ? "&#9660;" : "&#9650;"} ${wholeDollars(Math.abs(lowestChange))} with your plan</span>` : ""}</div>
-    <svg class="planner-chart" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true">
-      <line x1="0" x2="${width}" y1="${yOf(floor).toFixed(1)}" y2="${yOf(floor).toFixed(1)}" class="planner-floor-line"/>
-      ${hasPlan ? `<polyline points="${linePoints(nowDays)}" class="planner-line-now"/>` : ""}
-      <polyline points="${linePoints(planDays)}" class="planner-line-plan" style="stroke:${lineColor}"/>
-      <circle cx="${xOf(lowestPosition).toFixed(1)}" cy="${yOf(lowestDay.checking_balance).toFixed(1)}" r="4" class="planner-low-dot" style="fill:${lineColor}"/></svg>
-    <div class="planner-chart-dates"><span>Today</span><span>${shortDate(lastDay.date)}</span></div>
-    <div class="planner-legend">${hasPlan ? `<span><i class="planner-key-now"></i>As things stand</span><span><i style="background:${lineColor}"></i>With your plan</span>` : `<span><i style="background:${lineColor}"></i>Checking</span>`}<span><i class="planner-key-floor"></i>Floor ${wholeDollars(floor)}</span></div>
-    <div class="planner-stats"><div><span>Today</span><b>${wholeDollars(planDays[0].checking_balance)}</b></div><div><span>Lowest</span><b class="${lowestDay.checking_balance < floor ? "negative" : ""}">${wholeDollars(lowestDay.checking_balance)}</b></div><div><span>${shortDate(lastDay.date)}</span><b>${wholeDollars(lastDay.checking_balance)}</b></div></div>
-    ${hasPlan ? "" : `<div class="small planner-picture-hint">Add a purchase or overtime below and a second line shows the difference.</div>`}</div>`;
-
-  // Safe to spend: the most you could spend in one go and keep checking above the floor for the whole stretch.
-  const nextPayday = planDays.find((day) => day.date > today && isPaydayOn(settings.paycheck, day.date));
-  const inAWeek = planDays[Math.min(7, planDays.length - 1)];
-  const bestDay = bestDayToSpend(planDays, today, planDays[Math.min(30, planDays.length - 1)].date, floor);
-  const safeToday = safeToSpendOn(planDays, today, floor);
-  const firstRoomyDay = safeToday > 0 ? null : planDays.find((day) => safeToSpendOn(planDays, day.date, floor) > 0);
-  const miniTiles = [
-    ["In a week", shortDate(inAWeek.date), safeToSpendOn(planDays, inAWeek.date, floor)],
-    nextPayday ? ["After payday", shortDate(nextPayday.date), safeToSpendOn(planDays, nextPayday.date, floor)] : null,
-    bestDay && bestDay.date !== today ? ["Best day", shortDate(bestDay.date), bestDay.amount] : null,
-  ].filter(Boolean);
-  safeBox.innerHTML = `<div class="tile planner-safe">
-    <div class="planner-safe-top"><span class="planner-safe-icon">&#128737;&#65039;</span><div><div class="small">Safe to spend today${hasPlan ? ", with your plan" : ""}</div>
-      <div class="planner-safe-big ${safeToday > 0 ? "positive" : "negative"}">${wholeDollars(safeToday)}</div>
-      <div class="small">${safeToday > 0 ? `and checking stays above ${wholeDollars(floor)} for ${PLANNER_DAYS} days` : `checking already dips under ${wholeDollars(floor)} on ${shortDate(lowestDay.date)}${firstRoomyDay ? `; room opens up ${shortDate(firstRoomyDay.date)}` : ""}`}</div></div></div>
-    <div class="planner-safe-tiles">${miniTiles.map(([label, date, amount]) => `<div><span>${label}</span><b>${wholeDollars(amount)}</b><em>${date}</em></div>`).join("")}</div></div>`;
-}
 
 function monthAndYear(dateText) {
   return new Date(dateText + "T12:00:00").toLocaleDateString("en-US", { month: "short", year: "numeric" });
@@ -815,7 +750,6 @@ function showExtraPages(settings) {
   showSetupPage(settings);
   showTrackingPages(settings);
   showOvertimePlanner(settings);
-  showPlannerOverview(settings);
   applyPlannerLayout(settings);
 }
 

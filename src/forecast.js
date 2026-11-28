@@ -202,23 +202,4 @@ function paydaysInMonth(paycheck, yearMonth) {
   return count;
 }
 
-// Planner: the most you could spend in one go on a date and still keep checking at or above the floor for the rest of
-// the forecast (the lowest balance from that day on, minus the floor). Null when the date is outside the forecast.
-function safeToSpendOn(days, dateText, floor) {
-  const fromThatDay = days.filter((day) => day.date >= dateText);
-  if (!fromThatDay.length) return null;
-  return Math.max(0, Math.round((Math.min(...fromThatDay.map((day) => day.checking_balance)) - floor) * 100) / 100);
-}
-
-// The day between two dates (inclusive) when the most is safe to spend; the earliest one wins a tie.
-function bestDayToSpend(days, fromDate, untilDate, floor) {
-  let best = null;
-  for (const day of days) {
-    if (day.date < fromDate || day.date > untilDate) continue;
-    const amount = safeToSpendOn(days, day.date, floor);
-    if (!best || amount > best.amount) best = { date: day.date, amount };
-  }
-  return best;
-}
-
-if (typeof module !== "undefined") module.exports = { safeToSpendOn, bestDayToSpend, paydaysInMonth, setUnpaidBillsDueToday, setTypedPaychecks, setPaidEarlyDates, buildForecast, cardRoom, balanceOn, dueDateForCharge, isPaydayOn, paychecksPerYear };
+if (typeof module !== "undefined") module.exports = { paydaysInMonth, setUnpaidBillsDueToday, setTypedPaychecks, setPaidEarlyDates, buildForecast, cardRoom, balanceOn, dueDateForCharge, isPaydayOn, paychecksPerYear };
