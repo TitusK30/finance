@@ -122,7 +122,11 @@ function showMonthOutlook(settings) {
   const money = (amount) => formatMoney(Math.round(amount * 100) / 100);
   const estimatedEarned = earnedSoFar + ahead.amount;
   const estimatedSpent = everythingElse + billsCharged + billsUnpaid;
-  const left = estimatedEarned - estimatedSpent;
+  // Optional: what you want to save this month (settings.save_this_month = { month, amount }); it comes off Left to spend.
+  // A new month starts back at $0 (net zero).
+  const savePlan = settings.save_this_month || {};
+  const savingAmount = savePlan.month === yearMonth ? savePlan.amount || 0 : 0;
+  const left = estimatedEarned - estimatedSpent - savingAmount;
   const scale = Math.max(estimatedEarned, estimatedSpent, 1);
   const percent = (amount) => Math.max(0, Math.min(100, (amount / scale) * 100));
   const shareOfEarned = (amount) => estimatedEarned > 0 ? `${Math.round((Math.max(amount, 0) / estimatedEarned) * 100)}% of pay` : "";
@@ -132,7 +136,7 @@ function showMonthOutlook(settings) {
   const perDayLine = left > 0 ? `<div class="outlook-per-day">About <b>${money(left / daysLeft)}</b> a day for the ${daysLeft} day${daysLeft === 1 ? "" : "s"} left</div>` : `<div class="outlook-per-day negative">Over by ${money(-left)} this month</div>`;
   const segments = `<div class="outlook-bar">
       <div class="seg seg-else" style="width:${percent(everythingElse)}%"></div><div class="seg seg-bills" style="width:${percent(billsCharged)}%"></div>
-      <div class="seg seg-unpaid" style="width:${percent(billsUnpaid)}%"></div><div class="seg seg-left" style="width:${percent(left)}%"></div></div>`;
+      <div class="seg seg-unpaid" style="width:${percent(billsUnpaid)}%"></div>${savingAmount > 0 ? `<div class="seg seg-save" style="width:${percent(savingAmount)}%"></div>` : ""}<div class="seg seg-left" style="width:${percent(left)}%"></div></div>`;
   const legend = (className, label, amount) => `<div class="outlook-legend-item"><span class="dot ${className}"></span><span class="outlook-legend-label">${label}</span><b>${money(amount)}</b><span class="outlook-legend-share">${shareOfEarned(amount)}</span></div>`;
   const isOpen = localStorage.getItem(OUTLOOK_OPEN_KEY) === "yes";
   // Tap the tile to open or close it. Closed, it shows just the number left and a thin version of the bar.
@@ -142,6 +146,7 @@ function showMonthOutlook(settings) {
       <div class="outlook-mini">${segments}</div></summary>
     <div class="outlook-body">
     ${perDayLine}
+    <div class="outlook-save"><span>Save this month</span><div class="outlook-save-chips">${[0, 100, 250, 500].map((amount) => `<button class="${amount === savingAmount ? "is-on" : ""}" data-outlook-save="${amount}">${amount ? "$" + amount : "Net $0"}</button>`).join("")}<button class="${[0, 100, 250, 500].includes(savingAmount) ? "" : "is-on"}" data-outlook-save="other">${[0, 100, 250, 500].includes(savingAmount) ? "Other" : "$" + Math.round(savingAmount).toLocaleString("en-US")}</button></div></div>
     ${segments}
     <div class="outlook-legend">
       ${legend("dot-else", "Spent", everythingElse)}${legend("dot-bills", "Bills paid", billsCharged)}
@@ -152,10 +157,37 @@ function showMonthOutlook(settings) {
       <div class="tile-row"><span>${ahead.known ? `${ahead.count} more payday${ahead.count === 1 ? "" : "s"}` : "More paydays"}</span><b>+${money(ahead.amount)}</b></div>
       <div class="tile-row outlook-total"><span>Estimated earned</span><b>${money(estimatedEarned)}</b></div>
       <div class="tile-row"><span>Estimated spent, with bills still to pay</span><b>&minus;${money(estimatedSpent)}</b></div>
+      ${savingAmount > 0 ? `<div class="tile-row outlook-save-row"><span>Set aside to save</span><b>&minus;${money(savingAmount)}</b></div>` : ""}
       <div class="tile-row outlook-total"><span>Left to spend (estimate)</span><b class="${left >= 0 ? "positive" : "negative"}">${money(left)}</b></div>
     </div></div></details>`;
   box.querySelector("details").addEventListener("toggle", (event) => localStorage.setItem(OUTLOOK_OPEN_KEY, event.target.open ? "yes" : "no"));
 }
+
+// Save-this-month chips on the Left to spend tile: pick an amount and Left to spend adjusts; "Other" types any amount.
+function setSaveThisMonth(amount) {
+  const settings = loadSettings();
+  settings.save_this_month = { month: todayText().slice(0, 7), amount };
+  saveSettings(settings);
+  showMonthOutlook(settings);
+  showToast(amount > 0 ? `Saving ${formatMoney(amount)} this month: Left to spend updated.` : "Back to net $0: nothing set aside.");
+}
+
+document.addEventListener("click", (event) => {
+  const saveChip = event.target.closest("[data-outlook-save]");
+  if (!saveChip) return;
+  event.preventDefault();
+  if (saveChip.dataset.outlookSave !== "other") { setSaveThisMonth(Number(saveChip.dataset.outlookSave)); return; }
+  const settings = loadSettings();
+  const current = (settings.save_this_month || {}).month === todayText().slice(0, 7) ? settings.save_this_month.amount : "";
+  openSetupItemSheet({
+    title: "Save this month", icon: "&#128176;", accent: "#a78bfa", saveLabel: "Set",
+    fields: [{ id: "amount", label: "Amount to set aside this month ($, empty for net $0)", isMoney: true, placeholder: "for example 300", value: current || "" }],
+    save: (values) => {
+      if (!Number.isNaN(values.amount) && values.amount < 0) return "Type an amount of 0 or more.";
+      setSaveThisMonth(Number.isNaN(values.amount) ? 0 : Math.round(values.amount * 100) / 100);
+    },
+  }, () => {});
+});
 
 // ---- Earned this month (on Home, under Left to spend): pay deposits, paychecks typed in by hand, and the add-paycheck form.
 function earnedTileHtml(settings, store, yearMonth) {

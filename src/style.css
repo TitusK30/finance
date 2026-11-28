@@ -1248,3 +1248,16 @@ html, body { overflow-x: hidden; }
 .filter-sheet .budget-quick button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin: 0; padding: 10px 12px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--sheet-accent, var(--accent)) 40%, transparent); background: color-mix(in srgb, var(--sheet-accent, var(--accent)) 10%, transparent); color: var(--main-text); text-align: left; }
 .budget-quick b { font-size: 16px; }
 .budget-quick span { font-size: 11px; color: var(--muted-text); }
+/* Left to spend: save-this-month chips */
+.seg-save { background: #a78bfa; }
+.outlook-save { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 0 12px; }
+.outlook-save > span { font-size: 13px; color: var(--muted-text); white-space: nowrap; }
+.outlook-save-chips { display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; }
+.outlook-save-chips::-webkit-scrollbar { display: none; }
+.outlook-save-chips button { flex: none; margin: 0; padding: 5px 10px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.12); background: transparent; color: var(--muted-text); font-size: 12px; font-weight: 600; transition: background 0.2s ease, color 0.2s ease; }
+.outlook-save-chips button.is-on { border-color: color-mix(in srgb, #a78bfa 60%, transparent); background: color-mix(in srgb, #a78bfa 20%, transparent); color: #d4c6fd; }
+.outlook-save-row b { color: #c4b5fd; }
+.outlook-save { display: block; }
+.outlook-save > span { display: block; margin-bottom: 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.outlook-save-chips { display: grid; grid-template-columns: repeat(5, 1fr); overflow: visible; }
+.outlook-save-chips button { padding: 6px 4px; }
