@@ -1205,3 +1205,46 @@ html, body { overflow-x: hidden; }
 .planner-total.is-over .planner-plan-total b { color: #f87171; }
 .planner-sheet .planner-resplit { width: 100%; margin: 10px 0 0; padding: 8px; border-radius: 10px; border: 0; background: rgba(139, 156, 247, 0.16); color: #b8c2fb; font-size: 13px; font-weight: 600; }
 :is(#page-spending) .budget-next-ready { margin: 8px 2px 2px; color: #b8c2fb; }
+/* ===== Budgets block (trial): summary ring, cards that lead with what's left, no-budget chips, action pair ===== */
+:is(#page-spending) .budget-summary { display: flex; align-items: center; gap: 16px; margin: 12px 0 4px; padding: 14px; border-radius: 16px; background: rgba(255, 255, 255, 0.03); border: 1px solid var(--spend-line); }
+.budget-ring { --ring-size: 74px; position: relative; flex: none; width: var(--ring-size); height: var(--ring-size); border-radius: 50%; display: grid; place-content: center; text-align: center;
+  background: conic-gradient(var(--ring-color) calc(var(--ring-percent) * 1%), rgba(255, 255, 255, 0.07) 0); animation: budget-ring-in 0.8s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.budget-ring::before { content: ""; position: absolute; inset: 7px; border-radius: 50%; background: var(--tile-background); }
+.budget-ring b, .budget-ring small { position: relative; line-height: 1.1; }
+.budget-ring b { font-size: 17px; font-variant-numeric: tabular-nums; }
+.budget-ring small { font-size: 10px; color: var(--muted-text); text-transform: uppercase; letter-spacing: 0.06em; }
+@keyframes budget-ring-in { from { opacity: 0; transform: scale(0.85) rotate(-40deg); } }
+.budget-summary-text { min-width: 0; }
+.budget-summary-left { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.budget-summary-left em, .budget-left-amount em { font-style: normal; font-size: 12px; font-weight: 500; color: var(--muted-text); }
+.budget-counts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+.budget-counts span { padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+.budget-counts .is-ok { background: color-mix(in srgb, #7fe3bb 14%, transparent); color: #7fe3bb; }
+.budget-counts .is-near { background: color-mix(in srgb, #e6b85c 15%, transparent); color: #e6b85c; }
+.budget-counts .is-over { background: color-mix(in srgb, #e88b8b 15%, transparent); color: #f0a3a3; }
+.budget-left-amount { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.budget-near .budget-left-amount { color: #e6b85c; }
+.budget-over .budget-left-amount { color: #f0a3a3; }
+.budget-track { overflow: visible; }
+.budget-lands { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; border: 1px dashed color-mix(in srgb, var(--budget-color) 55%, transparent); box-sizing: border-box; }
+.budget-heading .budget-lands { border-color: rgba(232, 139, 139, 0.7); }
+.budget-heading-over { color: #f0a3a3; }
+.budget-foot { font-variant-numeric: tabular-nums; }
+.budget-section-label { margin: 16px 2px 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted-text); }
+.budget-unset { display: flex; flex-wrap: wrap; gap: 6px; }
+:is(#page-spending) .budget-unset button { display: inline-flex; align-items: center; gap: 0; margin: 0; padding: 6px 6px 6px 10px; border-radius: 999px; border: 1px solid var(--spend-line); background: rgba(255, 255, 255, 0.03); color: var(--main-text); font-size: 13px; font-weight: 500; }
+.budget-unset .budget-dot { margin-right: 6px; }
+.budget-unset b { margin-left: 6px; color: var(--muted-text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.budget-unset span { display: grid; place-items: center; width: 20px; height: 20px; margin-left: 8px; border-radius: 50%; background: color-mix(in srgb, var(--category-color) 22%, transparent); color: var(--main-text); font-size: 14px; line-height: 1; }
+.budget-actions { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 14px; }
+:is(#page-spending) .budget-actions .budget-plan { margin: 0; }
+:is(#page-spending) .budget-actions .budget-add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 86px; margin: 0; padding: 8px; border-radius: 14px; border-style: solid; font-size: 12px; }
+.budget-actions .budget-add b { font-size: 20px; line-height: 1; color: var(--main-text); }
+.budget-sheet-spent { margin: -2px 0 10px; }
+.budget-stepper { display: grid; grid-template-columns: 64px 1fr 64px; gap: 8px; align-items: stretch; }
+.budget-stepper input { text-align: center; font-size: 20px; font-weight: 600; }
+.filter-sheet .budget-stepper button { margin: 0; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.05); color: var(--main-text); font-weight: 600; font-size: 15px; }
+.budget-quick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.filter-sheet .budget-quick button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin: 0; padding: 10px 12px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--sheet-accent, var(--accent)) 40%, transparent); background: color-mix(in srgb, var(--sheet-accent, var(--accent)) 10%, transparent); color: var(--main-text); text-align: left; }
+.budget-quick b { font-size: 16px; }
+.budget-quick span { font-size: 11px; color: var(--muted-text); }

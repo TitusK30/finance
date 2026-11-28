@@ -199,39 +199,59 @@ function paceTileHtml(allCharges, yearMonth) {
     <div class="small insight-foot">Card and bank purchases. Transfers are left out.</div></div>`;
 }
 
-// ---- Budgets: a monthly limit per category. Each budget is a small card: its bar fills in the category's color
-// (amber when close, red when over), a thin tick marks how far through the month you are, and the line under it
-// says what is left. Hold a card to edit it, swipe it to delete it.
+// ---- Budgets: a monthly limit per category. The open block starts with a summary (a ring for spent of the total, what is
+// left, days left and a safe amount a day, and how many are on track / close / over). Each budget card leads with what is
+// left; its bar fills in the category's color, a thin tick marks today and a faint outline shows where it lands by month end.
+// Under the cards: spending with no budget yet (tap to add one), then Plan and Add. Hold a card to edit, hold and drag to
+// move, swipe to delete.
 function budgetsTileHtml(settings, month) {
   const rows = budgetRows(settings, month);
-  const overCount = rows.filter((row) => row.state === "over").length;
   const isCurrentMonth = spendingMonthShown === todayText().slice(0, 7);
-  const today = Number(todayText().slice(8, 10));
   const [year, monthNumber] = spendingMonthShown.split("-").map(Number);
   const daysInShownMonth = new Date(year, monthNumber, 0).getDate();
+  const today = isCurrentMonth ? Number(todayText().slice(8, 10)) : daysInShownMonth;
   const daysLeftIncludingToday = daysInShownMonth - today + 1;
   const monthPacePercent = Math.round((today / daysInShownMonth) * 100);
+  const projections = Object.fromEntries(budgetProjections(rows, today, daysInShownMonth).map((row) => [row.category, row.projected]));
+  const wholeDollars = (amount) => "$" + Math.round(Math.abs(amount)).toLocaleString("en-US");
   const stateColor = (row) => row.state === "over" ? "#e88b8b" : CATEGORY_COLORS[row.category] || "var(--accent)";
-  const statePill = (row) => row.state === "over" ? `<span class="budget-state">over</span>` : row.state === "near" ? `<span class="budget-state">close</span>` : "";
   const cards = rows.map((row) => {
-    const color = stateColor(row);
-    const perDay = isCurrentMonth && row.left > 0 ? ` \u00b7 about ${formatMoney(row.left / daysLeftIncludingToday)} a day for ${daysLeftIncludingToday} day${daysLeftIncludingToday === 1 ? "" : "s"}` : "";
-    return `<div class="charge-row budget-card budget-${row.state}" data-budget-key="${escapeHtml(row.category)}" style="--budget-color:${color};--category-color:${CATEGORY_COLORS[row.category] || "#9ca3af"}">
-      <div class="budget-head"><span class="budget-name"><i class="budget-dot"></i>${escapeHtml(row.name)}</span><span class="budget-amounts"><b>${formatMoney(row.spent)}</b> / ${formatMoney(row.limit)}</span></div>
-      <div class="budget-track"><div class="budget-fill" style="width:${Math.min(100, row.percent)}%"></div>${isCurrentMonth ? `<i class="budget-pace" style="left:${monthPacePercent}%"></i>` : ""}</div>
-      <div class="budget-foot"><span class="${row.left < 0 ? "negative" : ""}">${row.left >= 0 ? formatMoney(row.left) + " left" : formatMoney(-row.left) + " over"}${perDay}</span><b class="budget-percent">${statePill(row)}${row.percent}%</b></div>
+    const projected = projections[row.category];
+    const headingOver = isCurrentMonth && row.state !== "over" && projected > row.limit;
+    const landsPercent = isCurrentMonth ? Math.min(100, Math.round((projected / row.limit) * 100)) : 0;
+    const rightNote = !isCurrentMonth ? `${row.percent}% used`
+      : headingOver ? `<span class="budget-heading-over">heading to ${wholeDollars(projected)}</span>`
+      : row.left > 0 ? `about ${wholeDollars(row.left / daysLeftIncludingToday)} a day` : "";
+    return `<div class="charge-row budget-card budget-${row.state}${headingOver ? " budget-heading" : ""}" data-budget-key="${escapeHtml(row.category)}" style="--budget-color:${stateColor(row)};--category-color:${CATEGORY_COLORS[row.category] || "#9ca3af"}">
+      <div class="budget-head"><span class="budget-name"><i class="budget-dot"></i>${escapeHtml(row.name)}</span><span class="budget-left-amount">${row.left >= 0 ? `${wholeDollars(row.left)} <em>left</em>` : `${wholeDollars(row.left)} <em>over</em>`}</span></div>
+      <div class="budget-track">${landsPercent > row.percent ? `<i class="budget-lands" style="width:${landsPercent}%"></i>` : ""}<div class="budget-fill" style="width:${Math.min(100, row.percent)}%"></div>${isCurrentMonth ? `<i class="budget-pace" style="left:${monthPacePercent}%"></i>` : ""}</div>
+      <div class="budget-foot"><span>${wholeDollars(row.spent)} of ${wholeDollars(row.limit)}</span><span>${rightNote}</span></div>
       <button class="remove-link" data-remove-budget="${escapeHtml(row.category)}">remove</button></div>`;
   }).join("");
   const totalSpent = rows.reduce((sum, row) => sum + row.spent, 0);
   const totalLimit = rows.reduce((sum, row) => sum + row.limit, 0);
+  const totalLeft = totalLimit - totalSpent;
+  const counts = { ok: 0, near: 0, over: 0 };
+  rows.forEach((row) => { counts[row.state]++; });
+  const usedPercent = totalLimit > 0 ? Math.round((totalSpent / totalLimit) * 100) : 0;
+  const summary = rows.length ? `<div class="budget-summary">
+      <div class="budget-ring" style="--ring-percent:${Math.min(100, usedPercent)};--ring-color:${totalLeft < 0 ? "#e88b8b" : usedPercent > monthPacePercent + 5 && isCurrentMonth ? "#e6b85c" : "#7fe3bb"}"><b>${usedPercent}%</b><small>used</small></div>
+      <div class="budget-summary-text"><div class="budget-summary-left ${totalLeft < 0 ? "negative" : ""}">${wholeDollars(totalLeft)} <em>${totalLeft >= 0 ? "left" : "over"}</em></div>
+        <div class="small">${wholeDollars(totalSpent)} of ${wholeDollars(totalLimit)}${isCurrentMonth ? ` · ${daysLeftIncludingToday} day${daysLeftIncludingToday === 1 ? "" : "s"} left${totalLeft > 0 ? ` · about ${wholeDollars(totalLeft / daysLeftIncludingToday)} a day` : ""}` : ` in ${monthLabel(spendingMonthShown).split(" ")[0]}`}</div>
+        <div class="budget-counts">${counts.ok ? `<span class="is-ok">${counts.ok} on track</span>` : ""}${counts.near ? `<span class="is-near">${counts.near} close</span>` : ""}${counts.over ? `<span class="is-over">${counts.over} over</span>` : ""}</div></div></div>` : "";
+  // Spending this month in categories with no budget: tap one to give it a budget.
+  const budgeted = new Set(rows.map((row) => row.category));
+  const unbudgeted = month.categories.filter((entry) => !budgeted.has(entry.category) && entry.total > 0).sort((first, second) => second.total - first.total).slice(0, 6);
+  const unbudgetedHtml = unbudgeted.length ? `<div class="budget-section-label">No budget yet</div><div class="budget-unset">${unbudgeted.map((entry) => `<button data-budget-for="${escapeHtml(entry.category)}" style="--category-color:${CATEGORY_COLORS[entry.category] || "#9ca3af"}"><i class="budget-dot"></i>${escapeHtml(entry.name)} <b>${wholeDollars(entry.total)}</b><span>+</span></button>`).join("")}</div>` : "";
   const nextMonthKey = new Date(Date.UTC(year, monthNumber, 1)).toISOString().slice(0, 7);
   const nextMonthReady = (settings.monthly_budgets || {})[nextMonthKey] ? `<div class="small budget-next-ready">&#128197; ${monthLabel(nextMonthKey).split(" ")[0]} plan is ready: it starts on the 1st.</div>` : "";
-  const note = !rows.length ? "None set yet" : overCount ? `<span class="negative">${overCount} over budget</span>` : `<span class="positive">All on track</span>`;
-  const totals = rows.length ? `<span class="budget-amounts"><b>${formatMoney(totalSpent)}</b> / ${formatMoney(totalLimit)}</span>` : "";
-  const hint = rows.length ? `<div class="small budget-hint">Hold to change, hold and drag to move, swipe to delete.${isCurrentMonth ? " The thin line is today." : ""}</div>` : "";
+  const note = !rows.length ? "None set yet" : counts.over ? `<span class="negative">${counts.over} over budget</span>` : `<span class="positive">All on track</span>`;
+  const totals = rows.length ? `<span class="budget-amounts"><b>${wholeDollars(totalLeft)}</b> ${totalLeft >= 0 ? "left" : "over"}</span>` : "";
+  const hint = rows.length ? `<div class="small budget-hint">Hold to change · hold and drag to move · swipe to delete${isCurrentMonth ? ". White tick = today, outline = where it lands." : "."}</div>` : "";
   return `<details class="tile category-tile spending-accent budget-tile no-swipe-parent" style="--tile-accent:#8b9cf7"><summary><div class="tile-row"><b>Budgets</b>${totals}</div><div class="small">${note}</div></summary>
-    ${cards}${nextMonthReady}<button class="budget-plan" data-plan-budgets="yes"><span class="budget-plan-icon">&#10024;</span><span><b>Help me plan my budgets</b><em>From your pay, bills and usual spending</em></span></button>
-    <button class="budget-add" data-add-budget="yes">+ Add a budget</button>${hint}</details>`;
+    ${summary}${cards}${nextMonthReady}${unbudgetedHtml}
+    <div class="budget-actions"><button class="budget-plan" data-plan-budgets="yes"><span class="budget-plan-icon">&#10024;</span><span><b>Plan my budgets</b><em>From pay and usual spending</em></span></button>
+    <button class="budget-add" data-add-budget="yes"><b>+</b><span>Add a budget</span></button></div>${hint}</details>`;
 }
 
 // How much went to one category in a month (bills left out, like the budget bars).
@@ -253,18 +273,26 @@ function saveBudget(settings, category, limit) {
 // Bottom sheet to set or change a category's monthly budget, with last month's spending as a one-tap suggestion.
 function openBudgetSheet(category) {
   const settings = loadSettings();
-  const current = budgetsForMonth(settings, spendingMonthShown)[category];
-  const lastMonthSpent = categorySpentInMonth(settings, category, previousYearMonth(spendingMonthShown || todayText().slice(0, 7)));
-  const suggestion = lastMonthSpent > 0 ? Math.ceil(lastMonthSpent / 50) * 50 : 0;
+  const shownMonth = spendingMonthShown || todayText().slice(0, 7);
+  const current = budgetsForMonth(settings, shownMonth)[category];
+  const roundUpTo = (amount, step) => Math.ceil(amount / step) * step;
+  // One-tap amounts: your usual (average of the last full months), last month, and this month so far.
+  const usual = (budgetPlannerData(settings, shownMonth).averages.find((entry) => entry.category === category) || {}).average || 0;
+  const lastMonthSpent = categorySpentInMonth(settings, category, previousYearMonth(shownMonth));
+  const shownMonthSpent = categorySpentInMonth(settings, category, shownMonth);
+  const quickAmounts = [["Usual", usual], ["Last month", lastMonthSpent]].filter(([, amount]) => amount > 0).map(([label, amount]) => [label, amount, roundUpTo(amount, 10)]);
   const color = CATEGORY_COLORS[category] || "#9ca3af";
   const cover = document.createElement("div");
-  cover.className = "date-cover category-picker filter-sheet bill-editor";
+  cover.className = "date-cover category-picker filter-sheet bill-editor budget-sheet";
+  cover.style.setProperty("--sheet-accent", color);
   let typed = current ? String(current) : "";
   let errorText = "";
   const draw = () => {
-    cover.innerHTML = `<div class="date-box"><div class="date-question"><i class="budget-dot" style="--category-color:${color}"></i>${escapeHtml(categoryDisplayName(category))} budget</div>
-      <div class="filter-label">Monthly limit ($)</div><input id="budget-sheet-amount" inputmode="decimal" placeholder="for example 300" value="${escapeHtml(typed)}" autocomplete="off">
-      ${suggestion ? `<div class="choice-list"><button class="choice-button is-wide budget-suggest" data-budget-suggest="${suggestion}"><b>Use ${formatMoney(suggestion)}</b><span class="small">Last month you spent ${formatMoney(lastMonthSpent)}</span></button></div>` : ""}
+    cover.innerHTML = `<div class="date-box"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:${color}"><i class="budget-dot" style="--category-color:${color}"></i></span><span>${escapeHtml(categoryDisplayName(category))} budget</span></div>
+      ${shownMonthSpent > 0 ? `<div class="small budget-sheet-spent">Spent in ${monthLabel(shownMonth).split(" ")[0]} so far: <b>${formatMoney(shownMonthSpent)}</b></div>` : ""}
+      <div class="filter-label">Monthly limit for ${monthLabel(shownMonth).split(" ")[0]} and after ($)</div>
+      <div class="budget-stepper"><button data-budget-step="-25">&minus;25</button><input id="budget-sheet-amount" inputmode="decimal" placeholder="for example 300" value="${escapeHtml(typed)}" autocomplete="off"><button data-budget-step="25">+25</button></div>
+      ${quickAmounts.length ? `<div class="budget-quick">${quickAmounts.map(([label, spent, amount]) => `<button data-budget-suggest="${amount}"><b>$${amount.toLocaleString("en-US")}</b><span>${label}: spent $${Math.round(spent).toLocaleString("en-US")}</span></button>`).join("")}</div>` : ""}
       ${errorText ? `<div class="editor-error">${escapeHtml(errorText)}</div>` : ""}
       <div class="choice-list filter-actions"><button class="choice-button is-wide is-apply" data-budget-save><b>Save</b></button><button class="choice-button is-wide" data-budget-cancel><b>Cancel</b></button></div></div>`;
   };
@@ -272,6 +300,14 @@ function openBudgetSheet(category) {
   cover.addEventListener("click", (event) => {
     const suggestButton = event.target.closest("[data-budget-suggest]");
     if (suggestButton) { typed = suggestButton.dataset.budgetSuggest; errorText = ""; draw(); return; }
+    const stepButton = event.target.closest("[data-budget-step]");
+    if (stepButton) {
+      const typedNow = parseFloat(cover.querySelector("#budget-sheet-amount").value.replace(/[$,]/g, "")) || 0;
+      typed = String(Math.max(0, Math.round(typedNow + Number(stepButton.dataset.budgetStep))));
+      errorText = "";
+      draw();
+      return;
+    }
     if (event.target.closest("[data-budget-save]")) {
       typed = cover.querySelector("#budget-sheet-amount").value.trim();
       const limit = parseFloat(typed.replace(/[$,]/g, ""));
@@ -469,6 +505,8 @@ function showSpendingKeepingOpen(settings) {
 document.addEventListener("click", async (event) => {
   const removeButton = event.target.closest("[data-remove-budget]");
   const addButton = event.target.closest("[data-add-budget]");
+  const unbudgetedChip = event.target.closest("[data-budget-for]");
+  if (unbudgetedChip) { openBudgetSheet(unbudgetedChip.dataset.budgetFor); return; }
   if (!removeButton && !addButton) return;
   event.preventDefault();
   if (removeButton) {
