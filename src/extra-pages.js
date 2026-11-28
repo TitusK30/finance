@@ -88,10 +88,11 @@ function payerColor(settings, paidFrom) {
 
 // ---- Bills filter: which card or account pays, and when in the month. Saved on this phone only.
 const BILLS_FILTER_KEY = "finance_os_bills_filter";
+const BILLS_SORTS = [["date", "Date: 1st \u2192 end"], ["date-end", "Date: end \u2192 1st"], ["az", "Name: A \u2192 Z"], ["high", "$ high \u2192 low"], ["low", "$ low \u2192 high"]];
 const BILLS_RANGES = [["all", "Whole month"], ["first", "Days 1\u201315"], ["second", "Days 16\u201331"], ["next7", "Next 7 days"], ["next14", "Next 14 days"], ["next30", "Next 30 days"]];
 
 function loadBillsFilter() {
-  try { return { payers: null, range: "all", ...JSON.parse(localStorage.getItem(BILLS_FILTER_KEY) || "{}") }; } catch (error) { return { payers: null, range: "all" }; }
+  try { return { payers: null, range: "all", sort: "date", ...JSON.parse(localStorage.getItem(BILLS_FILTER_KEY) || "{}") }; } catch (error) { return { payers: null, range: "all", sort: "date" }; }
 }
 
 function billsFilterIsOn(filter) {
@@ -109,12 +110,17 @@ function itemPassesBillsFilter(item, filter) {
 
 function filteredItemsForTab(settings, tabName) {
   const filter = loadBillsFilter();
-  return monthlyItemsForTab(settings, tabName).filter((item) => itemPassesBillsFilter(item, filter));
+  return sortBillItems(monthlyItemsForTab(settings, tabName).filter((item) => itemPassesBillsFilter(item, filter)), filter.sort);
 }
 
 function billsFilterSummary(settings, filter) {
   const payers = filter.payers && filter.payers.length ? filter.payers.map((key) => payerName(settings, key)).join(", ") : "All cards and accounts";
-  return `${payers} \u00b7 ${BILLS_RANGES.find(([key]) => key === filter.range)[1]}`;
+  return `${payers} \u00b7 ${BILLS_RANGES.find(([key]) => key === filter.range)[1]}${billsSortSummary(filter)}`;
+}
+
+function billsSortSummary(filter) {
+  const sortEntry = BILLS_SORTS.find(([key]) => key === filter.sort);
+  return sortEntry && filter.sort !== "date" ? ` \u00b7 ${sortEntry[1]}` : "";
 }
 
 function showMonthlyItemsPage(settings, tabName, pageTitle) {
@@ -236,7 +242,8 @@ function expectedChargesHtml(plan, estimateMark) {
 // One calm bar per card: where the statement is heading at close (fill), the goal you set (tick) and the credit limit (the end).
 // The goal sits at 80% of the width with room to spare past it; when a limit is far away, the last stretch is squeezed
 // and a small break mark shows it. Hold the bar to change this card's goal.
-function creditMeterHtml(card, plan, target, cardKey, estimateMark) {
+function creditMeterHtml(card, plan, target, cardKey) {
+  const wholeDollars = (amount) => "$" + Math.round(amount || 0).toLocaleString("en-US");
   const creditLimit = Math.max(card.credit_limit || 0, 1);
   const squeezedZoneEnd = Math.min(creditLimit, plan.targetAmount * 1.6);
   const isSqueezed = squeezedZoneEnd < creditLimit;
@@ -254,9 +261,8 @@ function creditMeterHtml(card, plan, target, cardKey, estimateMark) {
   return `<div class="credit-meter${isOverGoal ? " is-over" : ""}" data-setup-hold="cardtarget:${cardKey}" style="--goal-at:${goalPosition}%">
       <div class="meter-track"><div class="meter-fill" style="width:${Math.max(fillPosition, 1.5)}%"></div>${isSqueezed ? `<i class="meter-break"></i>` : ""}<i class="meter-goal"></i><i class="meter-limit"></i></div>
       <div class="meter-legend">
-        <span><em><i class="meter-key key-now"></i>At close \u00b7 ${plan.projectedPercent}%</em><b>${formatMoney(plan.projectedStatement)}${estimateMark}</b></span>
-        <span><em><i class="meter-key key-goal"></i>${target.isOwn ? "Your goal" : "Goal"} \u00b7 ${goalPercentText}</em><b>${formatMoney(plan.targetAmount)}</b></span>
-        <span><em><i class="meter-key key-limit"></i>Limit</em><b>$${Math.round(card.credit_limit || 0).toLocaleString("en-US")}</b></span>
+        <span><em><i class="meter-key key-goal"></i>${target.isOwn ? "Your goal" : "Goal"} \u00b7 ${goalPercentText}</em><b>${wholeDollars(plan.targetAmount)}</b></span>
+        <span><em><i class="meter-key key-limit"></i>Limit</em><b>${wholeDollars(card.credit_limit)}</b></span>
       </div>${overLine}</div>`;
 }
 
@@ -276,7 +282,7 @@ function showCreditPage(settings) {
     const cardColor = REWARD_COLORS[Math.max(0, Object.keys(settings.credit_cards).indexOf(cardKey)) % REWARD_COLORS.length];
     return `<div class="tile credit-tile" data-card-key="${cardKey}" style="--tile-accent:${cardColor}"><div class="tile-row"><b>${card.display_name}</b><b class="percent-badge ${isOverGoal ? "negative" : "positive"}">${plan.projectedPercent}%</b></div>
       <div class="credit-subline">Closes ${shortMonthDay(plan.closeDate)} \u00b7 in ${plan.daysUntilClose} day${plan.daysUntilClose === 1 ? "" : "s"}</div>
-      ${creditMeterHtml(card, plan, target, cardKey, estimateMark)}
+      ${creditMeterHtml(card, plan, target, cardKey)}
       ${closedAndOpenBlocks(card)}
       ${pendingDetailsHtml(settings, cardKey)}
       ${expectedChargesHtml(plan, estimateMark)}
@@ -629,7 +635,7 @@ function showBillsTotal(settings) {
   const monthlyTotal = totalsForItems(filteredItemsForTab(settings, "subscriptions")).monthlyTotal + totalsForItems(filteredItemsForTab(settings, "expenses")).monthlyTotal;
   const nothingAddedYet = settings.monthly_bills_paid_from_checking.length + settings.subscriptions_charged_to_cards.length === 0;
   const filterOn = billsFilterIsOn(filter);
-  const filterRow = nothingAddedYet ? "" : `<div class="bills-filter-row"><span class="small">${filterOn ? escapeHtml(billsFilterSummary(settings, filter)) : "Showing everything"}</span>
+  const filterRow = nothingAddedYet ? "" : `<div class="bills-filter-row"><span class="small">${escapeHtml(filterOn ? billsFilterSummary(settings, filter) : "Showing everything" + billsSortSummary(filter))}</span>
     <button id="bills-filter-button" class="filter-chip${filterOn ? " is-on" : ""}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>Filter</button></div>`;
   document.getElementById("bills-total").innerHTML = nothingAddedYet
     ? `<div class="tile"><div class="small">No bills or subscriptions yet. Add them in Settings → Set up in the app.</div></div>`
@@ -639,16 +645,18 @@ function showBillsTotal(settings) {
 // The filter sheet: tap chips to pick cards or accounts and a time range, then Show.
 function openBillsFilter(settings) {
   const saved = loadBillsFilter();
-  const draft = { payers: new Set(saved.payers || []), range: saved.range };
+  const draft = { payers: new Set(saved.payers || []), range: saved.range, sort: saved.sort };
   const payerKeys = ["checking", ...Object.keys(settings.credit_cards)];
   const cover = document.createElement("div");
   cover.className = "date-cover category-picker filter-sheet";
   const draw = () => {
-    cover.innerHTML = `<div class="date-box"><div class="date-question">Filter bills</div>
+    cover.innerHTML = `<div class="date-box"><div class="date-question">Filter and sort bills</div>
       <div class="filter-label">Paid from <span class="small">(none picked = all)</span></div>
       <div class="choice-list">${payerKeys.map((key) => `<button class="choice-button${draft.payers.has(key) ? " is-current" : ""}" data-payer="${key}" style="--dot:${payerColor(settings, key)}"><i class="choice-dot"></i><b>${escapeHtml(payerName(settings, key))}</b></button>`).join("")}</div>
       <div class="filter-label">When</div>
       <div class="choice-list">${BILLS_RANGES.map(([key, label]) => `<button class="choice-button${draft.range === key ? " is-current" : ""}" data-range="${key}" style="--dot:var(--accent)"><b>${label}</b></button>`).join("")}</div>
+      <div class="filter-label">Sort by</div>
+      <div class="choice-list">${BILLS_SORTS.map(([key, label]) => `<button class="choice-button${draft.sort === key ? " is-current" : ""}" data-sort="${key}" style="--dot:var(--accent)"><b>${label}</b></button>`).join("")}</div>
       <div class="choice-list filter-actions"><button class="choice-button is-wide is-apply" data-filter-apply><b>Show</b></button><button class="choice-button is-wide" data-filter-reset><b>Clear filters</b></button></div></div>`;
   };
   draw();
@@ -657,16 +665,19 @@ function openBillsFilter(settings) {
     const rangeButton = event.target.closest("[data-range]");
     if (payerButton) { const key = payerButton.dataset.payer; draft.payers.has(key) ? draft.payers.delete(key) : draft.payers.add(key); draw(); return; }
     if (rangeButton) { draft.range = rangeButton.dataset.range; draw(); return; }
+    const sortButton = event.target.closest("[data-sort]");
+    if (sortButton) { draft.sort = sortButton.dataset.sort; draw(); return; }
     const reset = event.target.closest("[data-filter-reset]");
     const apply = event.target.closest("[data-filter-apply]");
     if (!reset && !apply && event.target !== cover) return;
-    if (reset) { draft.payers.clear(); draft.range = "all"; }
+    if (reset) { draft.payers.clear(); draft.range = "all"; draft.sort = "date"; }
     if (reset || apply) {
       const allPicked = draft.payers.size === payerKeys.length;
-      localStorage.setItem(BILLS_FILTER_KEY, JSON.stringify({ payers: draft.payers.size && !allPicked ? [...draft.payers] : null, range: draft.range }));
+      localStorage.setItem(BILLS_FILTER_KEY, JSON.stringify({ payers: draft.payers.size && !allPicked ? [...draft.payers] : null, range: draft.range, sort: draft.sort }));
       showBillsTotal(settings);
       showMonthlyItemsPage(settings, "subscriptions", "Subscriptions");
       showMonthlyItemsPage(settings, "expenses", "Expenses");
+      showToast(reset ? "Filters cleared." : "Bills updated.");
     }
     cover.remove();
   });

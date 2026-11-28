@@ -145,6 +145,18 @@ function cardChargesBetween(settings, cardKey, afterDateText, throughDateText) {
 }
 
 // What one card will most likely report at its next statement close.
+// Bills tab order: "date" (1st to end of month, the default), "date-end" (end of month to 1st), "az" (A to Z),
+// "high" (biggest monthly amount first) or "low" (smallest first). Ties keep the date order.
+function sortBillItems(items, sortKey) {
+  const dayOf = (item) => item.dayOfMonth || item.firstAssumedDay || 0;
+  const byDate = [...items].sort((first, second) => dayOf(first) - dayOf(second));
+  if (sortKey === "date-end") return byDate.sort((first, second) => dayOf(second) - dayOf(first));
+  if (sortKey === "az") return byDate.sort((first, second) => first.name.localeCompare(second.name, "en", { sensitivity: "base" }));
+  if (sortKey === "high") return byDate.sort((first, second) => second.monthlyAmount - first.monthlyAmount);
+  if (sortKey === "low") return byDate.sort((first, second) => first.monthlyAmount - second.monthlyAmount);
+  return byDate;
+}
+
 // A card's own utilization goal (a percent or a dollar amount, set on the Cards page or in Set up), else the main goal.
 // Returns { percent, kind: "percent" | "dollars", value, isOwn }; a dollar goal becomes the matching percent of the limit.
 function cardTargetFor(settings, cardKey) {
@@ -272,5 +284,5 @@ function totalAnnualFees(settings) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { cardTargetFor, cardTargetFromText, cardChargesBetween, daysUntilNextDayOfMonth, monthlyAmountOfSubscription, monthlyItemsForTab, totalsForItems, benefitRemaining, hsaMonthlyContribution, hsaMonthsUntilBillPaidOff, hsaBalanceAfterMonths, hsaExpectedBetween, nextStatementCloseDate, cardUtilizationPlan, netWorth, paydayForWorkDate, lowestBalanceFrom, settingsWithOvertime, nextYearlyDate, cardExpiryStatus, nextAnnualFeeFor, totalAnnualFees };
+  module.exports = { sortBillItems, cardTargetFor, cardTargetFromText, cardChargesBetween, daysUntilNextDayOfMonth, monthlyAmountOfSubscription, monthlyItemsForTab, totalsForItems, benefitRemaining, hsaMonthlyContribution, hsaMonthsUntilBillPaidOff, hsaBalanceAfterMonths, hsaExpectedBetween, nextStatementCloseDate, cardUtilizationPlan, netWorth, paydayForWorkDate, lowestBalanceFrom, settingsWithOvertime, nextYearlyDate, cardExpiryStatus, nextAnnualFeeFor, totalAnnualFees };
 }
