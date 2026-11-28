@@ -296,7 +296,9 @@ function showCreditPage(settings) {
     <div class="other-fees"><span>Annual fees across all cards</span><b>${formatMoney(totalAnnualFees(settings))} / year</b></div></div>`;
   const noCardsYet = Object.keys(settings.credit_cards).length === 0 ? `<div class="tile small">No credit cards yet. Add them in Settings → Set up in the app.</div>` : "";
   const holdHint = Object.keys(settings.credit_cards).length ? `<div class="small benefit-hint">Hold a card and drag to move it. Hold the bar to change the goal, or the bottom line to change expiry and fee.</div>` : "";
-  document.getElementById("page-credit").innerHTML = `<h2>Credit utilization</h2>${noCardsYet}${cardTiles}${holdHint}${otherCardsTile}`;
+  let playbookTile = "";
+  try { playbookTile = cardPlaybookTileHtml(settings); } catch (error) { playbookTile = ""; }
+  document.getElementById("page-credit").innerHTML = `${playbookTile}<h2>Credit utilization</h2>${noCardsYet}${cardTiles}${holdHint}${otherCardsTile}`;
 }
 
 // "+ Add other card" opens the same styled sheet as a hold; swiping an other card deletes it.

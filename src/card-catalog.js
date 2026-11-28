@@ -1,0 +1,163 @@
+// Card playbook: popular US rewards cards, what each earns per $1 by kind of purchase, and which of your cards to use
+// for what. Pure math (no page code). Earning rates checked in November 2026; card terms change, so every number can be
+// fixed in the app (match a card to a product, change what a point is worth, or pin a card to a kind of purchase).
+
+// Kinds of purchase the playbook plans for, and which spending categories (from spending.js) feed each one.
+const REWARD_KINDS = [
+  { kind: "dining", name: "Dining and takeout", icon: "&#127869;&#65039;", categories: ["FOOD_AND_DRINK"] },
+  { kind: "groceries", name: "Groceries", icon: "&#128722;", categories: ["GROCERIES"] },
+  { kind: "gas", name: "Gas and getting around", icon: "&#9981;", categories: ["TRANSPORTATION"] },
+  { kind: "transit", name: "Tolls and transit", icon: "&#128739;&#65039;", categories: ["TOLLS"] },
+  { kind: "travel", name: "Travel (flights and hotels)", icon: "&#9992;&#65039;", categories: ["TRAVEL"] },
+  { kind: "aa", name: "American Airlines flights", icon: "&#128747;", categories: [] },
+  { kind: "streaming", name: "Streaming subscriptions", icon: "&#128250;", categories: [] },
+  { kind: "amazon", name: "Amazon and online shopping", icon: "&#128230;", categories: ["AMAZON"] },
+  { kind: "drugstores", name: "Drugstores and medical", icon: "&#128138;", categories: ["MEDICAL"] },
+  { kind: "entertainment", name: "Entertainment", icon: "&#127915;", categories: ["ENTERTAINMENT"] },
+  { kind: "other", name: "Everything else", icon: "&#128179;", categories: ["GENERAL_MERCHANDISE", "PERSONAL_CARE", "GENERAL_SERVICES", "RENT_AND_UTILITIES", "OTHER"] },
+];
+
+// Reward programs and a conservative cents-per-point value for each (transfer partners can be worth more).
+const POINT_PROGRAMS = {
+  cash: { name: "Cash back", cents: 1 },
+  chase_ur: { name: "Chase Ultimate Rewards", cents: 1, centsWithPremium: 1.25 }, // 1.25 when a Sapphire card can pool them
+  capital_one: { name: "Capital One miles", cents: 1 },
+  amex_mr: { name: "Amex Membership Rewards", cents: 1 },
+  citi_ty: { name: "Citi ThankYou points", cents: 1 },
+  aa: { name: "American AAdvantage miles", cents: 1.4 },
+  bilt: { name: "Bilt points", cents: 1.25 },
+  wells_fargo: { name: "Wells Fargo Rewards", cents: 1 },
+  delta: { name: "Delta SkyMiles", cents: 1.1 },
+  united: { name: "United MileagePlus", cents: 1.2 },
+};
+
+// Points (or %) per $1. Anything not listed earns "other". perks: why a card is worth using for a kind beyond its points.
+const CARD_CATALOG = [
+  { id: "chase_sapphire_preferred", name: "Chase Sapphire Preferred", match: ["sapphire preferred"], program: "chase_ur", premium: true, fee: 95,
+    rates: { dining: 3, gas: 3, streaming: 3, travel: 2, other: 1 }, note: "3x online groceries only; 5x on Chase Travel" },
+  { id: "chase_sapphire_reserve", name: "Chase Sapphire Reserve", match: ["sapphire reserve"], program: "chase_ur", premium: true, fee: 795,
+    rates: { dining: 3, travel: 4, aa: 4, other: 1 }, note: "4x flights and hotels booked direct; 8x on Chase Travel" },
+  { id: "chase_freedom_unlimited", name: "Chase Freedom Unlimited", match: ["freedom unlimited"], program: "chase_ur", fee: 0,
+    rates: { dining: 3, drugstores: 3, other: 1.5 }, note: "5% on Chase Travel; points pool into a Sapphire card" },
+  { id: "chase_freedom_flex", name: "Chase Freedom Flex", match: ["freedom flex"], program: "chase_ur", fee: 0,
+    rates: { dining: 3, drugstores: 3, other: 1 }, note: "5% in quarterly categories you activate (not counted here)" },
+  { id: "capital_one_venture_x", name: "Capital One Venture X", match: ["venture x"], program: "capital_one", fee: 395,
+    rates: { other: 2 }, note: "10x hotels and cars, 5x flights through Capital One Travel" },
+  { id: "capital_one_venture", name: "Capital One Venture", match: ["venture"], program: "capital_one", fee: 95, rates: { other: 2 } },
+  { id: "capital_one_savor", name: "Capital One Savor", match: ["savor"], program: "cash", fee: 0,
+    rates: { dining: 3, groceries: 3, streaming: 3, entertainment: 3, other: 1 }, note: "groceries excludes superstores like Walmart and Target" },
+  { id: "capital_one_quicksilver", name: "Capital One Quicksilver", match: ["quicksilver"], program: "cash", fee: 0, rates: { other: 1.5 } },
+  { id: "amex_gold", name: "American Express Gold", match: ["amex gold", "american express gold", "gold card"], program: "amex_mr", fee: 325,
+    rates: { dining: 4, groceries: 4, travel: 3, aa: 3, other: 1 }, note: "4x groceries at US supermarkets up to $25k a year; 3x flights booked direct" },
+  { id: "amex_platinum", name: "American Express Platinum", match: ["amex platinum", "american express platinum", "platinum card"], program: "amex_mr", fee: 895,
+    rates: { travel: 5, aa: 5, other: 1 }, note: "5x flights booked direct and prepaid hotels on Amex Travel" },
+  { id: "amex_blue_cash_preferred", name: "Amex Blue Cash Preferred", match: ["blue cash preferred"], program: "cash", fee: 95,
+    rates: { groceries: 6, streaming: 6, gas: 3, transit: 3, other: 1 }, note: "6% at US supermarkets on up to $6,000 a year" },
+  { id: "amex_blue_cash_everyday", name: "Amex Blue Cash Everyday", match: ["blue cash everyday"], program: "cash", fee: 0,
+    rates: { groceries: 3, gas: 3, amazon: 3, other: 1 }, note: "3% categories up to $6,000 a year each" },
+  { id: "citi_double_cash", name: "Citi Double Cash", match: ["double cash"], program: "citi_ty", fee: 0, rates: { other: 2 } },
+  { id: "citi_strata_premier", name: "Citi Strata Premier", match: ["strata premier", "citi premier"], program: "citi_ty", fee: 95,
+    rates: { dining: 3, groceries: 3, gas: 3, travel: 3, aa: 3, other: 1 }, note: "10x hotels, cars and attractions on Citi Travel" },
+  { id: "citi_aadvantage_platinum", name: "Citi AAdvantage Platinum Select", match: ["aadvantage", "american airlines"], program: "aa", fee: 99,
+    rates: { aa: 2, dining: 2, gas: 2, other: 1 }, perks: { aa: "free first checked bag and preferred boarding on American" },
+    note: "from Jan 24, 2027: also 2x transit and streaming; fee goes to $150" },
+  { id: "wells_fargo_active_cash", name: "Wells Fargo Active Cash", match: ["active cash"], program: "cash", fee: 0, rates: { other: 2 } },
+  { id: "wells_fargo_autograph", name: "Wells Fargo Autograph", match: ["autograph"], program: "wells_fargo", fee: 0,
+    rates: { dining: 3, travel: 3, aa: 3, gas: 3, transit: 3, streaming: 3, other: 1 }, note: "3x on phone plans too" },
+  { id: "discover_it", name: "Discover it Cash Back", match: ["discover"], program: "cash", fee: 0,
+    rates: { other: 1 }, note: "5% in quarterly categories you activate (not counted here)" },
+  { id: "prime_visa", name: "Prime Visa (Amazon)", match: ["prime visa", "amazon"], program: "cash", fee: 0,
+    rates: { amazon: 5, dining: 2, gas: 2, transit: 2, other: 1 }, note: "5% at Amazon and Whole Foods with Prime" },
+  { id: "apple_card", name: "Apple Card", match: ["apple card", "apple"], program: "cash", fee: 0,
+    rates: { other: 2 }, note: "2% with Apple Pay, 1% with the physical card" },
+  { id: "costco_anywhere", name: "Costco Anywhere Visa", match: ["costco"], program: "cash", fee: 0,
+    rates: { gas: 4, dining: 3, travel: 3, aa: 3, other: 1 }, note: "5% gas at Costco; 2% at Costco" },
+  { id: "bilt_obsidian", name: "Bilt Obsidian", match: ["bilt obsidian", "obsidian"], program: "bilt", fee: 95,
+    rates: { dining: 3, travel: 2, aa: 2, other: 1 }, note: "3x on dining or groceries (your pick); dining assumed" },
+  { id: "bilt_palladium", name: "Bilt Palladium", match: ["bilt palladium", "palladium"], program: "bilt", fee: 495, rates: { other: 2 } },
+  { id: "bilt_blue", name: "Bilt Blue", match: ["bilt"], program: "bilt", fee: 0, rates: { other: 1 } },
+  { id: "delta_gold", name: "Delta SkyMiles Gold Amex", match: ["delta"], program: "delta", fee: 150, rates: { dining: 2, groceries: 2, other: 1 } },
+  { id: "united_explorer", name: "United Explorer", match: ["united"], program: "united", fee: 150, rates: { dining: 2, travel: 2, other: 1 } },
+];
+
+// Best catalog product for a card's name ("Chase Sapphire Preferred", "Venture X ...1234"); null when nothing fits.
+function matchCatalogCard(displayName) {
+  const name = String(displayName || "").toLowerCase();
+  return CARD_CATALOG.find((product) => product.match.some((words) => name.includes(words))) || null;
+}
+
+// The product for one of your cards: the one you picked in the app (settings.card_products), else the name match.
+function productForCard(settings, cardKey) {
+  const picked = (settings.card_products || {})[cardKey];
+  if (picked === "none") return null;
+  return CARD_CATALOG.find((product) => product.id === picked) || matchCatalogCard((settings.credit_cards[cardKey] || {}).display_name);
+}
+
+// Cents one point is worth: your own value if you set one (settings.card_point_values), else the program default.
+// Chase points are worth more when you also hold a Sapphire card, since they can be pooled into it.
+function pointCents(settings, programId, holdsPremiumChaseCard) {
+  const own = (settings.card_point_values || {})[programId];
+  if (own > 0) return own;
+  const program = POINT_PROGRAMS[programId] || POINT_PROGRAMS.cash;
+  return holdsPremiumChaseCard && program.centsWithPremium ? program.centsWithPremium : program.cents;
+}
+
+// American Airlines flights are travel: a card without its own AA rate earns its travel rate there.
+function rateFor(product, kind) {
+  if (kind === "aa" && product.rates.aa === undefined) return product.rates.travel ?? product.rates.other ?? 1;
+  return product.rates[kind] ?? product.rates.other ?? 1;
+}
+
+// The playbook: for each kind of purchase, your cards ranked by cents back per $1, and the one to use.
+// monthlyAmounts = { kind: dollars a month } (from budgets or usual spending). Rules, in order:
+//  1. a card you pinned to a kind is used for it (settings.card_playbook_pins);
+//  2. a card with a perk for that kind wins it (the American Airlines card for AA flights: free bag, boarding);
+//  3. otherwise the most cents back; cards within 0.05 cents of the best count as a tie, and a tie goes to the card with
+//     the fewest jobs so far, so your cards share the work instead of one card doing everything.
+function cardPlaybook(settings, monthlyAmounts = {}) {
+  const cards = Object.keys(settings.credit_cards || {}).map((cardKey) => ({ cardKey, name: settings.credit_cards[cardKey].display_name, product: productForCard(settings, cardKey) })).filter((card) => card.product);
+  const holdsPremiumChaseCard = cards.some((card) => card.product.program === "chase_ur" && card.product.premium);
+  const pins = settings.card_playbook_pins || {};
+  const jobs = Object.fromEntries(cards.map((card) => [card.cardKey, 0]));
+  const kindsBySpend = [...REWARD_KINDS].sort((first, second) => (monthlyAmounts[second.kind] || 0) - (monthlyAmounts[first.kind] || 0));
+  const rows = {};
+  for (const rewardKind of kindsBySpend) {
+    const amount = monthlyAmounts[rewardKind.kind] || 0;
+    const ranked = cards.map((card) => {
+      const rate = rateFor(card.product, rewardKind.kind);
+      const cents = Math.round(rate * pointCents(settings, card.product.program, holdsPremiumChaseCard) * 100) / 100;
+      return { cardKey: card.cardKey, name: card.name, productName: card.product.name, rate, centsPerDollar: cents, monthly: Math.round(amount * cents) / 100, perk: (card.product.perks || {})[rewardKind.kind] || null };
+    }).sort((first, second) => second.centsPerDollar - first.centsPerDollar);
+    if (!ranked.length) continue;
+    const pinned = ranked.find((option) => option.cardKey === pins[rewardKind.kind]);
+    const withPerk = ranked.find((option) => option.perk);
+    const best = ranked[0].centsPerDollar;
+    const tied = ranked.filter((option) => best - option.centsPerDollar <= 0.05).sort((first, second) => jobs[first.cardKey] - jobs[second.cardKey]);
+    const chosen = pinned || withPerk || tied[0];
+    const reason = pinned ? "pinned" : withPerk ? "perk" : tied.length > 1 ? "tie" : "best";
+    if (amount > 0 || reason !== "best") jobs[chosen.cardKey]++;
+    rows[rewardKind.kind] = { ...rewardKind, amount, ranked, chosen, reason, costVersusBest: Math.round((ranked[0].monthly - chosen.monthly) * 100) / 100 };
+  }
+  const orderedRows = REWARD_KINDS.map((rewardKind) => rows[rewardKind.kind]).filter(Boolean);
+  return {
+    rows: orderedRows,
+    monthlyTotal: Math.round(orderedRows.reduce((sum, row) => sum + row.chosen.monthly, 0) * 100) / 100,
+    cardsWithoutJob: cards.filter((card) => !orderedRows.some((row) => row.chosen.cardKey === card.cardKey)).map((card) => card.name),
+    unmatchedCards: Object.keys(settings.credit_cards || {}).filter((cardKey) => !productForCard(settings, cardKey)),
+  };
+}
+
+// The kind of purchase a spending category belongs to.
+function rewardKindForCategory(category) {
+  return (REWARD_KINDS.find((rewardKind) => rewardKind.categories.includes(category)) || { kind: "other" }).kind;
+}
+
+// Rewards (in dollars) a charge earned on the card it was put on.
+function rewardForCharge(settings, cardKey, category, amount) {
+  const product = productForCard(settings, cardKey);
+  if (!product || !(amount > 0)) return 0;
+  const holdsPremiumChaseCard = Object.keys(settings.credit_cards || {}).some((key) => { const other = productForCard(settings, key); return other && other.program === "chase_ur" && other.premium; });
+  return Math.round(amount * rateFor(product, rewardKindForCategory(category)) * pointCents(settings, product.program, holdsPremiumChaseCard)) / 100;
+}
+
+if (typeof module !== "undefined") module.exports = { REWARD_KINDS, POINT_PROGRAMS, CARD_CATALOG, matchCatalogCard, productForCard, pointCents, cardPlaybook, rewardKindForCategory, rewardForCharge };

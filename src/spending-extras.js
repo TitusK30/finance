@@ -214,6 +214,9 @@ function budgetsTileHtml(settings, month) {
   const monthPacePercent = Math.round((today / daysInShownMonth) * 100);
   const projections = Object.fromEntries(budgetProjections(rows, today, daysInShownMonth).map((row) => [row.category, row.projected]));
   const wholeDollars = (amount) => "$" + Math.round(Math.abs(amount)).toLocaleString("en-US");
+  // Which card to use for each budget, from the card playbook (Cards tab).
+  let cardForKind = {};
+  try { cardForKind = Object.fromEntries(cardPlaybook(settings, playbookAmounts(settings)).rows.map((row) => [row.kind, row.chosen])); } catch (error) { cardForKind = {}; }
   const stateColor = (row) => row.state === "over" ? "#e88b8b" : CATEGORY_COLORS[row.category] || "var(--accent)";
   const cards = rows.map((row) => {
     const projected = projections[row.category];
@@ -226,6 +229,7 @@ function budgetsTileHtml(settings, month) {
       <div class="budget-head"><span class="budget-name"><i class="budget-dot"></i>${escapeHtml(row.name)}</span><span class="budget-left-amount">${row.left >= 0 ? `${wholeDollars(row.left)} <em>left</em>` : `${wholeDollars(row.left)} <em>over</em>`}</span></div>
       <div class="budget-track">${landsPercent > row.percent ? `<i class="budget-lands" style="width:${landsPercent}%"></i>` : ""}<div class="budget-fill" style="width:${Math.min(100, row.percent)}%"></div>${isCurrentMonth ? `<i class="budget-pace" style="left:${monthPacePercent}%"></i>` : ""}</div>
       <div class="budget-foot"><span>${wholeDollars(row.spent)} of ${wholeDollars(row.limit)}</span><span>${rightNote}</span></div>
+      ${cardForKind[rewardKindForCategory(row.category)] ? `<div class="budget-card-pay">&#128179; ${escapeHtml(cardForKind[rewardKindForCategory(row.category)].name)} &middot; ${cardForKind[rewardKindForCategory(row.category)].rate}x</div>` : ""}
       <button class="remove-link" data-remove-budget="${escapeHtml(row.category)}">remove</button></div>`;
   }).join("");
   const totalSpent = rows.reduce((sum, row) => sum + row.spent, 0);
@@ -343,6 +347,16 @@ function openBudgetSheet(category) {
   document.body.appendChild(cover);
 }
 
+// Planner: what these budgets earn back a month if paid with the card playbook's picks (Cards tab).
+function plannerRewardsLine(settings, suggestions) {
+  try {
+    const amounts = {};
+    for (const entry of suggestions) amounts[rewardKindForCategory(entry.category)] = (amounts[rewardKindForCategory(entry.category)] || 0) + entry.suggested;
+    const total = cardPlaybook(settings, amounts).monthlyTotal;
+    return total > 0 ? `<div class="planner-rewards">&#127919; About <b>$${Math.round(total).toLocaleString("en-US")}</b> back a month in card rewards if you use the card playbook (Cards tab)</div>` : "";
+  } catch (error) { return ""; }
+}
+
 // ---- Budget planner for a month (this one or the next): its pay (paydays in it), its bills (from the Bills tab), card annual fees
 // that land in it, one-time costs you add (gift, trip, fee), and what you want to save. What is left is split over your usual
 // categories; hold a category to set its amount yourself and the rest re-splits live. Saved per month in settings.budget_plan.
@@ -420,6 +434,7 @@ function openBudgetPlanner() {
         ${Object.keys(state.held).length && Math.abs(notPlanned) >= 5 ? `<button class="planner-resplit" data-planner-resplit>Fit the others to ${wholeDollars(result.everythingElse)}</button>` : ""}
       </div>
       ${notPlanned < 0 ? `<div class="planner-note">Your amounts add up to ${wholeDollars(-notPlanned)} more than what's left. Lower a category, or change pay, bills or savings.</div>` : shortBy > 0 ? `<div class="planner-note">That's ${wholeDollars(shortBy)} less than you usually spend on these.</div>` : `<div class="planner-note is-good">That covers your usual spending with ${wholeDollars(-shortBy)} to spare.</div>`}
+      ${plannerRewardsLine(settings, result.suggestions)}
       <div class="planner-list">${categoryRows || '<div class="small">No spending history yet.</div>'}</div>
       <div class="planner-subhead">One-time costs in ${monthName(monthKey)}${result.scheduledTotal + result.extrasTotal > 0 ? ` <b>${wholeDollars(result.scheduledTotal + result.extrasTotal)}</b>` : ""}</div>
       <div class="planner-list">${scheduledRows}${extraRows}${scheduledRows || extraRows ? "" : '<div class="small planner-empty">No annual fees due this month.</div>'}</div>

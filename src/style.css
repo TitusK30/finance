@@ -1402,3 +1402,41 @@ html, body { overflow-x: hidden; }
 .planner-save-as { margin: 12px 0 4px; }
 .planner-save-as > span { display: block; margin: 0 2px 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted-text); }
 .planner-save-as .pay-segment { margin: 0; }
+/* ===== Cards: card playbook ===== */
+#page-credit .playbook-tile { padding: 0; overflow: hidden; border: 1px solid rgba(139, 156, 247, 0.22); background: linear-gradient(160deg, rgba(139, 156, 247, 0.1), var(--tile-background) 60%); }
+.playbook-tile > summary { list-style: none; padding: 16px; cursor: pointer; }
+.playbook-tile > summary::-webkit-details-marker { display: none; }
+.playbook-head { display: flex; align-items: center; gap: 12px; }
+.playbook-head > div:nth-child(2) { flex: 1; }
+.playbook-badge { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; font-size: 19px; background: rgba(139, 156, 247, 0.2); }
+.playbook-title { font-size: 17px; }
+.playbook-total { text-align: right; }
+.playbook-total b { display: block; font-size: 20px; color: #7fe3bb; font-variant-numeric: tabular-nums; }
+.playbook-total em, .playbook-value em, .playbook-main em, .playbook-card-match em { font-style: normal; font-size: 12px; color: var(--muted-text); }
+.playbook-history { display: flex; justify-content: space-between; gap: 8px; margin: 0 16px 6px; padding: 9px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.04); font-size: 12px; color: var(--muted-text); }
+.playbook-history b { color: var(--main-text); }
+.playbook-rows { display: grid; gap: 6px; padding: 6px 12px 0; }
+#page-credit .playbook-row { display: grid; grid-template-columns: 30px 1fr auto; align-items: center; gap: 10px; width: 100%; margin: 0; padding: 10px; border-radius: 14px; text-align: left; border: 1px solid rgba(255, 255, 255, 0.05); background: rgba(255, 255, 255, 0.03); color: var(--main-text); font-weight: 400; }
+#page-credit .playbook-row:active { background: rgba(139, 156, 247, 0.12); }
+.playbook-icon { font-size: 18px; text-align: center; }
+.playbook-main { min-width: 0; }
+.playbook-main b { display: block; font-size: 14px; }
+.playbook-main em { display: block; margin-top: 2px; }
+.playbook-main small { display: block; margin-top: 2px; font-size: 11px; color: #e6b85c; }
+.playbook-value { text-align: right; }
+.playbook-value b { display: block; font-size: 15px; font-variant-numeric: tabular-nums; }
+.playbook-tag { margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 10px; font-weight: 600; background: rgba(139, 156, 247, 0.2); color: #c7cffc; }
+.playbook-tag.is-perk { background: color-mix(in srgb, #e6b85c 18%, transparent); color: #e6b85c; }
+.playbook-tag.is-tie { background: rgba(255, 255, 255, 0.08); color: var(--muted-text); }
+.playbook-section { margin: 16px 16px 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted-text); }
+.playbook-cards { display: grid; gap: 6px; padding: 0 12px; }
+.playbook-card { padding: 10px 12px; border-radius: 14px; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.05); }
+#page-credit .playbook-card-match { display: block; width: 100%; margin: 0; padding: 0; border: 0; background: none; text-align: left; color: var(--main-text); font-weight: 400; }
+.playbook-card-match b { display: block; font-size: 14px; }
+#page-credit .playbook-point { margin: 8px 0 0; padding: 4px 10px; border-radius: 999px; border: 1px solid color-mix(in srgb, #e6b85c 40%, transparent); background: color-mix(in srgb, #e6b85c 10%, transparent); color: #f1d08f; font-size: 12px; font-weight: 600; }
+.playbook-note { margin: 10px 16px 0; }
+.playbook-tile > .playbook-note:last-child { margin-bottom: 16px; }
+/* Budgets: which card to use */
+.budget-card-pay { margin-top: 6px; font-size: 12px; color: #b8c2fb; }
+.planner-rewards { margin: 4px 2px 8px; font-size: 12px; color: #7fe3bb; }
+.planner-rewards b { color: #7fe3bb; }
