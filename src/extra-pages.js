@@ -146,7 +146,7 @@ const REWARD_COLORS = ["#5aa2ff", "#4ade80", "#a78bfa", "#fb923c", "#f472b6", "#
 
 function showRewardsPage(settings) {
   const cardKeys = Object.keys(settings.credit_cards);
-  const colorOf = (cardKey) => REWARD_COLORS[Math.max(0, cardKeys.indexOf(cardKey)) % REWARD_COLORS.length];
+  const colorOf = (cardKey) => cardKeys.includes(cardKey) ? REWARD_COLORS[cardKeys.indexOf(cardKey) % REWARD_COLORS.length] : "#9ca3af";
   const shownCards = Object.entries(settings.credit_cards).filter(([cardKey]) => !settings.rewards[cardKey].hidden);
   const hiddenCount = cardKeys.length - shownCards.length;
   const pointTiles = shownCards.map(([cardKey, card]) => {
@@ -165,7 +165,7 @@ function showRewardsPage(settings) {
     const percentUsed = Math.min(100, Math.round(((benefit.used || 0) / benefit.total) * 100));
     return `<div class="tile rewards-tile benefit-tile" data-setup-hold="benefit:${position}" style="--tile-accent:${colorOf(benefit.card)}"><div class="tile-row"><b>${escapeHtml(benefit.name)}</b><b class="benefit-left">${formatMoney(remaining)} left</b></div>
       <div class="bar benefit-bar"><div class="bar-fill" style="width:${percentUsed}%"></div></div>
-      <div class="tile-row small"><span>${settings.credit_cards[benefit.card].display_name}</span>
+      <div class="tile-row small"><span>${escapeHtml(benefitCardName(settings, benefit))}</span>
         <span>used ${formatMoney(benefit.used || 0)} of ${formatMoney(benefit.total)}</span></div>
       <button class="remove-link" data-remove-benefit="${position}">remove</button></div>`;
   }).join("");
@@ -253,7 +253,8 @@ function showCreditPage(settings) {
     const estimateMark = plan.openBalanceIsGuess ? " est." : "";
     const cardColor = REWARD_COLORS[Math.max(0, Object.keys(settings.credit_cards).indexOf(cardKey)) % REWARD_COLORS.length];
     return `<div class="tile credit-tile" data-card-key="${cardKey}" style="--tile-accent:${cardColor}"><div class="tile-row"><b>${card.display_name}</b><b class="percent-badge ${percentClass}">${plan.projectedPercent}%</b></div>
-      <div class="bar target-bar ${percentClass === "positive" ? "bar-ok" : "bar-over"}"><div class="bar-fill" style="width:${barWidth}%"></div></div>
+      <div class="goal-line">${target.isOwn ? "Your goal" : "Goal"} <b>${target.kind === "dollars" ? `${formatMoney(target.value)} \u00b7 ${Math.round(target.percent * 10) / 10}%` : `${target.value}% \u00b7 ${formatMoney(plan.targetAmount)}`}</b> at close</div>
+      <div class="bar target-bar ${percentClass === "positive" ? "bar-ok" : "bar-over"}"><div class="bar-fill" style="width:${barWidth}%"></div><span class="goal-tick-label">goal</span></div>
       ${closedAndOpenBlocks(card)}
       ${pendingDetailsHtml(settings, cardKey)}
       ${expectedChargesHtml(plan, estimateMark)}
@@ -262,13 +263,13 @@ function showCreditPage(settings) {
       <div class="tile-row small card-facts" data-setup-hold="cardfacts:${cardKey}"><span>${expiryText(settings.card_expirations[cardKey], settings)}</span><span>${annualFeeText(settings, cardKey)}</span></div></div>`;
   }).join("");
   const otherCardRows = settings.other_cards.map((otherCard, position) =>
-    `<div class="tile-row other-card-row" data-setup-hold="othercard:${position}"><span class="mini-card"></span><span class="other-card-name">${escapeHtml(otherCard.name)}</span><span class="other-card-expiry">${expiryText(otherCard.expires, settings) || "no expiry"}</span><button class="remove-link" data-remove-other-card="${position}">remove</button></div>`).join("");
+    `<div class="tile-row other-card-row" data-other-card-hold="${position}"><span class="mini-card"></span><span class="other-card-name">${escapeHtml(otherCard.name)}</span><span class="other-card-expiry">${expiryText(otherCard.expires, settings) || "no expiry"}</span><button class="remove-link" data-remove-other-card="${position}">remove</button></div>`).join("");
   const otherCardsTile = `<div class="tile other-cards-tile no-swipe-parent"><b>Other cards</b>${otherCardRows}
     <button class="add-other-card" data-setup-hold-button="newothercard:new">+ Add other card</button>
-    <div class="small benefit-hint">Hold a card to change it, swipe it to delete.</div>
+    <div class="small benefit-hint">Tap and hold a card to change it, hold and drag to move it, swipe to delete.</div>
     <div class="other-fees"><span>Annual fees across all cards</span><b>${formatMoney(totalAnnualFees(settings))} / year</b></div></div>`;
   const noCardsYet = Object.keys(settings.credit_cards).length === 0 ? `<div class="tile small">No credit cards yet. Add them in Settings → Set up in the app.</div>` : "";
-  const holdHint = Object.keys(settings.credit_cards).length ? `<div class="small benefit-hint">Hold a card to drag it to a new spot. Hold the goal chip or the bottom line to change them.</div>` : "";
+  const holdHint = Object.keys(settings.credit_cards).length ? `<div class="small benefit-hint">Hold a card and drag to move it. Hold the goal chip or the bottom line to change them.</div>` : "";
   document.getElementById("page-credit").innerHTML = `<h2>Credit utilization</h2>${noCardsYet}${cardTiles}${holdHint}${otherCardsTile}`;
 }
 
@@ -285,67 +286,116 @@ document.addEventListener("click", (event) => {
   showToast(`${removed ? removed.name : "Card"} removed.`);
 });
 
-// ---- Hold a card tile, then drag it to a new spot. While dragging, every card folds down to its name so they all fit on screen.
-(() => {
+// ---- Hold and drag to reorder a list in place. After a hold the item lifts (a small pop and a shadow) and follows the finger;
+// the others slide out of the way and the page scrolls near the screen edges. Nothing else on screen changes.
+// Releasing without moving calls onHoldWithoutMove (for example: open the editor).
+function holdToDragList({ itemSelector, ignoreSelector, onHoldWithoutMove, onDrop }) {
   let holdTimer = null;
   let holdStartPoint = null;
   let drag = null;
   const stopHold = () => { clearTimeout(holdTimer); holdTimer = null; };
 
   document.addEventListener("touchstart", (event) => {
-    const tile = event.target.closest("#page-credit .credit-tile");
-    if (!tile || event.target.closest("[data-setup-hold], details, button") || event.touches.length > 1) return;
-    holdStartPoint = { x: event.touches[0].clientX, y: event.touches[0].clientY };
+    const item = event.target.closest(itemSelector);
     stopHold();
-    holdTimer = setTimeout(() => { holdTimer = null; startDrag(tile, holdStartPoint.y); }, LONG_PRESS_MS);
+    if (!item || (ignoreSelector && event.target.closest(ignoreSelector)) || event.touches.length > 1) return;
+    holdStartPoint = { x: event.touches[0].clientX, y: event.touches[0].clientY };
+    holdTimer = setTimeout(() => { holdTimer = null; liftItem(item); }, LONG_PRESS_MS);
   }, { passive: true });
 
-  function startDrag(tile, fingerY) {
-    const page = document.getElementById("page-credit");
-    page.classList.add("is-reordering");
-    const tiles = [...page.querySelectorAll(".credit-tile")];
-    const centers = tiles.map((each) => { const box = each.getBoundingClientRect(); return box.top + box.height / 2; });
-    const fromIndex = tiles.indexOf(tile);
-    tile.classList.add("is-dragging");
-    drag = { tile, tiles, centers, fromIndex, toIndex: fromIndex, rowStep: tiles.length > 1 ? centers[1] - centers[0] : 1 };
-    moveDrag(fingerY);
+  function liftItem(item) {
+    const items = [...item.parentElement.querySelectorAll(":scope > " + itemSelector.split(" ").pop())];
+    const boxes = items.map((each) => { const box = each.getBoundingClientRect(); return { top: box.top + window.scrollY, height: box.height }; });
+    const fromIndex = items.indexOf(item);
+    const gap = items.length > 1 ? boxes[1].top - boxes[0].top - boxes[0].height : 0;
+    drag = { item, items, boxes, fromIndex, toIndex: fromIndex, gap, startPageY: holdStartPoint.y + window.scrollY, fingerY: holdStartPoint.y, moved: false, scrollFrame: null };
+    items.forEach((each) => each.classList.add("drag-sibling"));
+    item.classList.add("is-lifted");
   }
 
-  function moveDrag(fingerY) {
-    const offset = fingerY - drag.centers[drag.fromIndex];
-    drag.tile.style.transform = `translateY(${offset}px) scale(1.03)`;
-    drag.toIndex = Math.max(0, Math.min(drag.tiles.length - 1, drag.fromIndex + Math.round(offset / drag.rowStep)));
-    drag.tiles.forEach((other, index) => {
-      if (other === drag.tile) return;
-      const shift = index > drag.fromIndex && index <= drag.toIndex ? -drag.rowStep : index < drag.fromIndex && index >= drag.toIndex ? drag.rowStep : 0;
+  function placeItems() {
+    const { item, items, boxes, fromIndex, gap } = drag;
+    const offset = drag.fingerY + window.scrollY - drag.startPageY;
+    item.style.transform = `translateY(${offset}px)`;
+    const liftedCenter = boxes[fromIndex].top + boxes[fromIndex].height / 2 + offset;
+    drag.toIndex = boxes.filter((box, index) => index !== fromIndex && box.top + box.height / 2 < liftedCenter).length;
+    const step = boxes[fromIndex].height + gap;
+    items.forEach((other, index) => {
+      if (other === item) return;
+      const shift = index > fromIndex && index <= drag.toIndex ? -step : index < fromIndex && index >= drag.toIndex ? step : 0;
       other.style.transform = shift ? `translateY(${shift}px)` : "";
     });
+  }
+
+  // Near the top or bottom edge, scroll the page a little each frame so a card can travel past the screen.
+  function scrollNearEdges() {
+    if (!drag) return;
+    const edge = 90;
+    const speed = drag.fingerY < edge ? -(edge - drag.fingerY) / 6 : drag.fingerY > window.innerHeight - edge ? (drag.fingerY - (window.innerHeight - edge)) / 6 : 0;
+    if (speed) { window.scrollBy(0, speed); placeItems(); }
+    drag.scrollFrame = requestAnimationFrame(scrollNearEdges);
   }
 
   document.addEventListener("touchmove", (event) => {
     if (holdTimer && Math.abs(event.touches[0].clientX - holdStartPoint.x) + Math.abs(event.touches[0].clientY - holdStartPoint.y) > 10) stopHold();
     if (!drag) return;
-    event.preventDefault(); // the page must not scroll while a card is being dragged
-    moveDrag(event.touches[0].clientY);
+    event.preventDefault(); // no page scroll and no swipe-to-delete while something is lifted
+    event.stopImmediatePropagation();
+    drag.fingerY = event.touches[0].clientY;
+    if (!drag.moved && Math.abs(drag.fingerY - holdStartPoint.y) > 6) { drag.moved = true; drag.scrollFrame = requestAnimationFrame(scrollNearEdges); }
+    if (drag.moved) placeItems();
   }, { passive: false });
 
-  const dropCard = () => {
+  const release = () => {
     stopHold();
     if (!drag) return;
-    const { tiles, fromIndex, toIndex } = drag;
+    const { item, items, boxes, fromIndex, toIndex, gap, moved } = drag;
+    cancelAnimationFrame(drag.scrollFrame);
     drag = null;
-    const newOrder = tiles.map((tile) => tile.dataset.cardKey);
-    newOrder.splice(toIndex, 0, newOrder.splice(fromIndex, 1)[0]);
+    if (!moved) {
+      item.classList.remove("is-lifted");
+      items.forEach((each) => { each.classList.remove("drag-sibling"); each.style.transform = ""; });
+      if (onHoldWithoutMove) { longPressFired = true; onHoldWithoutMove(item); } // the tap that ends the hold must not close the sheet
+      return;
+    }
+    // Glide the lifted item into its new slot, then save (the page re-draws in the new order).
+    const settleOffset = toIndex > fromIndex ? boxes.slice(fromIndex + 1, toIndex + 1).reduce((sum, box) => sum + box.height + gap, 0)
+      : -boxes.slice(toIndex, fromIndex).reduce((sum, box) => sum + box.height + gap, 0);
+    item.classList.add("is-settling");
+    item.style.transform = `translateY(${settleOffset}px)`;
+    setTimeout(() => onDrop(fromIndex, toIndex), 220);
+  };
+  document.addEventListener("touchend", release, { passive: true });
+  document.addEventListener("touchcancel", release, { passive: true });
+}
+
+// Credit card tiles: the order is saved in card_order.
+holdToDragList({
+  itemSelector: "#page-credit .credit-tile",
+  ignoreSelector: "[data-setup-hold], details, button",
+  onDrop: (fromIndex, toIndex) => {
     const settings = loadSettings();
+    const newOrder = cardOrderOf(settings);
+    newOrder.splice(toIndex, 0, newOrder.splice(fromIndex, 1)[0]);
     settings.card_order = newOrder;
     saveSettings(settings);
-    document.getElementById("page-credit").classList.remove("is-reordering");
     showCreditPage(settings);
     showToast(fromIndex === toIndex ? "Card order unchanged." : "Card order saved.");
-  };
-  document.addEventListener("touchend", dropCard, { passive: true });
-  document.addEventListener("touchcancel", dropCard, { passive: true });
-})();
+  },
+});
+
+// Other cards: a hold without moving edits the card; hold and drag reorders the list (Set up shows the same order).
+holdToDragList({
+  itemSelector: "#page-credit .other-card-row",
+  onHoldWithoutMove: (row) => editSetupItem("othercard:" + row.dataset.otherCardHold),
+  onDrop: (fromIndex, toIndex) => {
+    const settings = loadSettings();
+    settings.other_cards.splice(toIndex, 0, settings.other_cards.splice(fromIndex, 1)[0]);
+    saveSettings(settings);
+    showEverything();
+    showToast(fromIndex === toIndex ? "Order unchanged." : "Other cards order saved.");
+  },
+});
 
 let hsaMessage = ""; // one-time confirmation shown after adding money to the list
 let hsaFormOpen = false;
@@ -618,9 +668,17 @@ function cardChipsFor(settings) {
   return Object.entries(settings.credit_cards).map(([cardKey, card], position) => [cardKey, card.display_name, REWARD_COLORS[position % REWARD_COLORS.length]]);
 }
 
+// A benefit can sit on one of your credit cards or on "Other" (a card listed under Other cards, a debit card and so on).
+const OTHER_BENEFIT_CARD = "other";
+function benefitCardChipsFor(settings) {
+  return [...cardChipsFor(settings), [OTHER_BENEFIT_CARD, "Other", "#9ca3af"]];
+}
+function benefitCardName(settings, benefit) {
+  return (settings.credit_cards[benefit.card] || {}).display_name || "Other";
+}
+
 function addBenefitWithSheet(settings) {
-  const cardChips = cardChipsFor(settings);
-  if (!cardChips.length) { showToast("Add a card in Set up first."); return; }
+  const cardChips = benefitCardChipsFor(settings);
   openSetupItemSheet({
     title: "Add a card benefit", icon: "&#127873;", accent: "#a78bfa", saveLabel: "Add benefit",
     fields: [{ id: "name", label: "Benefit", placeholder: "for example: Airline fee credit", value: "" }, { id: "card", label: "Card", chips: cardChips, value: cardChips[0][0] },

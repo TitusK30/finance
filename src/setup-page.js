@@ -133,15 +133,13 @@ function moreCardsSectionHtml(settings) {
   const cardEntries = Object.entries(settings.credit_cards);
   const otherRows = settings.other_cards.map((otherCard, position) => `<div class="tile-row small charge-row" data-setup-hold="othercard:${position}"><span>${escapeHtml(otherCard.name)}<br><span class="charge-card">${otherCard.expires ? "expires " + otherCard.expires : "no expiry"}</span></span>
       <span><button class="mark-button" data-setup-remove-othercard="${position}">remove</button></span></div>`).join("");
-  const benefitRows = settings.card_benefits.map((benefit, position) => `<div class="tile-row small charge-row" data-setup-hold="benefit:${position}"><span>${escapeHtml(benefit.name)}<br><span class="charge-card">${escapeHtml((settings.credit_cards[benefit.card] || {}).display_name || "")}</span></span>
+  const benefitRows = settings.card_benefits.map((benefit, position) => `<div class="tile-row small charge-row" data-setup-hold="benefit:${position}"><span>${escapeHtml(benefit.name)}<br><span class="charge-card">${escapeHtml(benefitCardName(settings, benefit))}</span></span>
       <span>${formatMoney(benefit.used || 0)} of ${formatMoney(benefit.total)}<br><button class="mark-button" data-setup-remove-benefit="${position}">remove</button></span></div>`).join("");
-  const benefitForm = cardEntries.length
-    ? `${setupSelect("setup-benefit-card", "Card", cardEntries.map(([cardKey, card]) => [cardKey, card.display_name]), cardEntries[0][0])}
+  const benefitForm = `${setupSelect("setup-benefit-card", "Card", [...cardEntries.map(([cardKey, card]) => [cardKey, card.display_name]), [OTHER_BENEFIT_CARD, "Other"]], cardEntries.length ? cardEntries[0][0] : OTHER_BENEFIT_CARD)}
        ${setupField("setup-benefit-name", "Benefit (for example: Airline fee credit)")}
        ${setupField("setup-benefit-total", "Total credit ($)", "number")}
        ${setupField("setup-benefit-used", "Already used ($, optional)", "number")}
-       <button id="setup-add-benefit">Add benefit</button>`
-    : '<div class="small">Add a card first.</div>';
+       <button id="setup-add-benefit">Add benefit</button>`;
   return `${setupField("setup-util-target", "Credit utilization goal (% of each limit to report)", "number", settings.credit_utilization.target_percent)}
     <b class="setup-subtitle setup-heading">Other cards</b>
     <div class="small">Cards you only want to track the expiry of.</div>
@@ -770,7 +768,7 @@ function editSetupItem(holdKey) {
     }),
     benefit: (benefit = settings.card_benefits[Number(key)]) => ({
       title: "Edit benefit", icon: "&#127873;", accent: "#a78bfa",
-      fields: [{ id: "name", label: "Benefit", value: benefit.name }, { id: "card", label: "Card", chips: cardChipsFor(settings), value: benefit.card },
+      fields: [{ id: "name", label: "Benefit", value: benefit.name }, { id: "card", label: "Card", chips: benefitCardChipsFor(settings), value: benefit.card },
         { id: "total", label: "Total credit ($)", isMoney: true, value: benefit.total }, { id: "used", label: "Already used ($)", isMoney: true, value: benefit.used || 0 }],
       save: (values) => {
         if (!values.name || !(values.total > 0)) return "Give the benefit a name and a total amount.";
