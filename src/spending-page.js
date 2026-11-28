@@ -426,7 +426,7 @@ function showSpendingPage(settings) {
   const pendingTile = pending.length ? `<details class="tile category-tile spending-accent" style="--tile-accent:var(--warning)"><summary><div class="tile-row"><b>Pending</b><b class="amber-text">${formatMoney(pending.reduce((sum, charge) => sum + charge.amount, 0))}</b></div>
 </summary>${pending.map((charge) => chargeRowHtml(settings, store, charge)).join("")}</details>` : "";
 
-  const budgets = settings.category_budgets || {};
+  const budgets = budgetsForMonth(settings, spendingMonthShown);
   const categoryRows = month.categories.map((entry) => {
     const limit = budgets[entry.category];
     const overBudget = limit > 0 && entry.total > limit;

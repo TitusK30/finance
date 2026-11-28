@@ -224,11 +224,13 @@ function budgetsTileHtml(settings, month) {
   }).join("");
   const totalSpent = rows.reduce((sum, row) => sum + row.spent, 0);
   const totalLimit = rows.reduce((sum, row) => sum + row.limit, 0);
+  const nextMonthKey = new Date(Date.UTC(year, monthNumber, 1)).toISOString().slice(0, 7);
+  const nextMonthReady = (settings.monthly_budgets || {})[nextMonthKey] ? `<div class="small budget-next-ready">&#128197; ${monthLabel(nextMonthKey).split(" ")[0]} plan is ready: it starts on the 1st.</div>` : "";
   const note = !rows.length ? "None set yet" : overCount ? `<span class="negative">${overCount} over budget</span>` : `<span class="positive">All on track</span>`;
   const totals = rows.length ? `<span class="budget-amounts"><b>${formatMoney(totalSpent)}</b> / ${formatMoney(totalLimit)}</span>` : "";
   const hint = rows.length ? `<div class="small budget-hint">Hold to change, hold and drag to move, swipe to delete.${isCurrentMonth ? " The thin line is today." : ""}</div>` : "";
   return `<details class="tile category-tile spending-accent budget-tile no-swipe-parent" style="--tile-accent:#8b9cf7"><summary><div class="tile-row"><b>Budgets</b>${totals}</div><div class="small">${note}</div></summary>
-    ${cards}<button class="budget-plan" data-plan-budgets="yes"><span class="budget-plan-icon">&#10024;</span><span><b>Help me plan my budgets</b><em>From your pay, bills and usual spending</em></span></button>
+    ${cards}${nextMonthReady}<button class="budget-plan" data-plan-budgets="yes"><span class="budget-plan-icon">&#10024;</span><span><b>Help me plan my budgets</b><em>From your pay, bills and usual spending</em></span></button>
     <button class="budget-add" data-add-budget="yes">+ Add a budget</button>${hint}</details>`;
 }
 
@@ -239,9 +241,11 @@ function categorySpentInMonth(settings, category, yearMonth) {
   return (month.categories.find((entry) => entry.category === category) || {}).total || 0;
 }
 
+// Changes a budget for the month on screen (and the months after it that don't have their own plan).
 function saveBudget(settings, category, limit) {
-  settings.category_budgets = { ...(settings.category_budgets || {}) };
-  if (limit > 0) settings.category_budgets[category] = limit; else delete settings.category_budgets[category];
+  const budgets = budgetsForMonth(settings, spendingMonthShown);
+  if (limit > 0) budgets[category] = limit; else delete budgets[category];
+  setBudgetsForMonth(settings, spendingMonthShown, budgets);
   saveSettings(settings);
   showSpendingKeepingOpen(settings);
 }
@@ -249,7 +253,7 @@ function saveBudget(settings, category, limit) {
 // Bottom sheet to set or change a category's monthly budget, with last month's spending as a one-tap suggestion.
 function openBudgetSheet(category) {
   const settings = loadSettings();
-  const current = (settings.category_budgets || {})[category];
+  const current = budgetsForMonth(settings, spendingMonthShown)[category];
   const lastMonthSpent = categorySpentInMonth(settings, category, previousYearMonth(spendingMonthShown || todayText().slice(0, 7)));
   const suggestion = lastMonthSpent > 0 ? Math.ceil(lastMonthSpent / 50) * 50 : 0;
   const color = CATEGORY_COLORS[category] || "#9ca3af";
@@ -434,13 +438,13 @@ function openBudgetPlanner() {
     if (event.target.closest("[data-planner-apply]")) {
       const picked = totals().suggestions.filter((entry) => entry.suggested > 0);
       if (!picked.length) { showToast("Nothing to set yet: pay is less than bills, savings and one-time costs."); return; }
-      settings.category_budgets = Object.fromEntries(picked.map((entry) => [entry.category, entry.suggested]));
+      setBudgetsForMonth(settings, monthKey, Object.fromEntries(picked.map((entry) => [entry.category, entry.suggested])));
       settings.budget_order = picked.map((entry) => entry.category);
       settings.budget_plan = { ...(settings.budget_plan || {}), [monthKey]: { pay: state.pay, bills: state.bills, save: state.save, setByYou: state.setByYou, held: state.held, extras: state.extras } };
       saveSettings(settings);
       cover.remove();
       showSpendingKeepingOpen(settings);
-      showToast(`Budgets set for ${monthName(monthKey)}: ${picked.length} categories.`);
+      showToast(monthKey > thisMonth ? `${monthName(monthKey)} budgets saved: they start ${monthName(monthKey).slice(0, 3)} 1.` : `Budgets set for ${monthName(monthKey)}: ${picked.length} categories.`);
       return;
     }
     if (event.target.closest("[data-planner-cancel]") || event.target === cover) cover.remove();
@@ -474,7 +478,7 @@ document.addEventListener("click", async (event) => {
     return;
   }
   const settings = loadSettings();
-  const budgeted = Object.keys(settings.category_budgets || {});
+  const budgeted = Object.keys(budgetsForMonth(settings, spendingMonthShown));
   const choices = spendingCategoryChoices(settings).filter((category) => !budgeted.includes(category)).map((category) => ({ title: categoryDisplayName(category), detail: "", value: category, color: CATEGORY_COLORS[category] || "#9ca3af" }));
   const picked = await askChoice("Budget for which category?", choices, "category-picker");
   if (picked) openBudgetSheet(picked);

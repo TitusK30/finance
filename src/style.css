@@ -1204,3 +1204,4 @@ html, body { overflow-x: hidden; }
 .planner-plan-total b { color: #4ade80; }
 .planner-total.is-over .planner-plan-total b { color: #f87171; }
 .planner-sheet .planner-resplit { width: 100%; margin: 10px 0 0; padding: 8px; border-radius: 10px; border: 0; background: rgba(139, 156, 247, 0.16); color: #b8c2fb; font-size: 13px; font-weight: 600; }
+:is(#page-spending) .budget-next-ready { margin: 8px 2px 2px; color: #b8c2fb; }

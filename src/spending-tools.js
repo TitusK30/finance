@@ -133,10 +133,27 @@ function recentYearMonths(yearMonth, howMany) {
   return months;
 }
 
-// ---- Budgets: settings.category_budgets = { CATEGORY: monthly limit }. Spent = that category's total for the month.
+// ---- Budgets per month: settings.monthly_budgets = { "YYYY-MM": { CATEGORY: monthly limit } }. A month uses its own set,
+// else the latest earlier one, else the older single settings.category_budgets. So a plan for next month starts on its 1st,
+// and past months keep the budgets they had.
+function budgetsForMonth(settings, yearMonth) {
+  const monthly = settings.monthly_budgets || {};
+  const startingMonth = Object.keys(monthly).filter((key) => key <= yearMonth).sort().pop();
+  return { ...(startingMonth ? monthly[startingMonth] : settings.category_budgets || {}) };
+}
+
+// Saves a month's budgets; that set is used from that month on, until a later month has its own.
+// The first time, the older single set is kept as "0000-00" so earlier months still show what they had.
+function setBudgetsForMonth(settings, yearMonth, budgets) {
+  settings.monthly_budgets = { ...(settings.monthly_budgets || {}) };
+  if (!Object.keys(settings.monthly_budgets).length && Object.keys(settings.category_budgets || {}).length) settings.monthly_budgets["0000-00"] = { ...settings.category_budgets };
+  settings.monthly_budgets[yearMonth] = { ...budgets };
+}
+
+// Spent = that category's total for the month.
 function budgetRows(settings, monthBreakdown) {
   const spentByCategory = Object.fromEntries(monthBreakdown.categories.map((entry) => [entry.category, entry.total]));
-  return Object.entries(settings.category_budgets || {}).filter(([, limit]) => limit > 0).map(([category, limit]) => {
+  return Object.entries(budgetsForMonth(settings, monthBreakdown.yearMonth)).filter(([, limit]) => limit > 0).map(([category, limit]) => {
     const spent = spentByCategory[category] || 0;
     const percent = Math.round((spent / limit) * 100);
     return { category, name: categoryDisplayName(category), limit, spent, percent, left: centsOf(limit - spent), state: percent > 100 ? "over" : percent >= 85 ? "near" : "ok" };
@@ -276,4 +293,4 @@ function addRecurringToSettings(settings, candidate, payer) {
   else settings.monthly_bills_paid_from_checking = [...(settings.monthly_bills_paid_from_checking || []), item];
 }
 
-if (typeof module !== "undefined") module.exports = { categoryMonthlyAverages, suggestBudgets, budgetProjections, categoriesAboveUsual, visitStats, fullMonthsOfHistory, earliestTransactionDate, earnedVersusSpent, spendingByAccount, recentYearMonths, spendingPieSlices, weekdayTotals, biggestCharges, monthEndOutlook, SPENDING_PERIODS, emptySpendingFilter, spendingFilterIsOn, filterCharges, chargeTotals, dailyPace, budgetRows, merchantRuleText, chargesWithText, applyMerchantRule, recurringCandidates, payerForAccount, addRecurringToSettings };
+if (typeof module !== "undefined") module.exports = { budgetsForMonth, setBudgetsForMonth, categoryMonthlyAverages, suggestBudgets, budgetProjections, categoriesAboveUsual, visitStats, fullMonthsOfHistory, earliestTransactionDate, earnedVersusSpent, spendingByAccount, recentYearMonths, spendingPieSlices, weekdayTotals, biggestCharges, monthEndOutlook, SPENDING_PERIODS, emptySpendingFilter, spendingFilterIsOn, filterCharges, chargeTotals, dailyPace, budgetRows, merchantRuleText, chargesWithText, applyMerchantRule, recurringCandidates, payerForAccount, addRecurringToSettings };
