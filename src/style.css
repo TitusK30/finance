@@ -1123,3 +1123,14 @@ html, body { overflow-x: hidden; }
 :is(#page-spending, #home-earned) .answer-sheet [data-answer-close] { justify-content: center; border-style: solid; border-color: var(--spend-line); }
 :is(#page-spending, #home-earned) .answer-sheet [data-answer-close] b { width: 100%; text-align: center; }
 :is(#page-spending, #home-earned) .answer-body .insight-foot { padding-left: 1px; }
+
+/* Earned vs spent, by card: horizontal bars on one scale */
+.versus-row { --versus-color: #818cf8; margin: 10px 0 12px; }
+.versus-row.is-earned { --versus-color: #5fdcaa; }
+.versus-row.is-spent { --versus-color: #e6b85c; }
+.versus-label { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; color: var(--muted-text); margin-bottom: 6px; }
+.versus-label b { color: var(--main-text); font-variant-numeric: tabular-nums; }
+.versus-track { height: 12px; border-radius: 6px; background: rgba(255, 255, 255, 0.06); overflow: hidden; }
+.versus-track i { display: block; height: 100%; border-radius: 6px; background: var(--versus-color); transform-origin: left center; animation: budget-grow 0.7s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.versus-net { font-size: 22px; font-weight: 700; margin: 8px 0 14px; font-variant-numeric: tabular-nums; }
+.versus-net span { font-size: 14px; font-weight: 500; color: var(--muted-text); }

@@ -96,6 +96,29 @@ function monthEndOutlook(monthTotal, yearMonth, todayDate) {
   return { perDay, daysSoFar, daysInMonth, projectedTotal: centsOf(perDay * daysInMonth) };
 }
 
+// Earned against spent for a month: so far, and (this month) the estimate with paydays still ahead and bills still to pay.
+function earnedVersusSpent({ earnedSoFar, payStillAhead = 0, spentSoFar, billsStillToPay = 0 }) {
+  const estimatedEarned = centsOf(earnedSoFar + payStillAhead);
+  const estimatedSpent = centsOf(spentSoFar + billsStillToPay);
+  return { earnedSoFar: centsOf(earnedSoFar), spentSoFar: centsOf(spentSoFar), netSoFar: centsOf(earnedSoFar - spentSoFar),
+    estimatedEarned, estimatedSpent, estimatedLeft: centsOf(estimatedEarned - estimatedSpent),
+    spentShareOfEarned: earnedSoFar > 0 ? Math.round((spentSoFar / earnedSoFar) * 100) : null };
+}
+
+// Spending per card or account in a month, biggest first (refunds lower their own card's total).
+function spendingByAccount(charges, yearMonth) {
+  const totals = {};
+  for (const charge of charges) if (charge.date.startsWith(yearMonth)) totals[charge.account_id] = centsOf((totals[charge.account_id] || 0) + charge.amount);
+  return Object.entries(totals).filter(([, total]) => total > 0).map(([accountId, total]) => ({ accountId, total })).sort((first, second) => second.total - first.total);
+}
+
+// The months before (and including) yearMonth, oldest first, for a trend chart.
+function recentYearMonths(yearMonth, howMany) {
+  const months = [yearMonth];
+  while (months.length < howMany) months.unshift(previousYearMonth(months[0]));
+  return months;
+}
+
 // ---- Budgets: settings.category_budgets = { CATEGORY: monthly limit }. Spent = that category's total for the month.
 function budgetRows(settings, monthBreakdown) {
   const spentByCategory = Object.fromEntries(monthBreakdown.categories.map((entry) => [entry.category, entry.total]));
@@ -179,4 +202,4 @@ function addRecurringToSettings(settings, candidate, payer) {
   else settings.monthly_bills_paid_from_checking = [...(settings.monthly_bills_paid_from_checking || []), item];
 }
 
-if (typeof module !== "undefined") module.exports = { spendingPieSlices, weekdayTotals, biggestCharges, monthEndOutlook, SPENDING_PERIODS, emptySpendingFilter, spendingFilterIsOn, filterCharges, chargeTotals, dailyPace, budgetRows, merchantRuleText, chargesWithText, applyMerchantRule, recurringCandidates, payerForAccount, addRecurringToSettings };
+if (typeof module !== "undefined") module.exports = { earnedVersusSpent, spendingByAccount, recentYearMonths, spendingPieSlices, weekdayTotals, biggestCharges, monthEndOutlook, SPENDING_PERIODS, emptySpendingFilter, spendingFilterIsOn, filterCharges, chargeTotals, dailyPace, budgetRows, merchantRuleText, chargesWithText, applyMerchantRule, recurringCandidates, payerForAccount, addRecurringToSettings };
