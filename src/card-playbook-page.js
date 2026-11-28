@@ -47,7 +47,7 @@ function lastMonthRewards(settings, plan) {
 
 // What you are planning with right now (kept while the app is open): a monthly total to try ("what if I spend $3,000")
 // and which view is showing. Amounts you set for a kind of purchase are saved in settings.card_playbook_amounts.
-const playbookState = { total: null, view: "purchase" };
+const playbookState = { total: null, view: "purchase", balance: null };
 const KIND_SHORT_NAMES = { dining: "dining", groceries: "groceries", gas: "gas", transit: "tolls and transit", travel: "travel", aa: "American Airlines", streaming: "streaming", amazon: "Amazon and online", drugstores: "drugstores", entertainment: "entertainment", other: "everything else" };
 const productRatesText = (product) => Object.entries(product.rates).map(([kind, rate]) => `${rate}x ${KIND_SHORT_NAMES[kind] || kind}`).join(", ");
 const PLAYBOOK_OPEN_KEY = "finance_playbook_open";
@@ -66,22 +66,72 @@ function playbookBaseAmounts(settings) {
   return { ...playbookAmounts(settings), ...(settings.card_playbook_amounts || {}) };
 }
 
+// The points-vs-credit balance (0 = most points, 100 = best for credit score), saved in settings.card_playbook_balance.
+function playbookBalance(settings) {
+  return settings.card_playbook_balance ?? 50;
+}
+
+// What the optimizer needs: each card's limit, goal, what is already charged to it each month (subscriptions and
+// bills on the card), and cents back per $1 for every kind; picks and perks stay fixed.
+function playbookOptimizerInputs(settings, plan) {
+  const monthlyOnCard = {};
+  for (const tab of ["subscriptions", "expenses"]) for (const item of monthlyItemsForTab(settings, tab)) monthlyOnCard[item.paidFrom] = (monthlyOnCard[item.paidFrom] || 0) + item.monthlyAmount;
+  const cardKeys = [...new Set(plan.rows.flatMap((row) => row.ranked.map((option) => option.cardKey)))];
+  const cards = cardKeys.map((cardKey) => ({
+    cardKey, limit: settings.credit_cards[cardKey].credit_limit || 0, goal: cardTargetFor(settings, cardKey).percent / 100, baseline: Math.round(monthlyOnCard[cardKey] || 0),
+    centsByKind: Object.fromEntries(plan.rows.map((row) => [row.kind, (row.ranked.find((option) => option.cardKey === cardKey) || {}).centsPerDollar || 0])),
+  }));
+  const fixed = Object.fromEntries(plan.rows.filter((row) => row.reason === "pinned" || row.reason === "perk").map((row) => [row.kind, row.chosen.cardKey]));
+  return { kinds: plan.rows.filter((row) => row.amount > 0).map((row) => ({ kind: row.kind, amount: row.amount })), cards, fixed };
+}
+
+function optimizedPlaybook(settings, amounts, balance = playbookBalance(settings)) {
+  const plan = cardPlaybook(settings, amounts);
+  return { plan, optimized: optimizeCardSpend({ ...playbookOptimizerInputs(settings, plan), weight: balance / 100 }) };
+}
+
 function playbookPlanNow(settings) {
   const base = playbookBaseAmounts(settings);
   const amounts = playbookState.total === null ? base : scaleAmounts(base, playbookState.total);
   const baseTotal = Object.values(base).reduce((sum, amount) => sum + (amount || 0), 0);
-  return { plan: cardPlaybook(settings, amounts), baseTotal, total: playbookState.total ?? baseTotal };
+  const balance = playbookState.balance ?? playbookBalance(settings);
+  return { ...optimizedPlaybook(settings, amounts, balance), baseTotal, total: playbookState.total ?? baseTotal, balance };
+}
+
+// For budgets: the card that carries most of each kind of purchase in the balanced plan.
+function playbookMainCardByKind(settings) {
+  const { plan, optimized } = optimizedPlaybook(settings, playbookBaseAmounts(settings));
+  const result = {};
+  for (const row of plan.rows) {
+    const shares = optimized.allocation[row.kind];
+    const topKey = shares ? Object.keys(shares).sort((first, second) => shares[second] - shares[first])[0] : null;
+    const option = row.ranked.find((entry) => entry.cardKey === (shares && shares[topKey] > 0 ? topKey : row.chosen.cardKey));
+    if (option) result[row.kind] = option;
+  }
+  return result;
+}
+
+function balanceReadout(balance) {
+  if (balance === 0) return "All points";
+  if (balance === 100) return "All credit score";
+  if (balance === 50) return "Balanced 50 / 50";
+  return `${100 - balance}% points \u00b7 ${balance}% credit`;
 }
 
 function cardPlaybookTileHtml(settings) {
   if (!Object.keys(settings.credit_cards || {}).length) return "";
-  const { plan, total } = playbookPlanNow(settings);
+  const { optimized, total, balance } = playbookPlanNow(settings);
   const isOpen = localStorage.getItem(PLAYBOOK_OPEN_KEY) === "yes";
   return `<details class="tile playbook-tile"${isOpen ? " open" : ""}><summary>
-      <div class="playbook-head"><span class="playbook-badge">&#127919;</span><div><div class="small">Card playbook</div><b class="playbook-title">Which card for what</b></div><div class="playbook-total"><b data-playbook-headline>${playbookDollars(plan.monthlyTotal)}</b><em>back a month</em></div></div></summary>
+      <div class="playbook-head"><span class="playbook-badge">&#127919;</span><div><div class="small">Card playbook</div><b class="playbook-title">Which card for what</b></div><div class="playbook-total"><b data-playbook-headline>${playbookDollars(optimized.monthlyBack)}</b><em>back a month</em></div></div></summary>
     <div class="playbook-controls">
       <label class="playbook-spend"><span>Monthly card spending</span><span class="playbook-spend-box"><i>$</i><input data-playbook-total type="number" inputmode="decimal" value="${Math.round(total)}"></span></label>
       <div class="playbook-chips"><button class="${playbookState.total === null ? "is-on" : ""}" data-playbook-amount="usual">Budgets</button>${[1500, 2500, 4000, 6000].map((amount) => `<button class="${playbookState.total === amount ? "is-on" : ""}" data-playbook-amount="${amount}">${playbookDollars(amount)}</button>`).join("")}</div>
+      <div class="playbook-balance">
+        <div class="playbook-balance-labels"><span>&#11088; Most points</span><span>Balanced</span><span>Best for credit &#128737;&#65039;</span></div>
+        <input type="range" min="0" max="100" step="5" value="${balance}" data-playbook-balance style="--fill:${balance}%">
+        <div class="playbook-balance-read" data-playbook-balance-read>${balanceReadout(balance)}</div>
+      </div>
       <div class="playbook-views">${PLAYBOOK_VIEWS.map(([view, label]) => `<button class="${playbookState.view === view ? "is-on" : ""}" data-playbook-view="${view}">${label}</button>`).join("")}</div>
     </div>
     <div class="playbook-body">${playbookBodyHtml(settings)}</div></details>`;
@@ -89,50 +139,64 @@ function cardPlaybookTileHtml(settings) {
 
 // The part under the controls, redrawn live while you type a total.
 function playbookBodyHtml(settings) {
-  const { plan, total } = playbookPlanNow(settings);
+  const { plan, optimized, total } = playbookPlanNow(settings);
   const single = bestSingleCard(plan);
-  const gain = plan.monthlyTotal - single.monthlyBack;
+  const gain = optimized.monthlyBack - single.monthlyBack;
   const history = lastMonthRewards(settings, cardPlaybook(settings, playbookBaseAmounts(settings)));
+  const givenUp = optimized.pointsOnlyBack - optimized.monthlyBack;
+  const useTone = (percent) => percent === null ? "" : percent <= 10 ? "positive" : percent <= 30 ? "warning-text" : "negative";
   const summary = `<div class="playbook-summary">
-      <div><span>Back a month</span><b class="positive">${playbookDollars(plan.monthlyTotal)}</b></div>
-      <div><span>Back a year</span><b>${playbookDollars(plan.monthlyTotal * 12)}</b></div>
-      <div><span>Effective rate</span><b>${total > 0 ? (Math.round((plan.monthlyTotal / total) * 1000) / 10).toFixed(1) : "0.0"}%</b></div></div>
-    <div class="playbook-facts">${single.cardKey && gain >= 1 ? `<span>&#10133; ${playbookDollars(gain)} a month more than putting everything on ${escapeHtml(settings.credit_cards[single.cardKey].display_name)}</span>` : ""}${history.earned + history.couldHave > 0 ? `<span>&#128197; ${monthLabel(history.month).split(" ")[0]}: you earned about ${playbookDollars(history.earned)}; the playbook would have earned about ${playbookDollars(history.couldHave)}</span>` : ""}</div>`;
-  if (playbookState.view === "card") return summary + playbookByCardHtml(settings, plan);
+      <div><span>Back a month</span><b class="positive">${playbookDollars(optimized.monthlyBack)}</b><em>${playbookDollars(optimized.monthlyBack * 12)} a year</em></div>
+      <div><span>Highest card</span><b class="${useTone(optimized.highestUtilization)}">${optimized.highestUtilization}%</b><em>of its limit</em></div>
+      <div><span>All cards</span><b class="${useTone(optimized.overallUtilization)}">${optimized.overallUtilization ?? "\u2013"}%</b><em>${total > 0 ? `${(Math.round((optimized.monthlyBack / total) * 1000) / 10).toFixed(1)}% back` : ""}</em></div></div>
+    <div class="playbook-facts">${givenUp >= 1 ? `<span>&#128737;&#65039; Leaning toward credit costs about ${playbookDollars(givenUp)} a month in points</span>` : `<span>&#11088; Every dollar goes where it earns the most</span>`}${optimized.cardsOverGoal ? `<span class="negative">&#9888;&#65039; ${optimized.cardsOverGoal} card${optimized.cardsOverGoal === 1 ? "" : "s"} over its utilization goal: slide toward credit to spread it out</span>` : `<span>&#10003; Every card stays at or under its utilization goal</span>`}${single.cardKey && gain >= 1 ? `<span>&#10133; ${playbookDollars(gain)} a month more than putting everything on ${escapeHtml(settings.credit_cards[single.cardKey].display_name)}</span>` : ""}${history.earned + history.couldHave > 0 ? `<span>&#128197; ${monthLabel(history.month).split(" ")[0]}: you earned about ${playbookDollars(history.earned)}; the playbook would have earned about ${playbookDollars(history.couldHave)}</span>` : ""}</div>`;
+  if (playbookState.view === "card") return summary + playbookByCardHtml(settings, plan, optimized);
   if (playbookState.view === "setup") return playbookSetupHtml(settings, plan);
-  return summary + playbookByPurchaseHtml(settings, plan);
+  return summary + playbookByPurchaseHtml(settings, plan, optimized);
 }
 
-function playbookByPurchaseHtml(settings, plan) {
+function playbookByPurchaseHtml(settings, plan, optimized) {
   const ownAmounts = settings.card_playbook_amounts || {};
-  const reasonTag = (row) => row.reason === "pinned" ? `<span class="playbook-tag">your pick</span>` : row.reason === "perk" ? `<span class="playbook-tag is-perk">perk</span>` : row.reason === "tie" ? `<span class="playbook-tag is-tie">shared</span>` : "";
+  const reasonTag = (row) => row.reason === "pinned" ? `<span class="playbook-tag">your pick</span>` : row.reason === "perk" ? `<span class="playbook-tag is-perk">perk</span>` : "";
   const rows = [...plan.rows].sort((first, second) => second.amount - first.amount).map((row) => {
-    const color = playbookCardColor(settings, row.chosen.cardKey);
-    return `<div class="playbook-row" data-playbook-kind="${row.kind}" style="--card-color:${color}">
+    const shares = optimized.allocation[row.kind] || {};
+    const split = row.ranked.filter((option) => (shares[option.cardKey] || 0) > 0).sort((first, second) => shares[second.cardKey] - shares[first.cardKey]);
+    const back = split.reduce((sum, option) => sum + (shares[option.cardKey] * option.centsPerDollar) / 100, 0);
+    const mainColor = playbookCardColor(settings, (split[0] || row.chosen).cardKey);
+    const chips = split.length
+      ? split.map((option) => `<span class="playbook-card-chip" style="--card-color:${playbookCardColor(settings, option.cardKey)}"><i></i>${escapeHtml(option.name)} &middot; ${option.rate}x${split.length > 1 ? ` &middot; ${playbookDollars(shares[option.cardKey])}` : ""}</span>`).join("")
+      : `<span class="playbook-card-chip" style="--card-color:${mainColor}"><i></i>${escapeHtml(row.chosen.name)} &middot; ${row.chosen.rate}x</span>`;
+    return `<div class="playbook-row" data-playbook-kind="${row.kind}" style="--card-color:${mainColor}">
       <div class="playbook-row-top"><span class="playbook-icon">${row.icon}</span><b class="playbook-row-name">${row.name}</b><span class="playbook-row-amount${row.kind in ownAmounts ? " is-own" : ""}">${row.amount > 0 ? `${playbookDollars(row.amount)}<small>/mo</small>` : "&ndash;"}</span></div>
-      <div class="playbook-row-pay"><span class="playbook-card-chip"><i></i>${escapeHtml(row.chosen.name)} &middot; ${row.chosen.rate}x</span>${reasonTag(row)}<span class="playbook-row-back">${row.amount > 0 ? `+${playbookDollars(row.chosen.monthly)}` : `${Math.round(row.chosen.centsPerDollar * 100) / 100}&cent;/$1`}</span></div>
-      ${row.chosen.perk ? `<div class="playbook-perk">${escapeHtml(row.chosen.perk)}${row.amount > 0 ? "" : ". Hold to add how much you spend here."}</div>` : ""}
-      ${row.costVersusBest >= 1 ? `<div class="playbook-perk is-cost">${playbookDollars(row.costVersusBest)} a month less than the top card here</div>` : ""}</div>`;
+      <div class="playbook-row-pay">${chips}${reasonTag(row)}<span class="playbook-row-back">${row.amount > 0 ? `+${playbookDollars(back)}` : `${Math.round(row.chosen.centsPerDollar * 100) / 100}&cent;/$1`}</span></div>
+      ${split.length > 1 ? `<div class="playbook-perk is-cost">Split across cards to keep utilization down</div>` : ""}
+      ${row.chosen.perk ? `<div class="playbook-perk">${escapeHtml(row.chosen.perk)}${row.amount > 0 ? "" : ". Hold to add how much you spend here."}</div>` : ""}</div>`;
   }).join("");
   return `<div class="playbook-rows">${rows}</div><div class="small playbook-note">Tap a row to choose its card. Hold a row to set how much you spend on it.</div>`;
 }
 
-function playbookByCardHtml(settings, plan) {
+function playbookByCardHtml(settings, plan, optimized) {
   const feeOf = (cardKey) => ((settings.annual_card_fees || []).find((fee) => fee.card === cardKey) || {}).amount || 0;
-  const cards = playbookByCard(plan, settings);
-  const biggest = Math.max(1, ...cards.map((card) => card.monthlySpend));
+  const biggest = Math.max(1, ...optimized.cards.map((card) => card.spend));
+  const cards = [...optimized.cards].sort((first, second) => second.spend - first.spend);
   return `<div class="playbook-cardlist">${cards.map((card) => {
     const color = playbookCardColor(settings, card.cardKey);
     const fee = feeOf(card.cardKey);
-    const yearlyBack = card.monthlyBack * 12;
+    const yearlyBack = card.back * 12;
     const feeLine = fee > 0 ? `<span class="${yearlyBack >= fee ? "positive" : "negative"}">${yearlyBack >= fee ? "&#10003; covers" : `${playbookDollars(fee - yearlyBack)} short of`} its ${playbookDollars(fee)} fee from points alone</span>` : `<span>no annual fee</span>`;
+    const kindsHere = plan.rows.filter((row) => ((optimized.allocation[row.kind] || {})[card.cardKey] || 0) > 0);
+    const utilization = card.utilization ?? 0;
+    const tone = utilization <= card.goalPercent + 0.05 ? "is-good" : utilization <= 30 ? "is-near" : "is-bad";
+    const scaleTop = Math.max(30, utilization, card.goalPercent) * 1.1;
     return `<div class="playbook-cardbox" style="--card-color:${color}">
-      <div class="playbook-cardbox-head"><b>${escapeHtml(card.name)}</b><span class="playbook-cardbox-back">+${playbookDollars(card.monthlyBack)}<small>/mo</small></span></div>
-      <div class="playbook-cardbox-spend">Put <b>${playbookDollars(card.monthlySpend)}</b> a month on it</div>
-      <div class="timing-track playbook-cardbox-bar"><i style="width:${(card.monthlySpend / biggest) * 100}%"></i></div>
-      <div class="playbook-cardbox-kinds">${card.rows.length ? card.rows.map((row) => `<span>${row.icon} ${row.name} &middot; ${row.chosen.rate}x</span>`).join("") : `<span>No job yet: tap By purchase and give it a row</span>`}</div>
+      <div class="playbook-cardbox-head"><b>${escapeHtml(settings.credit_cards[card.cardKey].display_name)}</b><span class="playbook-cardbox-back">+${playbookDollars(card.back)}<small>/mo</small></span></div>
+      <div class="playbook-cardbox-spend">Put <b>${playbookDollars(card.spend)}</b> a month on it</div>
+      <div class="timing-track playbook-cardbox-bar"><i style="width:${(card.spend / biggest) * 100}%"></i></div>
+      <div class="playbook-use"><span>Statement about <b class="${tone}">${utilization}%</b> of its limit</span><span>goal ${card.goalPercent}%</span></div>
+      <div class="playbook-use-track"><i class="${tone}" style="width:${Math.min(100, (utilization / scaleTop) * 100)}%"></i><b style="left:${(card.goalPercent / scaleTop) * 100}%"></b><em style="left:${(30 / scaleTop) * 100}%"></em></div>
+      <div class="playbook-cardbox-kinds">${kindsHere.length ? kindsHere.map((row) => `<span>${row.icon} ${row.name} &middot; ${playbookDollars(optimized.allocation[row.kind][card.cardKey])}</span>`).join("") : `<span>No spending planned here</span>`}</div>
       <div class="small playbook-cardbox-fee">${playbookDollars(yearlyBack)} a year &middot; ${feeLine}</div></div>`;
-  }).join("")}</div>`;
+  }).join("")}</div><div class="small playbook-note">Statement % counts subscriptions already on each card plus the spending planned here, assuming you pay each card in full every month. White mark = your goal, dashed mark = 30%.</div>`;
 }
 
 function playbookSetupHtml(settings, plan) {
@@ -159,6 +223,29 @@ function refreshCardsPage(settings) {
   showSpendingKeepingOpen(settings);
 }
 
+// Sliding the balance redraws the numbers live; letting go saves it.
+document.addEventListener("input", (event) => {
+  const slider = event.target.closest("[data-playbook-balance]");
+  if (!slider) return;
+  playbookState.balance = Number(slider.value);
+  slider.style.setProperty("--fill", `${slider.value}%`);
+  const settings = loadSettings();
+  const tile = slider.closest(".playbook-tile");
+  tile.querySelector("[data-playbook-balance-read]").textContent = balanceReadout(playbookState.balance);
+  tile.querySelector(".playbook-body").innerHTML = playbookBodyHtml(settings);
+  tile.querySelector("[data-playbook-headline]").textContent = playbookDollars(playbookPlanNow(settings).optimized.monthlyBack);
+});
+document.addEventListener("change", (event) => {
+  const slider = event.target.closest("[data-playbook-balance]");
+  if (!slider) return;
+  const settings = loadSettings();
+  settings.card_playbook_balance = Number(slider.value);
+  saveSettings(settings);
+  playbookState.balance = null;
+  showSpendingKeepingOpen(settings);
+  showToast(`Card playbook: ${balanceReadout(settings.card_playbook_balance)}.`);
+});
+
 // Typing a monthly total redraws the numbers live (the box keeps its place).
 document.addEventListener("input", (event) => {
   const totalBox = event.target.closest("[data-playbook-total]");
@@ -168,7 +255,7 @@ document.addEventListener("input", (event) => {
   const settings = loadSettings();
   const tile = totalBox.closest(".playbook-tile");
   tile.querySelector(".playbook-body").innerHTML = playbookBodyHtml(settings);
-  tile.querySelector("[data-playbook-headline]").textContent = playbookDollars(playbookPlanNow(settings).plan.monthlyTotal);
+  tile.querySelector("[data-playbook-headline]").textContent = playbookDollars(playbookPlanNow(settings).optimized.monthlyBack);
   tile.querySelectorAll("[data-playbook-amount]").forEach((chip) => chip.classList.toggle("is-on", String(playbookState.total) === chip.dataset.playbookAmount));
 });
 

@@ -1490,3 +1490,24 @@ html, body { overflow-x: hidden; }
 #page-playbook .playbook-resets button { margin: 0; padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.14); background: transparent; color: var(--muted-text); font-size: 12px; font-weight: 600; }
 #page-playbook .playbook-row, .playbook-cardbox, .playbook-card { box-sizing: border-box; width: 100%; }
 #page-playbook .playbook-rows { padding: 8px 12px 0; }
+/* Card playbook: points vs credit balance slider and utilization per card */
+.playbook-balance { margin-top: 14px; padding: 12px 12px 10px; border-radius: 14px; background: rgba(255, 255, 255, 0.04); }
+.playbook-balance-labels { display: flex; justify-content: space-between; font-size: 11px; font-weight: 600; color: var(--muted-text); }
+.playbook-balance input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 8px; margin: 14px 0 10px; padding: 0; border: 0; border-radius: 999px;
+  background: linear-gradient(90deg, #e6b85c, #8b9cf7 50%, #7fe3bb); outline: none; }
+.playbook-balance input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; border-radius: 50%; background: #fff; border: 4px solid #8b9cf7; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45); }
+.playbook-balance input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 4px solid #8b9cf7; }
+.playbook-balance-read { text-align: center; font-size: 14px; font-weight: 700; }
+.playbook-summary em { font-style: normal; font-size: 11px; color: var(--muted-text); }
+.playbook-summary .warning-text, .playbook-use .is-near { color: #e6b85c; }
+.playbook-use { display: flex; justify-content: space-between; margin-top: 6px; font-size: 12px; color: var(--muted-text); }
+.playbook-use b { font-size: 13px; }
+.playbook-use .is-good { color: #7fe3bb; }
+.playbook-use .is-bad { color: #f0a3a3; }
+.playbook-use-track { position: relative; height: 6px; margin: 6px 0 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.07); }
+.playbook-use-track i { display: block; height: 100%; border-radius: inherit; background: #7fe3bb; transform-origin: left center; animation: budget-grow 0.6s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.playbook-use-track i.is-near { background: #e6b85c; }
+.playbook-use-track i.is-bad { background: #e88b8b; }
+.playbook-use-track b { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: rgba(255, 255, 255, 0.8); border-radius: 1px; }
+.playbook-use-track em { position: absolute; top: -3px; bottom: -3px; width: 0; margin-left: -1px; border-left: 2px dashed rgba(240, 163, 163, 0.7); }
+.playbook-row-pay .playbook-card-chip + .playbook-card-chip { margin-left: 0; }

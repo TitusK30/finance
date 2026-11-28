@@ -173,6 +173,135 @@ function bestSingleCard(plan) {
   return { cardKey, monthlyBack: Math.round(monthlyBack * 100) / 100 };
 }
 
+// ---- Balancing points against credit utilization.
+// How much a card's utilization hurts, for a card with a goal (both as a share of the limit, 0.09 = 9%). Gentle below
+// the goal (so spending still spreads a little), steeper past the goal, and much steeper past 30% (scoring models
+// treat high utilization on any one card as a risk). Measured in "limit dollars" so big and small cards compare fairly.
+function utilizationStrain(spend, limit, goal) {
+  if (!(limit > 0)) return 0;
+  const share = spend / limit;
+  const overGoal = Math.max(0, share - goal);
+  const overThirty = Math.max(0, share - 0.3);
+  return limit * (0.02 * share * share + 4 * overGoal * overGoal + 20 * overThirty * overThirty);
+}
+
+// Splits each kind of purchase across your cards to get the most out of both points and utilization.
+// kinds: [{ kind, amount }]; cards: [{ cardKey, limit, goal (share), baseline (monthly charges already on it, like
+// subscriptions), centsByKind: { kind: cents per $1 } }]; fixed: { kind: cardKey } for picks and perks that always win;
+// weight: 0 = only points, 1 = only utilization, 0.5 = both count the same.
+// How: points and strain are each put on a 0 to 1 scale (against an all-points plan), spending is handed out in $10 steps
+// to whichever card adds the most to the score, then steps are swapped between cards (within a kind, and as pairs across
+// two kinds) until no swap scores better. Strain grows faster the more a card carries, so this settles at the best mix.
+function optimizeCardSpend({ kinds, cards, fixed = {}, weight = 0, step = 10 }) {
+  const cardKeys = cards.map((card) => card.cardKey);
+  const cardOf = Object.fromEntries(cards.map((card) => [card.cardKey, card]));
+  const centsFor = (cardKey, kind) => (cardOf[cardKey].centsByKind[kind] ?? cardOf[cardKey].centsByKind.other ?? 0);
+  const totalStrain = (spendByCard) => cards.reduce((sum, card) => sum + utilizationStrain(card.baseline + spendByCard[card.cardKey], card.limit, card.goal), 0);
+  const run = (pointsScale, strainScale, onlyPoints) => {
+    const allocation = Object.fromEntries(kinds.map(({ kind }) => [kind, Object.fromEntries(cardKeys.map((cardKey) => [cardKey, 0]))]));
+    const spendByCard = Object.fromEntries(cardKeys.map((cardKey) => [cardKey, 0]));
+    const gainOf = (cardKey, kind, dollars) => {
+      const card = cardOf[cardKey];
+      const points = (dollars * centsFor(cardKey, kind)) / 100;
+      if (onlyPoints) return points;
+      const strainChange = utilizationStrain(card.baseline + spendByCard[cardKey] + dollars, card.limit, card.goal) - utilizationStrain(card.baseline + spendByCard[cardKey], card.limit, card.goal);
+      return (1 - weight) * (points / pointsScale) - weight * (strainChange / strainScale);
+    };
+    const give = (kind, cardKey, dollars) => { allocation[kind][cardKey] += dollars; spendByCard[cardKey] += dollars; };
+    const remaining = {};
+    for (const { kind, amount } of kinds) {
+      if (fixed[kind] && cardOf[fixed[kind]]) give(kind, fixed[kind], amount); else remaining[kind] = amount;
+    }
+    // Hand out the money a step at a time to the best place for it right now.
+    for (;;) {
+      let best = null;
+      for (const kind of Object.keys(remaining)) {
+        if (remaining[kind] <= 0) continue;
+        const dollars = Math.min(step, remaining[kind]);
+        for (const cardKey of cardKeys) {
+          const gain = gainOf(cardKey, kind, dollars) / dollars;
+          if (!best || gain > best.gain + 1e-12) best = { kind, cardKey, dollars, gain };
+        }
+      }
+      if (!best) break;
+      give(best.kind, best.cardKey, best.dollars);
+      remaining[best.kind] -= best.dollars;
+    }
+    // Swap steps between cards while it helps (a move within one kind, or a pair of moves across two kinds).
+    const moveGain = (kind, fromKey, toKey, dollars) => {
+      give(kind, fromKey, -dollars);
+      const gain = gainOf(toKey, kind, dollars) - gainOf(fromKey, kind, dollars); // what "to" adds minus what "from" gives up
+      give(kind, fromKey, dollars);
+      return gain;
+    };
+    if (!onlyPoints) {
+      for (let pass = 0; pass < 60; pass++) {
+        let improved = false;
+        for (const { kind } of kinds) {
+          if (fixed[kind]) continue;
+          for (const fromKey of cardKeys) for (const toKey of cardKeys) {
+            if (fromKey === toKey) continue;
+            while (allocation[kind][fromKey] >= step - 1e-9 && moveGain(kind, fromKey, toKey, step) > 1e-9) { give(kind, fromKey, -step); give(kind, toKey, step); improved = true; }
+          }
+        }
+        for (const first of kinds) for (const second of kinds) {
+          if (first.kind === second.kind || fixed[first.kind] || fixed[second.kind]) continue;
+          for (const keyA of cardKeys) for (const keyB of cardKeys) {
+            if (keyA === keyB || allocation[first.kind][keyA] < step || allocation[second.kind][keyB] < step) continue;
+            const before = totalScore();
+            give(first.kind, keyA, -step); give(first.kind, keyB, step); give(second.kind, keyB, -step); give(second.kind, keyA, step);
+            if (totalScore() > before + 1e-9) improved = true; else { give(first.kind, keyA, step); give(first.kind, keyB, -step); give(second.kind, keyB, step); give(second.kind, keyA, -step); }
+          }
+        }
+        if (!improved) break;
+      }
+    }
+    function totalScore() {
+      let points = 0;
+      for (const { kind } of kinds) for (const cardKey of cardKeys) points += (allocation[kind][cardKey] * centsFor(cardKey, kind)) / 100;
+      const strain = cards.reduce((sum, card) => sum + utilizationStrain(card.baseline + spendByCard[card.cardKey], card.limit, card.goal) - utilizationStrain(card.baseline, card.limit, card.goal), 0);
+      return (1 - weight) * (points / pointsScale) - weight * (strain / strainScale);
+    }
+    return { allocation, spendByCard };
+  };
+  // An all-points plan sets the scales, so "50/50" means half of each.
+  const pointsOnly = run(1, 1, true);
+  const pointsOf = (allocation) => kinds.reduce((sum, { kind }) => sum + cardKeys.reduce((cardSum, cardKey) => cardSum + (allocation[kind][cardKey] * centsFor(cardKey, kind)) / 100, 0), 0);
+  const baseStrain = cards.reduce((sum, card) => sum + utilizationStrain(card.baseline, card.limit, card.goal), 0);
+  const pointsScale = Math.max(0.01, pointsOf(pointsOnly.allocation));
+  // Strain is measured against "every card right at its goal", so cards that are all under their goals barely move
+  // the plan, and the slider bites once a card would go past its goal.
+  const strainAtGoals = cards.reduce((sum, card) => sum + utilizationStrain(card.goal * card.limit, card.limit, card.goal), 0);
+  const strainScale = Math.max(1, strainAtGoals, totalStrain(pointsOnly.spendByCard) - baseStrain);
+  const result = weight > 0 ? run(pointsScale, strainScale, false) : pointsOnly;
+  // Tidy up: a sliver of a purchase on a second card (under $25 or 10% of it) folds into that purchase's main card.
+  for (const { kind, amount } of kinds) {
+    const shares = result.allocation[kind];
+    const mainKey = cardKeys.reduce((top, cardKey) => (shares[cardKey] > shares[top] ? cardKey : top), cardKeys[0]);
+    for (const cardKey of cardKeys) {
+      if (cardKey === mainKey || shares[cardKey] <= 0 || shares[cardKey] >= Math.max(25, amount * 0.1)) continue;
+      shares[mainKey] += shares[cardKey];
+      result.spendByCard[mainKey] += shares[cardKey];
+      result.spendByCard[cardKey] -= shares[cardKey];
+      shares[cardKey] = 0;
+    }
+  }
+  const cardsOut = cards.map((card) => {
+    const spend = result.spendByCard[card.cardKey];
+    return { cardKey: card.cardKey, spend, back: Math.round(kinds.reduce((sum, { kind }) => sum + result.allocation[kind][card.cardKey] * centsFor(card.cardKey, kind), 0)) / 100,
+      utilization: card.limit > 0 ? Math.round(((card.baseline + spend) / card.limit) * 1000) / 10 : null, goalPercent: Math.round(card.goal * 1000) / 10 };
+  });
+  const totalLimit = cards.reduce((sum, card) => sum + (card.limit || 0), 0);
+  const totalBalance = cards.reduce((sum, card) => sum + card.baseline, 0) + Object.values(result.spendByCard).reduce((sum, dollars) => sum + dollars, 0);
+  return {
+    allocation: result.allocation, cards: cardsOut,
+    monthlyBack: Math.round(pointsOf(result.allocation) * 100) / 100, pointsOnlyBack: Math.round(pointsScale * 100) / 100,
+    overallUtilization: totalLimit > 0 ? Math.round((totalBalance / totalLimit) * 1000) / 10 : null,
+    highestUtilization: Math.max(0, ...cardsOut.map((card) => card.utilization || 0)),
+    cardsOverGoal: cardsOut.filter((card) => card.utilization !== null && card.utilization > card.goalPercent + 0.05).length,
+  };
+}
+
 // The kind of purchase a spending category belongs to.
 function rewardKindForCategory(category) {
   return (REWARD_KINDS.find((rewardKind) => rewardKind.categories.includes(category)) || { kind: "other" }).kind;
@@ -186,4 +315,4 @@ function rewardForCharge(settings, cardKey, category, amount) {
   return Math.round(amount * rateFor(product, rewardKindForCategory(category)) * pointCents(settings, product.program, holdsPremiumChaseCard)) / 100;
 }
 
-if (typeof module !== "undefined") module.exports = { scaleAmounts, playbookByCard, bestSingleCard, REWARD_KINDS, POINT_PROGRAMS, CARD_CATALOG, matchCatalogCard, productForCard, pointCents, cardPlaybook, rewardKindForCategory, rewardForCharge };
+if (typeof module !== "undefined") module.exports = { utilizationStrain, optimizeCardSpend, scaleAmounts, playbookByCard, bestSingleCard, REWARD_KINDS, POINT_PROGRAMS, CARD_CATALOG, matchCatalogCard, productForCard, pointCents, cardPlaybook, rewardKindForCategory, rewardForCharge };

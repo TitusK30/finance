@@ -216,7 +216,7 @@ function budgetsTileHtml(settings, month) {
   const wholeDollars = (amount) => "$" + Math.round(Math.abs(amount)).toLocaleString("en-US");
   // Which card to use for each budget, from the card playbook (Cards tab).
   let cardForKind = {};
-  try { cardForKind = Object.fromEntries(cardPlaybook(settings, playbookAmounts(settings)).rows.map((row) => [row.kind, row.chosen])); } catch (error) { cardForKind = {}; }
+  try { cardForKind = playbookMainCardByKind(settings); } catch (error) { cardForKind = {}; }
   const stateColor = (row) => row.state === "over" ? "#e88b8b" : CATEGORY_COLORS[row.category] || "var(--accent)";
   const cards = rows.map((row) => {
     const projected = projections[row.category];
@@ -352,7 +352,7 @@ function plannerRewardsLine(settings, suggestions) {
   try {
     const amounts = {};
     for (const entry of suggestions) amounts[rewardKindForCategory(entry.category)] = (amounts[rewardKindForCategory(entry.category)] || 0) + entry.suggested;
-    const total = cardPlaybook(settings, amounts).monthlyTotal;
+    const total = optimizedPlaybook(settings, amounts).optimized.monthlyBack;
     return total > 0 ? `<div class="planner-rewards">&#127919; About <b>$${Math.round(total).toLocaleString("en-US")}</b> back a month in card rewards if you use the card playbook (Cards tab)</div>` : "";
   } catch (error) { return ""; }
 }
