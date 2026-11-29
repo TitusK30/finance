@@ -114,21 +114,63 @@ document.addEventListener("contextmenu", (event) => { if (event.target.closest("
 // The tap that ends a long-press must not also open or toggle anything.
 document.addEventListener("click", (event) => { if (longPressFired) { longPressFired = false; event.preventDefault(); event.stopPropagation(); } }, true);
 
-// Swipe any bottom sheet down from its top edge (the little grab bar) to close it. Tapping outside still works too.
+// While any pop-up (a .date-cover) is open, the page behind it is frozen in place: it cannot scroll or bounce, so every
+// touch goes to the pop-up. The page is pinned with position: fixed and put back at the same spot when the pop-up closes.
+(() => {
+  let frozenScrollY = null;
+  const freezePage = () => {
+    if (frozenScrollY !== null) return;
+    frozenScrollY = window.scrollY;
+    document.documentElement.classList.add("sheet-open");
+    Object.assign(document.body.style, { position: "fixed", top: `-${frozenScrollY}px`, left: "0", right: "0" });
+  };
+  const unfreezePage = () => {
+    if (frozenScrollY === null) return;
+    document.documentElement.classList.remove("sheet-open");
+    Object.assign(document.body.style, { position: "", top: "", left: "", right: "" });
+    window.scrollTo(0, frozenScrollY);
+    frozenScrollY = null;
+  };
+  new MutationObserver(() => { if (document.querySelector("body > .date-cover")) freezePage(); else unfreezePage(); })
+    .observe(document.body, { childList: true });
+  // A drag on the dimmed background never scrolls anything.
+  document.addEventListener("touchmove", (event) => {
+    if (event.target.classList && event.target.classList.contains("date-cover")) event.preventDefault();
+  }, { passive: false });
+})();
+
+// Pull a bottom sheet down to close it: from its grab bar, from the dimmed area above it, or from anywhere in it when its
+// list is already scrolled to the top (like iPhone sheets). Pushing up still scrolls the list. Tapping outside still works.
 // Closing is done by clicking the dimmed background, so each sheet's own "cancel" code runs.
 (() => {
-  let drag = null;
+  let drag = null; // { box, startY, ... , active }
+  const scrollerFor = (target, box) => target.closest(".tool-scroll") || box;
   document.addEventListener("touchstart", (event) => {
-    const box = event.target.closest(".category-picker .date-box");
-    if (!box || event.touches.length !== 1) return;
+    if (event.touches.length !== 1) return;
+    const cover = event.target.closest(".category-picker");
+    if (!cover) return;
+    const box = cover.querySelector(".date-box");
+    if (!box) return;
     const touch = event.touches[0];
-    if (touch.clientY - box.getBoundingClientRect().top > 56 || box.scrollTop > 4) return;
-    drag = { box, startY: touch.clientY, lastY: touch.clientY, lastTime: Date.now(), speed: 0, offset: 0 };
-    box.style.transition = "none";
+    const onBackground = event.target === cover;
+    const onGrabArea = !onBackground && touch.clientY - box.getBoundingClientRect().top <= 56;
+    const scroller = onBackground ? null : scrollerFor(event.target, box);
+    if (!onBackground && !onGrabArea && scroller.scrollTop > 0) return; // mid-list: the list scrolls as usual
+    if (event.target.closest("input, textarea, select, input[type=range]")) return;
+    drag = { box, startY: touch.clientY, lastY: touch.clientY, lastTime: Date.now(), speed: 0, offset: 0, active: onBackground || onGrabArea };
+    if (drag.active) box.style.transition = "none";
   }, { passive: true });
   document.addEventListener("touchmove", (event) => {
     if (!drag) return;
     const y = event.touches[0].clientY;
+    if (!drag.active) {
+      // Not started from the top: it becomes a close-drag only if the first move is downward.
+      // Decided on the very first move (iPhone only lets the first move be stopped): down = close-drag, up = scroll.
+      if (y < drag.startY) { drag = null; return; }
+      if (y === drag.startY) return;
+      drag.active = true;
+      drag.box.style.transition = "none";
+    }
     const now = Date.now();
     drag.speed = (y - drag.lastY) / Math.max(1, now - drag.lastTime);
     drag.lastY = y;
@@ -139,11 +181,12 @@ document.addEventListener("click", (event) => { if (longPressFired) { longPressF
   }, { passive: false });
   const letGo = () => {
     if (!drag) return;
-    const { box, offset, speed } = drag;
+    const { box, offset, speed, active } = drag;
     drag = null;
+    if (!active) return;
     const cover = box.parentElement;
     box.style.transition = "transform 0.2s ease-out";
-    if (offset > 110 || (offset > 30 && speed > 0.6)) {
+    if (offset > 100 || (offset > 30 && speed > 0.5)) {
       box.style.transform = "translateY(100%)";
       cover.style.transition = "opacity 0.2s";
       cover.style.opacity = "0";

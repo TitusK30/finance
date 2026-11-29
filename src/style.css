@@ -1637,3 +1637,6 @@ html, body { overflow-x: hidden; }
 .hsa-provider.is-empty { color: var(--muted-text); border: 1px dashed var(--bar-track); background: transparent; }
 /* The result total stays pinned at the top of the scrolling part, so it updates in view while you tick rows lower down */
 .tool-sheet .tool-result > .tool-hero:first-child { position: sticky; top: 0; z-index: 2; background: color-mix(in srgb, var(--tool-color) 12%, #1c1c1e); box-shadow: 0 6px 14px rgba(0, 0, 0, 0.35); }
+/* Pop-ups: the page behind never scrolls; lists inside never hand their scroll to the page */
+html.sheet-open, html.sheet-open body { overscroll-behavior: none; }
+.date-cover .date-box { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
