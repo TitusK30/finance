@@ -1,4 +1,4 @@
-// The Loans tab: an Overview of everything owed (loans and card balances, payoff timeline, debt-free planner, coming
+// The Loans tab: an Overview of every loan (what is owed, payoff timeline, debt-free planner, coming
 // payments) and one chip per loan (car, mortgage, personal, any other) with its details, and add / edit / remove.
 // The math lives in loan.js. Loans are saved in settings.loans.
 
@@ -64,11 +64,6 @@ function monthsFromNowLabel(months) {
   return monthAndYear(date.toISOString().slice(0, 10));
 }
 
-function cardsOwed(settings) {
-  return Object.entries(settings.credit_cards || {}).map(([cardKey, card]) => ({ cardKey, name: card.display_name, balance: card.current_balance || 0, limit: card.credit_limit || 0 }))
-    .filter((card) => card.balance > 0);
-}
-
 function loanChipsHtml(loans) {
   const chip = (key, label) => `<button class="loan-chip${String(loanShown) === String(key) ? " is-on" : ""}" data-loan-pick="${key}">${label}</button>`;
   return `<div class="loan-chips">${chip("all", "&#128202; Overview")}${loans.map((loan, position) => chip(position, `${loanIcon(loan)} ${escapeHtml(loan.name)}`)).join("")}<button class="loan-chip loan-chip-add" data-loan-add="yes">+ Add loan</button></div>`;
@@ -76,20 +71,17 @@ function loanChipsHtml(loans) {
 
 function loansOverviewHtml(settings, loans) {
   const overview = loanOverview(loans, todayText(), (loan) => { const check = loanBankCheck(loan); return check && check.paid; });
-  const cards = cardsOwed(settings);
-  const cardTotal = cards.reduce((sum, card) => sum + card.balance, 0);
-  const owedTotal = overview.owed + cardTotal;
+  const owedTotal = overview.owed;
   const takeHome = monthlyTakeHome(settings);
   const paymentShare = takeHome ? Math.round((overview.monthlyPayments / takeHome) * 100) : null;
   const pieces = [
     ...overview.rows.filter((row) => row.status.balance > 0).map((row) => ({ name: row.loan.name, amount: row.status.balance, color: loanColor(overview.rows.indexOf(row)) })),
-    ...cards.map((card) => ({ name: card.name, amount: card.balance, color: playbookCardColor(settings, card.cardKey) })),
   ];
-  const hero = `<div class="tile debt-hero"><div class="small">Everything you owe</div><div class="huge-number">${formatMoney(owedTotal)}</div>
+  const hero = `<div class="tile debt-hero"><div class="small">Still owed on loans</div><div class="huge-number">${formatMoney(owedTotal)}</div>
       ${owedTotal > 0 ? `<div class="debt-stack">${pieces.map((piece, position) => `<i style="width:${(piece.amount / owedTotal) * 100}%;background:${piece.color};animation-delay:${position * 0.07}s"></i>`).join("")}</div>
       <div class="debt-legend">${pieces.map((piece) => `<span><i style="background:${piece.color}"></i>${escapeHtml(piece.name)} <b>${formatMoney(Math.round(piece.amount))}</b></span>`).join("")}</div>` : `<div class="small positive">Nothing owed. &#127881;</div>`}</div>`;
   if (!loans.length) {
-    return `${hero}${cardsOwedHtml(settings, cards)}<div class="tile"><div class="small">No loans yet. Add a car loan, a mortgage or any other loan to see what is still owed, when it will be paid off and how to get there sooner.</div><button data-loan-add="yes">+ Add a loan</button></div>`;
+    return `<div class="tile"><div class="small">No loans yet. Add a car loan, a mortgage or any other loan to see what is still owed, when it will be paid off and how to get there sooner.</div><button data-loan-add="yes">+ Add a loan</button></div>`;
   }
   const shareTone = paymentShare === null ? "" : paymentShare <= 15 ? "positive" : paymentShare <= 30 ? "amber-text" : "negative";
   const stats = `<div class="debt-stats">
@@ -108,7 +100,6 @@ function loansOverviewHtml(settings, loans) {
   }).join("");
   return `${hero}${stats}
     <div class="tile debt-list"><div class="debt-list-head"><b>Loans</b><span class="small">tap one for details</span></div>${rows}</div>
-    ${cardsOwedHtml(settings, cards)}
     ${payoffTimelineHtml(overview)}
     ${overview.rows.filter((row) => row.status.balance > 0).length > 1 ? debtPlanHtml(overview) : ""}
     ${upcomingLoanPaymentsHtml(overview)}`;
@@ -121,19 +112,6 @@ function wholeDollars(amount) {
 
 function percentText(part, whole) {
   return whole > 0 ? `${Math.round((part / whole) * 100)}%` : "0%";
-}
-
-function cardsOwedHtml(settings, cards) {
-  if (!cards.length) return "";
-  const rows = cards.map((card) => {
-    const percent = card.limit > 0 ? Math.round((card.balance / card.limit) * 1000) / 10 : null;
-    const tone = percent === null ? "" : percent <= 10 ? "positive" : percent <= 30 ? "amber-text" : "negative";
-    return `<div class="debt-row" style="--tile-accent:${playbookCardColor(settings, card.cardKey)}"><span class="debt-badge">&#128179;</span>
-      <div class="debt-row-main"><div class="debt-row-top"><b>${escapeHtml(card.name)}</b><b>${formatMoney(card.balance)}</b></div>
-        <div class="debt-bar"><i style="width:${Math.min(100, percent || 0)}%"></i></div>
-        <div class="debt-row-sub"><span class="${tone}">${percent === null ? "no limit saved" : `${percent}% of the limit`}</span><span>pay in full = no interest</span></div></div></div>`;
-  }).join("");
-  return `<div class="tile debt-list"><div class="debt-list-head"><b>Credit cards</b><span class="small">balance today</span></div>${rows}</div>`;
 }
 
 // One bar per loan from today to its payoff date, all on the same scale.
