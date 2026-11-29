@@ -1589,3 +1589,42 @@ html, body { overflow-x: hidden; }
 .debt-faster .debt-result { margin-top: 0; }
 #page-car .planner-card[hidden] { display: none; }
 #page-car .debt-edit { width: 100%; margin: 0 0 14px; padding: 13px; border-radius: 14px; font-weight: 600; background: var(--tile-background); color: var(--accent); border: 1px solid var(--bar-track); }
+/* HSA tab restyle: one calm hero, a row per number, a bar picture of the projection, a date-led list */
+#page-hsa { padding-top: 6px; }
+#page-hsa .hsa-hero { padding: 18px 16px 8px; box-shadow: none; border: 1px solid var(--bar-track); background-image: linear-gradient(150deg, color-mix(in srgb, #ff6b6b 16%, transparent), transparent 60%); }
+#page-hsa .hsa-eyebrow { display: flex; align-items: center; gap: 10px; font-size: 13px; letter-spacing: 0.04em; }
+.hsa-badge { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 11px; font-size: 18px; background: color-mix(in srgb, #ff6b6b 20%, transparent); }
+.hsa-provider { margin-left: auto; padding: 4px 10px; border-radius: 999px; font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--main-text); background: rgba(255, 255, 255, 0.07); }
+#page-hsa .hsa-hero .huge-number { margin: 10px 0 12px; font-size: 42px; }
+#page-hsa .hsa-cells { display: grid; grid-template-columns: 1fr; gap: 0; padding-top: 0; border-top: 0; }
+#page-hsa .hsa-cell { display: grid; grid-template-columns: 34px 1fr auto; align-items: center; gap: 12px; padding: 11px 0; border-left: 0; border-top: 1px solid var(--bar-track); }
+.hsa-cell-icon { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; font-size: 15px; font-weight: 700; }
+.hsa-cell-in .hsa-cell-icon { color: var(--good); background: color-mix(in srgb, var(--good) 16%, transparent); }
+.hsa-cell-out .hsa-cell-icon { color: var(--bad); background: color-mix(in srgb, var(--bad) 16%, transparent); }
+.hsa-cell-owed .hsa-cell-icon { color: var(--warning); background: color-mix(in srgb, var(--warning) 16%, transparent); }
+.hsa-cell-text { display: grid; gap: 2px; min-width: 0; }
+#page-hsa .hsa-cell-label { font-size: 14px; letter-spacing: 0; text-transform: none; color: var(--main-text); font-weight: 600; }
+#page-hsa .hsa-cell b { font-size: 19px; text-align: right; }
+.hsa-projection { padding: 14px 14px 12px; }
+.hsa-bars { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; align-items: end; margin: 4px 0 12px; }
+.hsa-bar-col { display: grid; gap: 6px; justify-items: center; text-align: center; min-width: 0; }
+.hsa-bar-col b { font-size: 13px; white-space: nowrap; }
+.hsa-bar { display: flex; align-items: flex-end; width: 100%; height: 90px; border-radius: 10px; background: rgba(255, 255, 255, 0.04); overflow: hidden; }
+.hsa-bar i { display: block; width: 100%; border-radius: 10px 10px 0 0; background: linear-gradient(180deg, #7fe3bb, color-mix(in srgb, #7fe3bb 45%, transparent)); transform-origin: bottom center; animation: hsa-rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.hsa-bar i.is-negative { background: linear-gradient(180deg, var(--bad), color-mix(in srgb, var(--bad) 45%, transparent)); }
+@keyframes hsa-rise { from { transform: scaleY(0); } }
+.hsa-bar-col .small { font-size: 11px; }
+#page-hsa .hsa-after { box-shadow: none; border: 1px solid var(--bar-track); }
+.hsa-after-split { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px; font-weight: 600; }
+.hsa-after-split em { font-style: normal; font-weight: 400; color: var(--muted-text); }
+#page-hsa .expected-tile { grid-template-columns: 46px 1fr auto; padding: 11px 14px; margin-bottom: 8px; box-shadow: none; background-image: none; border: 1px solid var(--bar-track); }
+#page-hsa .expected-tile.is-past { opacity: 0.55; }
+.hsa-date { display: grid; place-items: center; padding: 5px 0; border-radius: 11px; font-size: 10px; font-weight: 600; text-transform: uppercase; }
+.hsa-date b { font-size: 18px; line-height: 1.1; color: var(--main-text); }
+.expected-in .hsa-date { color: var(--good); background: color-mix(in srgb, var(--good) 14%, transparent); }
+.expected-out .hsa-date { color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, transparent); }
+#page-hsa .expected-body .small b { color: var(--main-text); font-weight: 600; }
+#page-hsa .hsa-amount { font-size: 15px; }
+#page-hsa .hsa-add { border: 1px dashed color-mix(in srgb, var(--accent) 45%, transparent); background: transparent; }
+#page-hsa .hsa-add summary { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.hsa-add-plus { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; font-size: 18px; background: color-mix(in srgb, var(--accent) 20%, transparent); }
