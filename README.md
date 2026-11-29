@@ -109,7 +109,7 @@ Tap **↻** (or open the app after 30 minutes away).
 
 ## What is in the app
 
-Menu: **Home**, **Spending**, **Cards**, **Bills**, **Loans**, **Tasks**, **Goals**, **Planner**, **HSA**, **PTO**, **Set up**, **Settings**. Open it with the top-left button or a swipe from the left edge. Tabs you do not use can be hidden in Set up. **Customize Home** (bottom of Home), **Customize Spending** (bottom of Spending) and **Customize Planner** (bottom of Planner): drag a block by its handle to move it, and flip its switch to show or hide it. The Spending search box has a round x that clears the word in one tap.
+Menu: **Home**, **Spending**, **Cards**, **Bills**, **Loans**, **Tasks**, **Goals**, **Planner**, **HSA**, **PTO**, **Set up**, **Settings**. Open it with the top-left button or a swipe from the left edge. **Your menu, your way:** hold a tab and drag it to move it; hold it and let go to rename it, change its emoji or hide it; swipe it left to hide it. Hidden tabs wait under **Hidden** at the bottom of the menu (tap one to bring it back); nothing on a hidden tab is deleted. Home and Settings always stay. **Every page has Customize at the bottom** (Home, Spending, Planner, Cards, Bills, Loans, Tasks, Goals, HSA, PTO): drag a block by its handle to move it, and flip its switch to show or hide it. Settings > **Menu and pages** opens the same lists. **Alerts:** the bell in the top bar collects alerts each time the app opens (checking dipping under your floor, a bill a few days past its day with no charge, a bill coming up, a card closing over your goal, a budget at 85% or over, a big charge, a bill price change, a missed loan payment, payday, Month in review). Tap one to go to its page, swipe it to dismiss it, hold it to change that kind of alert. Settings > **Notifications** has a switch and a number for each kind, plus an optional number on the app icon (iPhone asks to allow notifications first). Alerts appear when you open the app; nothing is sent from a server. The Spending search box has a round x that clears the word in one tap.
 
 | Page | What it gives you |
 |---|---|
@@ -276,7 +276,10 @@ src/planner-tools.js     Planner tool math (work hours, saving up, workdays)
 src/planner-page.js      Planner tool tiles and their sheets
 src/card-catalog.js      Card playbook math: popular cards' earning rates and the best card for each purchase
 src/card-playbook-page.js  Card playbook on the Cards tab
-src/gestures.js          swipe to delete, hold to edit, menu swipe
+src/gestures.js          swipe to delete, hold to edit, menu swipe, pop-ups freeze the page behind
+src/menu-and-pages.js    hold to edit the side menu, Customize at the bottom of every page
+src/alerts.js            which alerts to show (pure)
+src/alerts-page.js       the bell, its inbox and the Notification Center
 relay/worker.mjs         Cloudflare Worker
 finance_settings.example.json   fake data showing the file format
 ```

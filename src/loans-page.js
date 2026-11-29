@@ -98,11 +98,13 @@ function loansOverviewHtml(settings, loans) {
         <div class="debt-row-sub"><span>${paid}% paid &middot; ${row.loan.annual_rate_percent}%</span><span>${next ? `next ${shortMonthDay(next.date)} &middot; ${formatMoney(next.amount)}` : "paid off"}</span></div></div>
       <span class="debt-chevron">&#8250;</span></div>`;
   }).join("");
-  return `${hero}${stats}
-    <div class="tile debt-list"><div class="debt-list-head"><b>Loans</b><span class="small">tap one for details</span></div>${rows}</div>
-    ${payoffTimelineHtml(overview)}
-    ${overview.rows.filter((row) => row.status.balance > 0).length > 1 ? debtPlanHtml(overview) : ""}
-    ${upcomingLoanPaymentsHtml(overview)}`;
+  // Each part is a block that Customize Loans can move or hide.
+  const block = (key, html) => html ? `<div data-page-block="${key}">${html}</div>` : "";
+  return `${block("owed", hero)}${block("stats", stats)}
+    ${block("loans", `<div class="tile debt-list"><div class="debt-list-head"><b>Loans</b><span class="small">tap one for details</span></div>${rows}</div>`)}
+    ${block("timeline", payoffTimelineHtml(overview))}
+    ${block("plan", overview.rows.filter((row) => row.status.balance > 0).length > 1 ? debtPlanHtml(overview) : "")}
+    ${block("soon", upcomingLoanPaymentsHtml(overview))}`;
 }
 
 // "$1,234" (no cents) for the small stat boxes.

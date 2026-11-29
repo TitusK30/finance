@@ -224,9 +224,9 @@ function showTodoPage(settings) {
       <button class="remove-link" data-remove-todo="${item.position}">remove</button></div>`;
   }).join("");
   document.getElementById("page-todo").innerHTML = `<h2>To do</h2>
-    <div class="small legend"><span class="legend-pill"><span class="dot todo-dot-soon"></span>within 7 days or overdue</span><span class="legend-pill"><span class="dot todo-dot-upcoming"></span>within 30 days</span><span class="legend-pill"><span class="dot todo-dot-later"></span>later</span></div>
-    ${tiles || `<div class="tile small">Nothing on the list.</div>`}
-    <button id="add-todo-button">Add item</button>`;
+    <div class="small legend" data-page-block="key"><span class="legend-pill"><span class="dot todo-dot-soon"></span>within 7 days or overdue</span><span class="legend-pill"><span class="dot todo-dot-upcoming"></span>within 30 days</span><span class="legend-pill"><span class="dot todo-dot-later"></span>later</span></div>
+    <div data-page-block="list">${tiles || `<div class="tile small">Nothing on the list.</div>`}
+    <button id="add-todo-button">Add item</button></div>`;
 }
 
 // Opens the phone's own calendar picker. Resolves to "YYYY-MM-DD", null (clear the date), or undefined (cancelled).

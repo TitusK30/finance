@@ -1,7 +1,7 @@
 // Swipe left on a row to reveal Delete. The Delete button presses the row's own remove control,
 // so every existing "are you sure" check still applies.
 
-const DELETE_CONTROLS = "[data-remove-todo], [data-remove-goal], [data-remove-entry], [data-remove-expected], [data-remove-benefit], [data-remove-overtime], [data-whatif-remove], [data-setup-remove-card], [data-setup-remove-bill], [data-setup-remove-subscription], [data-setup-remove-override], [data-setup-remove-othercard], [data-setup-remove-benefit], [data-setup-remove-rule], [data-remove-typed-pay], [data-remove-hsa-item], [data-remove-budget], [data-remove-pto], [data-remove-bill-item], [data-remove-points], [data-remove-other-points], [data-remove-other-card], [data-hide-review]";
+const DELETE_CONTROLS = "[data-remove-todo], [data-remove-goal], [data-remove-entry], [data-remove-expected], [data-remove-benefit], [data-remove-overtime], [data-whatif-remove], [data-setup-remove-card], [data-setup-remove-bill], [data-setup-remove-subscription], [data-setup-remove-override], [data-setup-remove-othercard], [data-setup-remove-benefit], [data-setup-remove-rule], [data-remove-typed-pay], [data-remove-hsa-item], [data-remove-budget], [data-remove-pto], [data-remove-bill-item], [data-remove-points], [data-remove-other-points], [data-remove-other-card], [data-hide-review], [data-hide-tab], [data-dismiss-alert]";
 const SWIPE_REVEAL_PIXELS = 90;
 const SWIPE_TO_OPEN_PIXELS = 50;
 let swipeRow = null;
@@ -12,9 +12,9 @@ let swipeIsHorizontal = false;
 // The biggest block around the touch that holds exactly one remove control (so a whole task, not a whole list).
 function rowToSwipe(target) {
   let found = null;
-  for (let element = target.closest(".charge-row, .tile, .tile-row"); element; element = element.parentElement) {
+  for (let element = target.closest(".charge-row, .tile, .tile-row, .menu-swipe"); element; element = element.parentElement) {
     if (element.querySelectorAll(DELETE_CONTROLS).length > 1 || element.matches(".no-swipe-parent")) break; // a tile marked no-swipe-parent is never swiped as a whole
-    if (element.querySelectorAll(DELETE_CONTROLS).length === 1 && element.matches(".charge-row, .tile, .tile-row")) found = element;
+    if (element.querySelectorAll(DELETE_CONTROLS).length === 1 && element.matches(".charge-row, .tile, .tile-row, .menu-swipe")) found = element;
   }
   return found;
 }
@@ -156,8 +156,8 @@ document.addEventListener("click", (event) => { if (longPressFired) { longPressF
     const onGrabArea = !onBackground && touch.clientY - box.getBoundingClientRect().top <= 56;
     const scroller = onBackground ? null : scrollerFor(event.target, box);
     if (!onBackground && !onGrabArea && scroller.scrollTop > 0) return; // mid-list: the list scrolls as usual
-    if (event.target.closest("input, textarea, select, input[type=range]")) return;
-    drag = { box, startY: touch.clientY, lastY: touch.clientY, lastTime: Date.now(), speed: 0, offset: 0, active: onBackground || onGrabArea };
+    if (event.target.closest("input, textarea, select, .customize-handle")) return; // typing, sliders and drag handles keep their own moves
+    drag = { box, startX: touch.clientX, startY: touch.clientY, lastY: touch.clientY, lastTime: Date.now(), speed: 0, offset: 0, active: onBackground || onGrabArea };
     if (drag.active) box.style.transition = "none";
   }, { passive: true });
   document.addEventListener("touchmove", (event) => {
@@ -166,7 +166,8 @@ document.addEventListener("click", (event) => { if (longPressFired) { longPressF
     if (!drag.active) {
       // Not started from the top: it becomes a close-drag only if the first move is downward.
       // Decided on the very first move (iPhone only lets the first move be stopped): down = close-drag, up = scroll.
-      if (y < drag.startY) { drag = null; return; }
+      const x = event.touches[0].clientX;
+      if (y < drag.startY || Math.abs(x - drag.startX) > Math.abs(y - drag.startY)) { drag = null; return; } // up or sideways (a swipe on a row)
       if (y === drag.startY) return;
       drag.active = true;
       drag.box.style.transition = "none";

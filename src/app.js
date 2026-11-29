@@ -109,27 +109,29 @@ function openCustomizeHome() {
 }
 
 // The Customize sheet shared by Home and Spending. The layout is saved in settings[layoutKey].
-function openCustomizeSheet({ pageName, layoutKey, blockNames, blockLooks, applyLayout }) {
+// layoutOf / saveTo let a caller keep its layout somewhere else (the menu keeps menu_order and hidden_tabs);
+// lockedKeys have no switch (Home always stays in the menu).
+function openCustomizeSheet({ pageName, layoutKey, blockNames, blockLooks, applyLayout, layoutOf, saveTo, lockedKeys = [], itemWord = "blocks", where = pageName }) {
   const settings = loadSettings();
-  const layout = layoutKey === "home_layout" ? homeLayoutOf(settings) : blockLayoutOf(settings[layoutKey], blockNames);
+  const layout = layoutOf ? layoutOf(settings) : layoutKey === "home_layout" ? homeLayoutOf(settings) : blockLayoutOf(settings[layoutKey], blockNames);
   const cover = document.createElement("div");
   cover.className = "date-cover category-picker filter-sheet bill-editor customize-sheet";
   const draw = () => {
     const shownCount = layout.order.filter((key) => !layout.hidden.includes(key)).length;
     cover.innerHTML = `<div class="date-box" style="--sheet-accent:var(--accent)"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:var(--accent)">&#9881;&#65039;</span><span>Customize ${pageName}</span></div>
-      <div class="customize-summary"><span>${shownCount} of ${layout.order.length} blocks shown</span><span>Drag &#8801; to move</span></div>
+      <div class="customize-summary"><span>${shownCount} of ${layout.order.length} ${itemWord} shown</span><span>Drag &#8801; to move</span></div>
       <div class="customize-list">${layout.order.map((key, position) => {
         const isShown = !layout.hidden.includes(key);
         const [icon, color] = blockLooks[key] || ["&#9632;", "var(--accent)"];
         return `<div class="customize-row${isShown ? "" : " is-hidden"}" data-block-key="${key}" style="--block-color:${color}">
           <span class="customize-handle" aria-label="Drag to move">&#8801;</span>
           <span class="customize-icon">${icon}</span>
-          <span class="customize-name"><b>${blockNames[key]}</b><span>${isShown ? `#${layout.order.slice(0, position + 1).filter((shownKey) => !layout.hidden.includes(shownKey)).length} on ${pageName}` : `Hidden on ${pageName}`}</span></span>
-          <button class="customize-switch${isShown ? " is-on" : ""}" data-toggle-block="${key}" role="switch" aria-checked="${isShown}" aria-label="Show ${blockNames[key]}"></button></div>`;
+          <span class="customize-name"><b>${blockNames[key]}</b><span>${isShown ? `#${layout.order.slice(0, position + 1).filter((shownKey) => !layout.hidden.includes(shownKey)).length} in ${where}` : `Hidden from ${where}`}</span></span>
+          ${lockedKeys.includes(key) ? `<span class="customize-locked">always on</span>` : `<button class="customize-switch${isShown ? " is-on" : ""}" data-toggle-block="${key}" role="switch" aria-checked="${isShown}" aria-label="Show ${blockNames[key]}"></button>`}</div>`;
       }).join("")}</div>
       <div class="choice-list filter-actions"><button class="choice-button is-wide is-apply" data-customize-done><b>Done</b></button><button class="choice-button is-wide" data-customize-reset><b>Back to the usual order</b></button></div></div>`;
   };
-  const saveLayout = () => { settings[layoutKey] = { order: layout.order, hidden: layout.hidden }; saveSettings(settings); applyLayout(settings); };
+  const saveLayout = () => { if (saveTo) saveTo(settings, layout); else settings[layoutKey] = { order: layout.order, hidden: layout.hidden }; saveSettings(settings); applyLayout(settings); };
   draw();
   cover.addEventListener("click", (event) => {
     const toggleButton = event.target.closest("[data-toggle-block]");
@@ -506,6 +508,9 @@ function showEverything() {
   showWhatIf(settings);
   showExtraPages(settings);
   applyHomeLayout(settings);
+  applyMenu(settings);
+  for (const pageKey of Object.keys(PAGE_BLOCKS)) applyPageLayout(pageKey, settings);
+  refreshAlerts(settings);
 }
 
 document.getElementById("settings-file-input").addEventListener("change", async (event) => {
@@ -514,7 +519,7 @@ document.getElementById("settings-file-input").addEventListener("change", async 
   const incomingSettings = JSON.parse(await chosenFile.text());
   // Keep what you typed into the Rewards and HSA pages if the file doesn't have it.
   const previousSettings = loadSettings();
-  for (const sectionName of ["rewards", "card_benefits", "hsa", "retirement", "credit_utilization", "overtime", "pto", "car_loan", "loans", "todo_items", "savings_goals", "net_worth_history", "credit_scores", "annual_card_fees", "card_expirations", "other_cards", "account_masks", "card_masks", "hidden_tabs", "expected_money", "transfers_ignore_text", "merchant_rules", "transaction_categories", "category_budgets", "other_points", "home_layout", "spending_layout", "card_order", "points_order", "budget_order", "budget_plan", "monthly_budgets", "usual_budgets", "card_products", "card_point_values", "card_playbook_pins", "card_playbook_amounts", "card_playbook_balance", "card_playbook_manual", "save_this_month", "planner_layout", "optional_monthly_variable_spending_allowance"]) {
+  for (const sectionName of ["rewards", "card_benefits", "hsa", "retirement", "credit_utilization", "overtime", "pto", "car_loan", "loans", "todo_items", "savings_goals", "net_worth_history", "credit_scores", "annual_card_fees", "card_expirations", "other_cards", "account_masks", "card_masks", "hidden_tabs", "expected_money", "transfers_ignore_text", "merchant_rules", "transaction_categories", "category_budgets", "other_points", "home_layout", "spending_layout", "card_order", "points_order", "budget_order", "budget_plan", "monthly_budgets", "usual_budgets", "card_products", "card_point_values", "card_playbook_pins", "card_playbook_amounts", "card_playbook_balance", "card_playbook_manual", "menu_order", "menu_labels", "page_layouts", "notifications", "save_this_month", "planner_layout", "optional_monthly_variable_spending_allowance"]) {
     if (!incomingSettings[sectionName] && previousSettings) incomingSettings[sectionName] = previousSettings[sectionName];
   }
   keepBankAndTypedData(incomingSettings, previousSettings);

@@ -288,7 +288,7 @@ function hideableTabs() {
 }
 
 function applyHiddenTabs(settings) {
-  for (const name of hideableTabs()) document.getElementById("tab-" + name).hidden = settings.hidden_tabs.includes(name);
+  applyMenu(settings); // menu-and-pages.js: order, names, and hidden tabs moved to the Hidden list
 }
 
 function menuTabsSectionHtml(settings) {

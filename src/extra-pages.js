@@ -63,14 +63,14 @@ document.getElementById("menu-button").addEventListener("click", () => setMenuOp
 
 // Swipe right from the left edge to open the menu, swipe left to close it.
 let swipeStart = null;
-document.addEventListener("touchstart", (event) => { swipeStart = { x: event.touches[0].clientX, y: event.touches[0].clientY }; }, { passive: true });
+document.addEventListener("touchstart", (event) => { swipeStart = { x: event.touches[0].clientX, y: event.touches[0].clientY, onMenuTab: Boolean(event.target.closest("#menu-tabs > button")) }; }, { passive: true });
 document.addEventListener("touchend", (event) => {
   if (!swipeStart) return;
   const sideways = event.changedTouches[0].clientX - swipeStart.x;
   const upDown = Math.abs(event.changedTouches[0].clientY - swipeStart.y);
   const menuIsOpen = document.getElementById("side-menu").classList.contains("open");
   if (!menuIsOpen && swipeStart.x < 30 && sideways > 60 && upDown < 50) setMenuOpen(true);
-  else if (menuIsOpen && sideways < -60 && upDown < 50) setMenuOpen(false);
+  else if (menuIsOpen && !swipeStart.onMenuTab && sideways < -60 && upDown < 50) setMenuOpen(false); // a swipe on a tab reveals Hide instead
   swipeStart = null;
 }, { passive: true });
 document.getElementById("menu-overlay").addEventListener("click", () => setMenuOpen(false));
@@ -514,17 +514,17 @@ function showHsaPage(settings) {
   const projectionToggle = hasListed ? `<div class="hsa-kind"><button class="hsa-kind-button${includeListed ? "" : " active"}" data-hsa-projection="plain">Usual only</button><button class="hsa-kind-button${includeListed ? " active" : ""}" data-hsa-projection="listed">Plus my list</button></div>` : "";
   const payoffShort = monthsLeft == null ? "set amounts for payoff" : `${monthsLeft} payment${monthsLeft === 1 ? "" : "s"} left`;
   document.getElementById("page-hsa").innerHTML = `
-    <div class="tile hsa-hero"><div class="hsa-eyebrow"><span class="hsa-badge">&#129657;</span>HSA balance<span class="hsa-provider${hsa.provider ? "" : " is-empty"}" data-item-hold="hsaname:0">${hsa.provider ? escapeHtml(hsa.provider) : "Hold to name"}</span></div>
+    <div data-page-block="balance"><div class="tile hsa-hero"><div class="hsa-eyebrow"><span class="hsa-badge">&#129657;</span>HSA balance<span class="hsa-provider${hsa.provider ? "" : " is-empty"}" data-item-hold="hsaname:0">${hsa.provider ? escapeHtml(hsa.provider) : "Hold to name"}</span></div>
       <div class="huge-number">${editableNumber("hsa.balance", "HSA balance", hsa.balance, true)}</div>
       <div class="hsa-cells">
         <div class="hsa-cell hsa-cell-in"><span class="hsa-cell-icon">&#8593;</span><span class="hsa-cell-text"><span class="hsa-cell-label">In each week</span><span class="small">about ${formatMoney(hsaMonthlyContribution(hsa))} / month</span></span><b>${editableNumber("hsa.weekly_contribution", "Weekly HSA contribution", hsa.weekly_contribution, true)}</b></div>
         <div class="hsa-cell hsa-cell-out"><span class="hsa-cell-icon">&#8595;</span><span class="hsa-cell-text"><span class="hsa-cell-label">Bill payment / month</span></span><b>${editableNumber("hsa.monthly_bill_payment", "Monthly medical bill payment", hsa.monthly_bill_payment, true)}</b></div>
         <div class="hsa-cell hsa-cell-owed"><span class="hsa-cell-icon">&#9203;</span><span class="hsa-cell-text"><span class="hsa-cell-label">Bill still owed</span><span class="small">${payoffShort}</span></span><b>${editableNumber("hsa.medical_bill_remaining", "Medical bill still owed", hsa.medical_bill_remaining, true)}</b></div>
-      </div></div>
-    <h3 class="hsa-heading">Projected balance</h3>
+      </div></div></div>
+    <div data-page-block="projection"><h3 class="hsa-heading">Projected balance</h3>
     <div class="tile hsa-projection">${projectionToggle}<div class="hsa-bars">${projectionCells}</div>
-      <div class="small">Assumes the weekly deposits keep coming and the bill is paid from the HSA${includeListed ? ", plus the money you listed below" : ""}.</div></div>
-    ${hsaExpectedHtml(hsa)}`;
+      <div class="small">Assumes the weekly deposits keep coming and the bill is paid from the HSA${includeListed ? ", plus the money you listed below" : ""}.</div></div></div>
+    <div data-page-block="money">${hsaExpectedHtml(hsa)}</div>`;
 }
 
 // Add money coming in or going out on the HSA page.
@@ -590,9 +590,9 @@ function showPtoPage(settings) {
     return `<div class="tile pto-tile" style="--tile-accent:${color}" data-item-hold="pto:${position}"><span class="pto-icon">${icon}</span><div><div class="small">${escapeHtml(bucket.name)}</div><div class="huge-number"><span class="editable" data-edit-path="pto.buckets.${position}.hours" data-edit-label="${escapeHtml(bucket.name)} (hours)">${shown}</span></div></div>
       <button class="remove-link" data-remove-pto="${position}">remove</button></div>`;
   }).join("");
-  document.getElementById("page-pto").innerHTML = `<h2>Work time off</h2>${blocks || `<div class="tile small">Nothing listed. Add PTO, sick time, comp time or anything you track in hours.</div>`}
-    <button id="add-pto-button">Add item</button>
-    <button class="pto-plan-button" data-open-tool="timeoff" style="--tool-color:#38bdf8"><span class="planner-tile-icon">&#127958;&#65039;</span><span><b>Plan time off + a trip</b><em>Hours left after the days off, and how to pay for the trip</em></span><span class="planner-tool-chevron">&#8250;</span></button>`;
+  document.getElementById("page-pto").innerHTML = `<h2>Work time off</h2><div data-page-block="buckets">${blocks || `<div class="tile small">Nothing listed. Add PTO, sick time, comp time or anything you track in hours.</div>`}
+    <button id="add-pto-button">Add item</button></div>
+    <button data-page-block="trip" class="pto-plan-button" data-open-tool="timeoff" style="--tool-color:#38bdf8"><span class="planner-tile-icon">&#127958;&#65039;</span><span><b>Plan time off + a trip</b><em>Hours left after the days off, and how to pay for the trip</em></span><span class="planner-tool-chevron">&#8250;</span></button>`;
 }
 
 document.addEventListener("click", (event) => {
