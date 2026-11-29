@@ -150,9 +150,26 @@ function playbookBodyHtml(settings) {
       <div><span>Highest card</span><b class="${useTone(optimized.highestUtilization)}">${optimized.highestUtilization}%</b><em>of its limit</em></div>
       <div><span>All cards</span><b class="${useTone(optimized.overallUtilization)}">${optimized.overallUtilization ?? "\u2013"}%</b><em>${total > 0 ? `${(Math.round((optimized.monthlyBack / total) * 1000) / 10).toFixed(1)}% back` : ""}</em></div></div>
     <div class="playbook-facts">${givenUp >= 1 ? `<span>&#128737;&#65039; Leaning toward credit costs about ${playbookDollars(givenUp)} a month in points</span>` : `<span>&#11088; Every dollar goes where it earns the most</span>`}${optimized.cardsOverGoal ? `<span class="negative">&#9888;&#65039; ${optimized.cardsOverGoal} card${optimized.cardsOverGoal === 1 ? "" : "s"} over its utilization goal: slide toward credit to spread it out</span>` : `<span>&#10003; Every card stays at or under its utilization goal</span>`}${single.cardKey && gain >= 1 ? `<span>&#10133; ${playbookDollars(gain)} a month more than putting everything on ${escapeHtml(settings.credit_cards[single.cardKey].display_name)}</span>` : ""}${history.earned + history.couldHave > 0 ? `<span>&#128197; ${monthLabel(history.month).split(" ")[0]}: you earned about ${playbookDollars(history.earned)}; the playbook would have earned about ${playbookDollars(history.couldHave)}</span>` : ""}</div>`;
-  if (playbookState.view === "card") return summary + playbookByCardHtml(settings, plan, optimized);
+  if (playbookState.view === "card") return summary + playbookByCardHtml(settings, plan, optimized) + playbookSplitGraphicHtml(settings, optimized);
   if (playbookState.view === "setup") return playbookSetupHtml(settings, plan);
-  return summary + playbookByPurchaseHtml(settings, plan, optimized);
+  return summary + playbookByPurchaseHtml(settings, plan, optimized) + playbookSplitGraphicHtml(settings, optimized);
+}
+
+// Bottom graphic: one stacked bar of the monthly spending split by card, then a row per card.
+function playbookSplitGraphicHtml(settings, optimized) {
+  const cardsWithSpend = optimized.cards.filter((card) => card.spend > 0).sort((first, second) => second.spend - first.spend);
+  const totalSpend = cardsWithSpend.reduce((sum, card) => sum + card.spend, 0);
+  if (totalSpend <= 0) return "";
+  const shareOf = (card) => (card.spend / totalSpend) * 100;
+  const segments = cardsWithSpend.map((card, position) => `<i style="width:${shareOf(card)}%;background:${playbookCardColor(settings, card.cardKey)};animation-delay:${position * 0.08}s"></i>`).join("");
+  const rows = cardsWithSpend.map((card) => `<div class="playbook-split-row" style="--card-color:${playbookCardColor(settings, card.cardKey)}">
+      <span class="playbook-split-dot"></span>
+      <span class="playbook-split-name">${escapeHtml(settings.credit_cards[card.cardKey].display_name)}<small>${Math.round(shareOf(card))}% &middot; earns +${playbookDollars(card.back)}</small></span>
+      <b>${playbookDollars(card.spend)}</b></div>`).join("");
+  return `<div class="playbook-split">
+    <div class="playbook-split-head"><span>Where your ${playbookDollars(totalSpend)} goes each month</span></div>
+    <div class="playbook-split-bar">${segments}</div>
+    ${rows}</div>`;
 }
 
 function playbookByPurchaseHtml(settings, plan, optimized) {
