@@ -397,6 +397,11 @@ function editTrackedItem(holdKey) {
         settings.hsa.expected_items[position] = { ...item, label: values.label, kind: values.kind, date: values.date, amount: values.amount };
       },
     }),
+    hsaname: () => ({
+      title: "HSA name",
+      fields: [{ id: "provider", label: "Who holds your HSA (empty hides the name)", value: settings.hsa.provider || "", placeholder: "like: My HSA bank" }],
+      save: (values) => { settings.hsa.provider = (values.provider || "").trim(); },
+    }),
     pto: (bucket = ptoBucketsOf(settings.pto)[position]) => ({
       title: "Edit time off",
       fields: [{ id: "name", label: "Name", value: bucket.name }, { id: "hours", label: "Hours", isMoney: true, value: bucket.hours ?? "" }],

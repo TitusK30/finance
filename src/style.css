@@ -1628,3 +1628,5 @@ html, body { overflow-x: hidden; }
 #page-hsa .hsa-add { border: 1px dashed color-mix(in srgb, var(--accent) 45%, transparent); background: transparent; }
 #page-hsa .hsa-add summary { display: flex; align-items: center; gap: 10px; font-weight: 600; }
 .hsa-add-plus { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; font-size: 18px; background: color-mix(in srgb, var(--accent) 20%, transparent); }
+.hsa-provider { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.hsa-provider.is-empty { color: var(--muted-text); border: 1px dashed var(--bar-track); background: transparent; }

@@ -504,17 +504,17 @@ function hsaExpectedHtml(hsa) {
 function showHsaPage(settings) {
   const hsa = settings.hsa;
   const monthsLeft = hsaMonthsUntilBillPaidOff(hsa);
-  // The projection counts the money listed below unless the toggle on the tile is set to "Regular only".
+  // The projection counts the money listed below unless the toggle on the tile is set to "Usual only".
   const hasListed = (hsa.expected_items || []).length > 0;
   const includeListed = hasListed && hsa.projection_includes_listed !== false;
   const projected = [1, 3, 6, 12].map((months) => ({ months, amount: hsaBalanceAfterMonths(hsa, months, includeListed ? todayText() : undefined) }));
   const tallest = Math.max(1, ...projected.map((entry) => Math.abs(entry.amount)));
   const projectionCells = projected.map(({ months, amount }, position) =>
     `<div class="hsa-bar-col"><b>${formatMoney(amount)}</b><span class="hsa-bar"><i class="${amount < 0 ? "is-negative" : ""}" style="height:${Math.max(4, (Math.abs(amount) / tallest) * 100)}%;animation-delay:${position * 0.08}s"></i></span><span class="small">In ${months} month${months > 1 ? "s" : ""}</span></div>`).join("");
-  const projectionToggle = hasListed ? `<div class="hsa-kind"><button class="hsa-kind-button${includeListed ? "" : " active"}" data-hsa-projection="plain">Regular only</button><button class="hsa-kind-button${includeListed ? " active" : ""}" data-hsa-projection="listed">With my listed money</button></div>` : "";
+  const projectionToggle = hasListed ? `<div class="hsa-kind"><button class="hsa-kind-button${includeListed ? "" : " active"}" data-hsa-projection="plain">Usual only</button><button class="hsa-kind-button${includeListed ? " active" : ""}" data-hsa-projection="listed">Plus my list</button></div>` : "";
   const payoffShort = monthsLeft == null ? "set amounts for payoff" : `${monthsLeft} payment${monthsLeft === 1 ? "" : "s"} left`;
   document.getElementById("page-hsa").innerHTML = `
-    <div class="tile hsa-hero"><div class="hsa-eyebrow"><span class="hsa-badge">&#129657;</span>HSA balance${hsa.provider ? `<span class="hsa-provider">${escapeHtml(hsa.provider)}</span>` : ""}</div>
+    <div class="tile hsa-hero"><div class="hsa-eyebrow"><span class="hsa-badge">&#129657;</span>HSA balance<span class="hsa-provider${hsa.provider ? "" : " is-empty"}" data-item-hold="hsaname:0">${hsa.provider ? escapeHtml(hsa.provider) : "Hold to name"}</span></div>
       <div class="huge-number">${editableNumber("hsa.balance", "HSA balance", hsa.balance, true)}</div>
       <div class="hsa-cells">
         <div class="hsa-cell hsa-cell-in"><span class="hsa-cell-icon">&#8593;</span><span class="hsa-cell-text"><span class="hsa-cell-label">In each week</span><span class="small">about ${formatMoney(hsaMonthlyContribution(hsa))} / month</span></span><b>${editableNumber("hsa.weekly_contribution", "Weekly HSA contribution", hsa.weekly_contribution, true)}</b></div>
@@ -535,6 +535,7 @@ document.addEventListener("click", (event) => {
     settings.hsa.projection_includes_listed = projectionButton.dataset.hsaProjection === "listed";
     saveSettings(settings);
     showHsaPage(settings);
+    showToast(settings.hsa.projection_includes_listed ? "Projection includes your list." : "Projection uses usual deposits and bill only.");
     return;
   }
   const kindButton = event.target.closest("[data-hsa-kind]");
