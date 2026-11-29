@@ -109,8 +109,14 @@ function editMenuTab(name) {
 // Hold and drag a tab to move it.
 holdToDragList({
   itemSelector: "#menu-tabs > button",
+  scrollerId: "side-menu",
   onHoldWithoutMove: (button) => editMenuTab(button.id.slice(4)),
   onDrop: (fromIndex, toIndex) => {
+    // The tab buttons are moved, not re-drawn: clear the drag's slide-aside offsets, and keep the opening
+    // animation from replaying while they are put back in order (it plays again the next time the menu opens).
+    const nav = document.getElementById("side-menu");
+    nav.classList.add("is-reordering");
+    for (const button of document.querySelectorAll("#menu-tabs > button")) { button.style.transform = ""; button.classList.remove("is-lifted", "is-settling", "drag-sibling"); }
     const settings = loadSettings();
     const shownOrder = [...document.querySelectorAll("#menu-tabs > button")].map((button) => button.id.slice(4));
     shownOrder.splice(toIndex, 0, shownOrder.splice(fromIndex, 1)[0]);

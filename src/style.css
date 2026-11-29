@@ -1839,3 +1839,4 @@ html[data-style="classic"] #side-menu button.active-tab { box-shadow: inset 3px 
 .retire-chevron { color: var(--muted-text); font-size: 20px; }
 .retire-note { margin: 4px 4px 0; }
 html[data-style="classic"] :is(.retire-badge) { width: 10px; height: 10px; border-radius: 50% !important; font-size: 0; background: var(--retire-color); }
+#side-menu.is-reordering button { animation: none !important; }

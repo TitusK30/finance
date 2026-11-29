@@ -55,6 +55,7 @@ function showPage(pageName) {
 }
 
 function setMenuOpen(shouldBeOpen) {
+  if (shouldBeOpen) document.getElementById("side-menu").classList.remove("is-reordering"); // the opening animation plays again
   document.getElementById("side-menu").classList.toggle("open", shouldBeOpen);
   document.getElementById("menu-overlay").hidden = !shouldBeOpen;
 }
@@ -319,7 +320,11 @@ document.addEventListener("click", (event) => {
 // ---- Hold and drag to reorder a list in place. After a hold the item lifts (a small pop and a shadow) and follows the finger;
 // the others slide out of the way and the page scrolls near the screen edges. Nothing else on screen changes.
 // Releasing without moving calls onHoldWithoutMove (for example: open the editor).
-function holdToDragList({ itemSelector, ignoreSelector, onHoldWithoutMove, onDrop }) {
+// scrollerId: the list scrolls inside that element (the side menu) instead of the page.
+function holdToDragList({ itemSelector, ignoreSelector, onHoldWithoutMove, onDrop, scrollerId }) {
+  const scroller = () => (scrollerId ? document.getElementById(scrollerId) : null);
+  const scrolledBy = () => (scroller() ? scroller().scrollTop : window.scrollY);
+  const scrollList = (pixels) => (scroller() ? scroller().scrollBy(0, pixels) : window.scrollBy(0, pixels));
   let holdTimer = null;
   let holdStartPoint = null;
   let drag = null;
@@ -335,17 +340,17 @@ function holdToDragList({ itemSelector, ignoreSelector, onHoldWithoutMove, onDro
 
   function liftItem(item) {
     const items = [...item.parentElement.querySelectorAll(":scope > " + itemSelector.split(" ").pop())];
-    const boxes = items.map((each) => { const box = each.getBoundingClientRect(); return { top: box.top + window.scrollY, height: box.height }; });
+    const boxes = items.map((each) => { const box = each.getBoundingClientRect(); return { top: box.top + scrolledBy(), height: box.height }; });
     const fromIndex = items.indexOf(item);
     const gap = items.length > 1 ? boxes[1].top - boxes[0].top - boxes[0].height : 0;
-    drag = { item, items, boxes, fromIndex, toIndex: fromIndex, gap, startPageY: holdStartPoint.y + window.scrollY, fingerY: holdStartPoint.y, moved: false, scrollFrame: null };
+    drag = { item, items, boxes, fromIndex, toIndex: fromIndex, gap, startPageY: holdStartPoint.y + scrolledBy(), fingerY: holdStartPoint.y, moved: false, scrollFrame: null };
     items.forEach((each) => each.classList.add("drag-sibling"));
     item.classList.add("is-lifted");
   }
 
   function placeItems() {
     const { item, items, boxes, fromIndex, gap } = drag;
-    const offset = drag.fingerY + window.scrollY - drag.startPageY;
+    const offset = drag.fingerY + scrolledBy() - drag.startPageY;
     item.style.transform = `translateY(${offset}px)`;
     const liftedCenter = boxes[fromIndex].top + boxes[fromIndex].height / 2 + offset;
     drag.toIndex = boxes.filter((box, index) => index !== fromIndex && box.top + box.height / 2 < liftedCenter).length;
@@ -362,7 +367,7 @@ function holdToDragList({ itemSelector, ignoreSelector, onHoldWithoutMove, onDro
     if (!drag) return;
     const edge = 90;
     const speed = drag.fingerY < edge ? -(edge - drag.fingerY) / 6 : drag.fingerY > window.innerHeight - edge ? (drag.fingerY - (window.innerHeight - edge)) / 6 : 0;
-    if (speed) { window.scrollBy(0, speed); placeItems(); }
+    if (speed) { scrollList(speed); placeItems(); }
     drag.scrollFrame = requestAnimationFrame(scrollNearEdges);
   }
 
