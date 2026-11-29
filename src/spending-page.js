@@ -658,6 +658,7 @@ async function chooseCategoryForCharge(transactionId) {
     saveBillMarks(picked === "__mark_bill__" ? [...marks, key] : marks);
     showSpendingKeepingOpen(settings);
     showToast(picked === "__mark_bill__" ? `${merchantName(charge)} marked as a bill.` : `${merchantName(charge)} is not a bill anymore.`);
+    if (picked === "__mark_bill__") offerToAddBill(charge);
     return;
   }
   const openTiles = [...document.querySelectorAll("#page-spending details")].map((tile) => tile.open);
@@ -678,4 +679,45 @@ async function chooseCategoryForCharge(transactionId) {
   [...document.querySelectorAll("#page-spending details")].forEach((tile, position) => { tile.open = Boolean(openTiles[position]); });
   const movedTo = categoryDisplayName(settings.merchant_rules && ruleSaved ? settings.merchant_rules.find((rule) => rule.text === ruleSaved).category : settings.transaction_categories[transactionId]);
   showToast(category === "__auto__" ? "Back to automatic." : ruleSaved ? `Rule saved: every \u201c${ruleSaved}\u201d charge goes to ${movedTo}.` : `Moved to ${movedTo}.`);
+}
+
+// After "Mark as bill": offer to make it a monthly item on the Bills tab (and in Set up), filled in from the charge.
+// Marking alone only tags that one charge; a Bills tab item is expected every month and matched to future charges.
+async function offerToAddBill(charge) {
+  const name = merchantName(charge);
+  const kind = await askChoice(`Add ${name} to your Bills tab?`, [
+    { title: "Yes, a bill or subscription", detail: "Shows under Subscriptions", value: "sub", wide: true, color: "#a78bfa" },
+    { title: "Yes, an expense", detail: "Shows under Expenses (rent, insurance, utilities)", value: "expense", wide: true, color: "#5aa2ff" },
+    { title: "No, just this charge", detail: "Keep it marked as a bill, nothing else", value: "no", wide: true, color: "#94a3b8" },
+  ], "category-picker");
+  if (!kind || kind === "no") return;
+  const settings = loadSettings();
+  const store = loadTransactionStore();
+  const chargeCard = cardKeyForAccount(settings, store.accounts[charge.account_id]);
+  const payers = ["checking", ...Object.keys(settings.credit_cards)];
+  const matchWords = nameWords(name).slice(0, 2); // future charges match on these words, so a new amount still counts
+  openSetupItemSheet({
+    title: "New monthly item", icon: "&#129534;", accent: kind === "expense" ? "#5aa2ff" : "#a78bfa", saveLabel: "Add to Bills",
+    fields: [
+      { id: "name", label: "Name", value: name },
+      { id: "amount", label: "Amount each month ($)", value: charge.amount, isMoney: true },
+      { id: "day", label: "Day of the month it's charged", value: Number(charge.date.slice(8, 10)), type: "number" },
+      { id: "payer", label: "Paid from", value: chargeCard || "checking", chips: payers.map((key) => [key, payerName(settings, key), payerColor(settings, key)]) },
+    ],
+    save: (values) => {
+      const day = Number(values.day);
+      if (!String(values.name || "").trim()) return "Give it a name.";
+      if (!(values.amount > 0)) return "Amount needs to be more than 0.";
+      if (!(Number.isInteger(day) && day >= 1 && day <= 31)) return "Day should be one number from 1 to 31.";
+      const item = { name: values.name.trim(), amount: Math.round(values.amount * 100) / 100, day_of_month: day };
+      if (matchWords.length) item.charge_text_contains = matchWords;
+      if (kind === "expense") item.is_expense = true;
+      if (values.payer === "checking") settings.monthly_bills_paid_from_checking.push(item);
+      else settings.subscriptions_charged_to_cards.push({ ...item, card: values.payer });
+    },
+  }, () => {
+    saveSettings(settings);
+    showEverything();
+    showToast(`${name} added to Bills ${kind === "expense" ? "(Expenses)" : "(Subscriptions)"}. Hold it there to change it.`);
+  });
 }
