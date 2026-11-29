@@ -1773,3 +1773,69 @@ html[data-style="classic"] #side-menu button.active-tab { box-shadow: inset 3px 
 #alerts-button .bell-glyph { display: inline-grid; place-items: center; }
 #alerts-button .classic-icon { width: 20px; height: 20px; vertical-align: middle; }
 .theme-note { margin: 12px 4px 0; }
+
+/* ================= Retirement tab ================= */
+#page-retire { --retire-color: #fb923c; padding-top: 6px; }
+#tab-retire .menu-icon { --menu-color: #fb923c; }
+.retire-setup { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; margin: 0 0 10px; padding: 13px 14px; text-align: left; font-size: 14px; font-weight: 600; color: var(--main-text); background: color-mix(in srgb, var(--retire-color) 14%, var(--tile-background)); border: 1px dashed color-mix(in srgb, var(--retire-color) 55%, transparent); }
+.retire-hero { padding: 18px 16px 14px; display: grid; gap: 6px; background-image: linear-gradient(150deg, color-mix(in srgb, var(--retire-color) 18%, transparent), transparent 62%); border: 1px solid var(--bar-track); box-shadow: none; }
+.retire-eyebrow { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 600; color: var(--muted-text); }
+.retire-badge { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 11px; font-size: 18px; background: color-mix(in srgb, var(--retire-color) 22%, transparent); }
+.retire-live { margin-left: auto; padding: 4px 10px; border-radius: 999px; font-size: 11px; color: var(--muted-text); background: rgb(var(--ink) / 0.06); }
+.retire-live.is-live { color: var(--good); background: color-mix(in srgb, var(--good) 14%, transparent); }
+.retire-hero .huge-number { font-size: 40px; }
+.retire-arrow { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; margin-top: 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted-text); }
+.retire-arrow i { height: 2px; border-radius: 1px; background: linear-gradient(90deg, rgb(var(--ink) / 0.15), var(--retire-color)); position: relative; }
+.retire-arrow i::after { content: ""; position: absolute; right: -2px; top: -4px; border: 5px solid transparent; border-left-color: var(--retire-color); }
+.retire-then { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.retire-then b { font-size: 28px; color: var(--retire-color); }
+.retire-then em { font-style: normal; font-size: 13px; color: var(--muted-text); text-align: right; }
+.retire-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+.retire-chart, .retire-plan, .retire-goal, .retire-details { padding: 14px; box-shadow: none; border: 1px solid var(--bar-track); }
+.retire-svg { width: 100%; height: 140px; overflow: visible; }
+.retire-axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted-text); margin: 2px 0 12px; }
+.retire-split { height: 8px; border-radius: 999px; background: color-mix(in srgb, var(--good) 70%, transparent); overflow: hidden; }
+.retire-split i { display: block; height: 100%; background: var(--retire-color); transform-origin: left center; animation: budget-grow 0.6s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.retire-legend { display: flex; justify-content: space-between; margin-top: 8px; font-size: 12px; color: var(--muted-text); }
+.retire-legend i { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; }
+.retire-legend .is-in { background: var(--retire-color); } .retire-legend .is-growth { background: var(--good); }
+.retire-control { padding: 12px 0; border-top: 1px solid rgb(var(--ink) / 0.06); }
+.retire-head + .retire-control { border-top: 0; padding-top: 2px; }
+.retire-control-top { display: flex; justify-content: space-between; align-items: center; font-size: 14px; font-weight: 600; }
+.retire-mode { display: inline-grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 10px; background: rgb(var(--ink) / 0.06); }
+#page-retire .retire-mode button, #page-retire .retire-per button, #page-retire .retire-chips button { margin: 0; padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 600; background: transparent; color: var(--muted-text); border: 0; }
+#page-retire .retire-mode button.is-on { background: var(--tile-background); color: var(--main-text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); }
+#page-retire input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 8px; margin: 16px 0 10px; padding: 0; border: 0; border-radius: 999px; outline: none;
+  background: linear-gradient(90deg, var(--retire-color) var(--fill, 50%), rgb(var(--ink) / 0.1) var(--fill, 50%)); }
+#page-retire input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; border-radius: 50%; background: #fff; border: 4px solid var(--retire-color); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); }
+#page-retire input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 4px solid var(--retire-color); }
+#page-retire input[type="range"]:disabled { opacity: 0.4; }
+.retire-readout { font-size: 13px; color: var(--muted-text); line-height: 1.4; }
+.retire-readout b { color: var(--main-text); }
+.retire-amount { display: flex; align-items: center; gap: 8px; margin: 12px 0 8px; flex-wrap: wrap; }
+.retire-dollar { font-size: 18px; font-weight: 700; color: var(--muted-text); }
+#page-retire .retire-amount input { width: 110px; margin: 0; min-height: 42px; font-size: 18px; font-weight: 700; }
+.retire-per, .retire-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+#page-retire .retire-per button.is-on, #page-retire .retire-chips button.is-on { background: color-mix(in srgb, var(--retire-color) 20%, transparent); color: var(--main-text); }
+.retire-chips { margin: 10px 0 4px; }
+#page-retire .retire-chips button { border: 1px solid var(--bar-track); }
+.retire-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 8px; }
+.retire-stats > div { display: grid; gap: 2px; padding: 12px 10px; border-radius: 14px; background: var(--tile-background); border: 1px solid var(--bar-track); min-width: 0; }
+.retire-stats span { font-size: 11px; font-weight: 600; color: var(--muted-text); }
+.retire-stats b { font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.retire-stats em { font-style: normal; font-size: 11px; color: var(--muted-text); }
+.retire-goal .retire-head b:last-child { font-size: 20px; color: var(--retire-color); }
+.retire-goal-bar { height: 10px; margin: 12px 0; border-radius: 999px; background: rgb(var(--ink) / 0.08); overflow: hidden; }
+.retire-goal-bar i { display: block; height: 100%; border-radius: inherit; background: var(--warning); transform-origin: left center; animation: budget-grow 0.7s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.retire-goal.is-on-track .retire-goal-bar i { background: var(--good); }
+.retire-goal-lines { display: grid; gap: 8px; font-size: 14px; }
+#page-retire .retire-use, #page-retire .retire-link { margin: 0 0 0 6px; padding: 5px 10px; border-radius: 999px; font-size: 12px; background: color-mix(in srgb, var(--retire-color) 22%, transparent); color: var(--main-text); }
+#page-retire .retire-detail { display: grid; grid-template-columns: 1fr auto 14px; align-items: center; gap: 10px; width: 100%; margin: 0; padding: 11px 2px; text-align: left; border-radius: 0; border-top: 1px solid rgb(var(--ink) / 0.06); background: transparent; color: var(--main-text); font-weight: 400; }
+#page-retire .retire-head + .retire-detail { border-top: 0; }
+#page-retire .retire-detail.is-fixed { grid-template-columns: 1fr auto; }
+.retire-detail b { display: block; font-size: 14px; }
+.retire-detail em { font-style: normal; font-size: 11px; color: var(--muted-text); }
+.retire-detail > span:nth-child(2) { font-weight: 600; font-size: 14px; }
+.retire-chevron { color: var(--muted-text); font-size: 20px; }
+.retire-note { margin: 4px 4px 0; }
+html[data-style="classic"] :is(.retire-badge) { width: 10px; height: 10px; border-radius: 50% !important; font-size: 0; background: var(--retire-color); }

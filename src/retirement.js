@@ -1,0 +1,90 @@
+// Retirement math (pure). The Retirement tab (retirement-page.js) feeds it your balance, pay, what you put in and
+// your ages, and draws what comes back. Growth compounds monthly; money goes in evenly through the year.
+// Estimates only: real returns go up and down, and nothing here is financial advice.
+
+const RETIREMENT_WITHDRAW_RATE = 0.04; // the common "4% a year" rule for what a nest egg can pay out
+
+function retirementRound(amount) {
+  return Math.round(amount * 100) / 100;
+}
+
+// Age in years (with a fraction) on a date, from a birthday. Null when the birthday is not set.
+function ageOn(birthDate, dateText) {
+  if (!birthDate) return null;
+  const born = Date.parse(birthDate + "T12:00:00Z");
+  const on = Date.parse(dateText + "T12:00:00Z");
+  return (on - born) / (365.2425 * 86400000);
+}
+
+// The date you turn an age: "YYYY-MM-DD".
+function dateAtAge(birthDate, age) {
+  const born = new Date(birthDate + "T12:00:00Z");
+  const wholeYears = Math.floor(age);
+  const extraMonths = Math.round((age - wholeYears) * 12);
+  const date = new Date(Date.UTC(born.getUTCFullYear() + wholeYears, born.getUTCMonth() + extraMonths, Math.min(born.getUTCDate(), 28)));
+  return date.toISOString().slice(0, 10);
+}
+
+// What goes in each year, from you and from your employer.
+// mode "percent": percent of your yearly salary. mode "amount": amount every "paycheck", "week" or "month".
+// Employer match: matchRate % of what you put in, on up to matchUpTo % of your salary (50% up to 6% is common).
+function retirementYearlyAmounts({ salary, checksPerYear, mode, percent, amount, per, matchRate = 0, matchUpTo = 0 }) {
+  const timesPerYear = { paycheck: checksPerYear, week: 52, month: 12 }[per] || checksPerYear;
+  const you = mode === "amount" ? (amount || 0) * timesPerYear : ((salary || 0) * (percent || 0)) / 100;
+  const percentOfPay = salary > 0 ? (you / salary) * 100 : null;
+  const matchedPercent = percentOfPay === null ? 0 : Math.min(percentOfPay, matchUpTo || 0);
+  const match = ((salary || 0) * matchedPercent * (matchRate || 0)) / 10000;
+  return {
+    you: retirementRound(you), match: retirementRound(match), total: retirementRound(you + match),
+    perCheckYou: retirementRound(you / checksPerYear), perCheckMatch: retirementRound(match / checksPerYear),
+    percentOfPay: percentOfPay === null ? null : Math.round(percentOfPay * 10) / 10,
+  };
+}
+
+// Month by month from now for "months" months. Returns the end balance, a point per year for the chart,
+// and how much of the end balance is money put in versus growth.
+function projectRetirement({ balance, yearlyIn, returnPercent, months }) {
+  const monthlyRate = Math.pow(1 + (returnPercent || 0) / 100, 1 / 12) - 1;
+  const monthlyIn = (yearlyIn || 0) / 12;
+  let current = balance || 0;
+  const path = [current];
+  for (let month = 1; month <= months; month++) {
+    current = current * (1 + monthlyRate) + monthlyIn;
+    if (month % 12 === 0 || month === months) path.push(retirementRound(current));
+  }
+  const putIn = (balance || 0) + monthlyIn * months;
+  return { final: retirementRound(current), path, putIn: retirementRound(putIn), growth: retirementRound(current - putIn) };
+}
+
+// The age when the balance first reaches the goal, or null if not by 100.
+function ageReachingGoal({ goal, balance, yearlyIn, returnPercent, currentAge }) {
+  if (!(goal > 0) || currentAge === null) return null;
+  if ((balance || 0) >= goal) return currentAge;
+  const monthlyRate = Math.pow(1 + (returnPercent || 0) / 100, 1 / 12) - 1;
+  let current = balance || 0;
+  for (let month = 1; currentAge + month / 12 <= 100; month++) {
+    current = current * (1 + monthlyRate) + (yearlyIn || 0) / 12;
+    if (current >= goal) return currentAge + month / 12;
+  }
+  return null;
+}
+
+// The percent of pay you would need to put in to reach the goal by the retire age (null if over 100%).
+function percentNeededForGoal({ goal, balance, salary, checksPerYear, matchRate, matchUpTo, returnPercent, months }) {
+  if (!(salary > 0) || !(goal > 0)) return null;
+  const endFor = (percent) => {
+    const amounts = retirementYearlyAmounts({ salary, checksPerYear, mode: "percent", percent, matchRate, matchUpTo });
+    return projectRetirement({ balance, yearlyIn: amounts.total, returnPercent, months }).final;
+  };
+  if (endFor(0) >= goal) return 0;
+  if (endFor(100) < goal) return null;
+  let low = 0;
+  let high = 100;
+  for (let step = 0; step < 30; step++) {
+    const middle = (low + high) / 2;
+    if (endFor(middle) >= goal) high = middle; else low = middle;
+  }
+  return Math.ceil(high * 10) / 10;
+}
+
+if (typeof module !== "undefined") module.exports = { RETIREMENT_WITHDRAW_RATE, ageOn, dateAtAge, retirementYearlyAmounts, projectRetirement, ageReachingGoal, percentNeededForGoal };

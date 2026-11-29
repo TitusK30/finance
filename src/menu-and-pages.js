@@ -158,6 +158,8 @@ const PAGE_BLOCKS = {
     looks: { goals: ["&#127919;", "#4ade80"], money: ["&#128176;", "#fbbf24"], bydate: ["&#127937;", "#5aa2ff"], setamount: ["&#128184;", "#a78bfa"] } },
   hsa: { holder: "page-hsa", names: { balance: "Balance and numbers", projection: "Projected balance", money: "Money coming and going" },
     looks: { balance: ["&#129657;", "#ff6b6b"], projection: ["&#128200;", "#7fe3bb"], money: ["&#128176;", "#fbbf24"] } },
+  retire: { holder: "page-retire", names: { now: "Balance and retirement amount", chart: "How it grows", plan: "Play with it", numbers: "Paycheck, year, growth", goal: "Your goal", details: "About you" },
+    looks: { now: ["&#127749;", "#fb923c"], chart: ["&#128200;", "#7fe3bb"], plan: ["&#127898;&#65039;", "#a78bfa"], numbers: ["&#128176;", "#4ade80"], goal: ["&#127937;", "#fbbf24"], details: ["&#128100;", "#5aa2ff"] } },
   pto: { holder: "page-pto", names: { buckets: "Time off buckets", trip: "Plan time off + a trip" }, looks: { buckets: ["&#127796;", "#4ade80"], trip: ["&#127958;&#65039;", "#38bdf8"] } },
 };
 

@@ -41,6 +41,7 @@ const CLASSIC_ICON_PATHS = {
   planner: "M6 3h12v18H6z M9 7h6 M9 11h.01 M12 11h.01 M15 11h.01 M9 15h.01 M12 15h.01 M15 15h.01",
   hsa: "M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z",
   pto: "M3 20h18 M6 20l6-14 6 14 M9 13h6",
+  retire: "M3 18h18 M6 18a6 6 0 0 1 12 0 M12 6v3 M5 10l2 1.5 M19 10l-2 1.5",
   settings: "M12 9a3 3 0 1 0 .01 0z M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2 M5 19l2-2 M17 7l2-2",
   bell: "M6 16V11a6 6 0 0 1 12 0v5l2 2H4z M10 20a2 2 0 0 0 4 0",
 };
