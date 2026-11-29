@@ -286,20 +286,60 @@ function optimizeCardSpend({ kinds, cards, fixed = {}, weight = 0, step = 10 }) 
       shares[cardKey] = 0;
     }
   }
+  return { ...cardPlanSummary(kinds, cards, result.allocation, centsFor), pointsOnlyBack: Math.round(pointsScale * 100) / 100 };
+}
+
+// Spend per card, back, statement % and totals for a finished split (shared by the optimizer and the by-hand plan).
+function cardPlanSummary(kinds, cards, allocation, centsFor) {
+  const pointsOf = () => kinds.reduce((sum, { kind }) => sum + cards.reduce((cardSum, card) => cardSum + (allocation[kind][card.cardKey] * centsFor(card.cardKey, kind)) / 100, 0), 0);
+  const spendByCard = Object.fromEntries(cards.map((card) => [card.cardKey, kinds.reduce((sum, { kind }) => sum + allocation[kind][card.cardKey], 0)]));
   const cardsOut = cards.map((card) => {
-    const spend = result.spendByCard[card.cardKey];
-    return { cardKey: card.cardKey, spend, back: Math.round(kinds.reduce((sum, { kind }) => sum + result.allocation[kind][card.cardKey] * centsFor(card.cardKey, kind), 0)) / 100,
+    const spend = spendByCard[card.cardKey];
+    return { cardKey: card.cardKey, spend, back: Math.round(kinds.reduce((sum, { kind }) => sum + allocation[kind][card.cardKey] * centsFor(card.cardKey, kind), 0)) / 100,
       utilization: card.limit > 0 ? Math.round(((card.baseline + spend) / card.limit) * 1000) / 10 : null, goalPercent: Math.round(card.goal * 1000) / 10 };
   });
   const totalLimit = cards.reduce((sum, card) => sum + (card.limit || 0), 0);
-  const totalBalance = cards.reduce((sum, card) => sum + card.baseline, 0) + Object.values(result.spendByCard).reduce((sum, dollars) => sum + dollars, 0);
+  const totalBalance = cards.reduce((sum, card) => sum + card.baseline, 0) + Object.values(spendByCard).reduce((sum, dollars) => sum + dollars, 0);
   return {
-    allocation: result.allocation, cards: cardsOut,
-    monthlyBack: Math.round(pointsOf(result.allocation) * 100) / 100, pointsOnlyBack: Math.round(pointsScale * 100) / 100,
+    allocation, cards: cardsOut,
+    monthlyBack: Math.round(pointsOf() * 100) / 100,
     overallUtilization: totalLimit > 0 ? Math.round((totalBalance / totalLimit) * 1000) / 10 : null,
     highestUtilization: Math.max(0, ...cardsOut.map((card) => card.utilization || 0)),
     cardsOverGoal: cardsOut.filter((card) => card.utilization !== null && card.utilization > card.goalPercent + 0.05).length,
   };
+}
+
+// You choose how many dollars go on each card (budgets: { cardKey: $ }); this decides which purchases go on which card
+// so those dollars earn the most. kinds should add up to the same total as budgets.
+// How: the best-paying (purchase, card) pairs are filled first, then pairs of purchases trade cards while that earns more.
+function fillCardsByHand({ kinds, cards, budgets }) {
+  const cardKeys = cards.map((card) => card.cardKey);
+  const cardOf = Object.fromEntries(cards.map((card) => [card.cardKey, card]));
+  const centsFor = (cardKey, kind) => (cardOf[cardKey].centsByKind[kind] ?? cardOf[cardKey].centsByKind.other ?? 0);
+  const allocation = Object.fromEntries(kinds.map(({ kind }) => [kind, Object.fromEntries(cardKeys.map((cardKey) => [cardKey, 0]))]));
+  const kindLeft = Object.fromEntries(kinds.map(({ kind, amount }) => [kind, amount]));
+  const cardLeft = Object.fromEntries(cardKeys.map((cardKey) => [cardKey, Math.max(0, budgets[cardKey] || 0)]));
+  const pairs = kinds.flatMap(({ kind }) => cardKeys.map((cardKey) => ({ kind, cardKey, cents: centsFor(cardKey, kind) }))).sort((first, second) => second.cents - first.cents);
+  for (const { kind, cardKey } of pairs) {
+    const dollars = Math.min(kindLeft[kind], cardLeft[cardKey]);
+    if (dollars <= 0) continue;
+    allocation[kind][cardKey] += dollars; kindLeft[kind] -= dollars; cardLeft[cardKey] -= dollars;
+  }
+  // Two purchases trade cards when it earns more (each card keeps the same total).
+  for (let pass = 0; pass < 50; pass++) {
+    let improved = false;
+    for (const first of kinds) for (const second of kinds) for (const keyA of cardKeys) for (const keyB of cardKeys) {
+      if (first.kind === second.kind || keyA === keyB) continue;
+      const dollars = Math.min(allocation[first.kind][keyA], allocation[second.kind][keyB]);
+      const gainPerDollar = centsFor(keyB, first.kind) - centsFor(keyA, first.kind) + centsFor(keyA, second.kind) - centsFor(keyB, second.kind);
+      if (dollars <= 0 || gainPerDollar <= 1e-9) continue;
+      allocation[first.kind][keyA] -= dollars; allocation[first.kind][keyB] += dollars;
+      allocation[second.kind][keyB] -= dollars; allocation[second.kind][keyA] += dollars;
+      improved = true;
+    }
+    if (!improved) break;
+  }
+  return { ...cardPlanSummary(kinds, cards, allocation, centsFor), notPlaced: Math.round(Object.values(kindLeft).reduce((sum, dollars) => sum + dollars, 0)) };
 }
 
 // The kind of purchase a spending category belongs to.
@@ -315,4 +355,4 @@ function rewardForCharge(settings, cardKey, category, amount) {
   return Math.round(amount * rateFor(product, rewardKindForCategory(category)) * pointCents(settings, product.program, holdsPremiumChaseCard)) / 100;
 }
 
-if (typeof module !== "undefined") module.exports = { utilizationStrain, optimizeCardSpend, scaleAmounts, playbookByCard, bestSingleCard, REWARD_KINDS, POINT_PROGRAMS, CARD_CATALOG, matchCatalogCard, productForCard, pointCents, cardPlaybook, rewardKindForCategory, rewardForCharge };
+if (typeof module !== "undefined") module.exports = { utilizationStrain, optimizeCardSpend, fillCardsByHand, scaleAmounts, playbookByCard, bestSingleCard, REWARD_KINDS, POINT_PROGRAMS, CARD_CATALOG, matchCatalogCard, productForCard, pointCents, cardPlaybook, rewardKindForCategory, rewardForCharge };

@@ -47,11 +47,11 @@ function lastMonthRewards(settings, plan) {
 
 // What you are planning with right now (kept while the app is open): a monthly total to try ("what if I spend $3,000")
 // and which view is showing. Amounts you set for a kind of purchase are saved in settings.card_playbook_amounts.
-const playbookState = { total: null, view: "purchase", balance: null };
+const playbookState = { total: null, view: "purchase", balance: null, manual: null };
 const KIND_SHORT_NAMES = { dining: "dining", groceries: "groceries", gas: "gas", transit: "tolls and transit", travel: "travel", aa: "American Airlines", streaming: "streaming", amazon: "Amazon and online", drugstores: "drugstores", entertainment: "entertainment", other: "everything else" };
 const productRatesText = (product) => Object.entries(product.rates).map(([kind, rate]) => `${rate}x ${KIND_SHORT_NAMES[kind] || kind}`).join(", ");
 const PLAYBOOK_OPEN_KEY = "finance_playbook_open";
-const PLAYBOOK_VIEWS = [["purchase", "By purchase"], ["card", "By card"], ["setup", "Set up"]];
+const PLAYBOOK_VIEWS = [["purchase", "Purchase"], ["card", "Card"], ["manual", "Your own"], ["setup", "Set up"]];
 
 function playbookDollars(amount) {
   return "$" + Math.round(amount).toLocaleString("en-US");
@@ -90,7 +90,24 @@ function optimizedPlaybook(settings, amounts, balance = playbookBalance(settings
   return { plan, optimized: optimizeCardSpend({ ...playbookOptimizerInputs(settings, plan), weight: balance / 100 }) };
 }
 
+// "Your own" view: dollars per card you typed (or saved in settings.card_playbook_manual); starts from the balanced plan.
+function playbookManualPlan(settings) {
+  const base = playbookBaseAmounts(settings);
+  const baseTotal = Object.values(base).reduce((sum, amount) => sum + (amount || 0), 0);
+  const balance = playbookBalance(settings);
+  const suggested = optimizedPlaybook(settings, playbookState.total === null ? base : scaleAmounts(base, playbookState.total), balance).optimized;
+  const saved = playbookState.manual || settings.card_playbook_manual;
+  const budgets = Object.fromEntries(suggested.cards.map((card) => [card.cardKey, saved ? Math.max(0, saved[card.cardKey] || 0) : Math.round(card.spend)]));
+  const total = Object.values(budgets).reduce((sum, dollars) => sum + dollars, 0);
+  const plan = cardPlaybook(settings, scaleAmounts(base, total));
+  const inputs = playbookOptimizerInputs(settings, plan);
+  const optimized = fillCardsByHand({ kinds: inputs.kinds, cards: inputs.cards, budgets });
+  optimized.pointsOnlyBack = optimizeCardSpend({ ...inputs, weight: 0 }).monthlyBack;
+  return { plan, optimized, budgets, suggested, baseTotal, total, balance, isManual: true };
+}
+
 function playbookPlanNow(settings) {
+  if (playbookState.view === "manual") return playbookManualPlan(settings);
   const base = playbookBaseAmounts(settings);
   const amounts = playbookState.total === null ? base : scaleAmounts(base, playbookState.total);
   const baseTotal = Object.values(base).reduce((sum, amount) => sum + (amount || 0), 0);
@@ -125,13 +142,13 @@ function cardPlaybookTileHtml(settings) {
   return `<details class="tile playbook-tile"${isOpen ? " open" : ""}><summary>
       <div class="playbook-head"><span class="playbook-badge">&#127919;</span><div><div class="small">Card playbook</div><b class="playbook-title">Which card for what</b></div><div class="playbook-total"><b data-playbook-headline>${playbookDollars(optimized.monthlyBack)}</b><em>back a month</em></div></div></summary>
     <div class="playbook-controls">
-      <label class="playbook-spend"><span>Monthly card spending</span><span class="playbook-spend-box"><i>$</i><input data-playbook-total type="number" inputmode="decimal" value="${Math.round(total)}"></span></label>
-      <div class="playbook-chips"><button class="${playbookState.total === null ? "is-on" : ""}" data-playbook-amount="usual">Budgets</button>${[1500, 2500, 4000, 6000].map((amount) => `<button class="${playbookState.total === amount ? "is-on" : ""}" data-playbook-amount="${amount}">${playbookDollars(amount)}</button>`).join("")}</div>
+      <label class="playbook-spend"><span>Monthly card spending</span><span class="playbook-spend-box"><i>$</i><input data-playbook-total type="number" inputmode="decimal" value="${Math.round(total)}"${playbookState.view === "manual" ? " readonly" : ""}></span></label>
+      ${playbookState.view === "manual" ? `<div class="small playbook-note">In Your own, the total is what you put on your cards below.</div>` : `<div class="playbook-chips"><button class="${playbookState.total === null ? "is-on" : ""}" data-playbook-amount="usual">Budgets</button>${[1500, 2500, 4000, 6000].map((amount) => `<button class="${playbookState.total === amount ? "is-on" : ""}" data-playbook-amount="${amount}">${playbookDollars(amount)}</button>`).join("")}</div>
       <div class="playbook-balance">
         <div class="playbook-balance-labels"><span>&#11088; Most points</span><span>Balanced</span><span>Best for credit &#128737;&#65039;</span></div>
         <input type="range" min="0" max="100" step="5" value="${balance}" data-playbook-balance style="--fill:${balance}%">
         <div class="playbook-balance-read" data-playbook-balance-read>${balanceReadout(balance)}</div>
-      </div>
+      </div>`}
       <div class="playbook-views">${PLAYBOOK_VIEWS.map(([view, label]) => `<button class="${playbookState.view === view ? "is-on" : ""}" data-playbook-view="${view}">${label}</button>`).join("")}</div>
     </div>
     <div class="playbook-body">${playbookBodyHtml(settings)}</div></details>`;
@@ -139,7 +156,23 @@ function cardPlaybookTileHtml(settings) {
 
 // The part under the controls, redrawn live while you type a total.
 function playbookBodyHtml(settings) {
-  const { plan, optimized, total } = playbookPlanNow(settings);
+  if (playbookState.view === "setup") return playbookSetupHtml(settings, playbookPlanNow(settings).plan);
+  if (playbookState.view === "manual") return `${playbookManualInputsHtml(settings)}<div class="playbook-manual-results">${playbookResultsHtml(settings)}</div>`;
+  return playbookResultsHtml(settings);
+}
+
+// Your own: a dollar box for each card, kept outside the part that redraws so typing keeps its place.
+function playbookManualInputsHtml(settings) {
+  const { budgets, suggested } = playbookManualPlan(settings);
+  const rows = suggested.cards.map((card) => `<label class="playbook-manual-row" style="--card-color:${playbookCardColor(settings, card.cardKey)}">
+      <span class="playbook-split-dot"></span><span class="playbook-split-name">${escapeHtml(settings.credit_cards[card.cardKey].display_name)}<small>limit ${playbookDollars(settings.credit_cards[card.cardKey].credit_limit || 0)} &middot; planner says ${playbookDollars(card.spend)}</small></span>
+      <span class="playbook-spend-box"><i>$</i><input data-playbook-manual="${card.cardKey}" type="number" inputmode="decimal" value="${budgets[card.cardKey]}"></span></label>`).join("");
+  return `<div class="playbook-manual"><div class="playbook-split-head">Put on each card a month</div>${rows}
+    <div class="playbook-resets"><button data-playbook-reset="manual">Start from the planner's split</button></div></div>`;
+}
+
+function playbookResultsHtml(settings) {
+  const { plan, optimized, total, isManual } = playbookPlanNow(settings);
   const single = bestSingleCard(plan);
   const gain = optimized.monthlyBack - single.monthlyBack;
   const history = lastMonthRewards(settings, cardPlaybook(settings, playbookBaseAmounts(settings)));
@@ -149,9 +182,9 @@ function playbookBodyHtml(settings) {
       <div><span>Back a month</span><b class="positive">${playbookDollars(optimized.monthlyBack)}</b><em>${playbookDollars(optimized.monthlyBack * 12)} a year</em></div>
       <div><span>Highest card</span><b class="${useTone(optimized.highestUtilization)}">${optimized.highestUtilization}%</b><em>of its limit</em></div>
       <div><span>All cards</span><b class="${useTone(optimized.overallUtilization)}">${optimized.overallUtilization ?? "\u2013"}%</b><em>${total > 0 ? `${(Math.round((optimized.monthlyBack / total) * 1000) / 10).toFixed(1)}% back` : ""}</em></div></div>
-    <div class="playbook-facts">${givenUp >= 1 ? `<span>&#128737;&#65039; Leaning toward credit costs about ${playbookDollars(givenUp)} a month in points</span>` : `<span>&#11088; Every dollar goes where it earns the most</span>`}${optimized.cardsOverGoal ? `<span class="negative">&#9888;&#65039; ${optimized.cardsOverGoal} card${optimized.cardsOverGoal === 1 ? "" : "s"} over its utilization goal: slide toward credit to spread it out</span>` : `<span>&#10003; Every card stays at or under its utilization goal</span>`}${single.cardKey && gain >= 1 ? `<span>&#10133; ${playbookDollars(gain)} a month more than putting everything on ${escapeHtml(settings.credit_cards[single.cardKey].display_name)}</span>` : ""}${history.earned + history.couldHave > 0 ? `<span>&#128197; ${monthLabel(history.month).split(" ")[0]}: you earned about ${playbookDollars(history.earned)}; the playbook would have earned about ${playbookDollars(history.couldHave)}</span>` : ""}</div>`;
+    <div class="playbook-facts">${givenUp >= 1 ? `<span>&#128737;&#65039; ${isManual ? "Your split earns" : "Leaning toward credit costs"} about ${playbookDollars(givenUp)} a month ${isManual ? "less than the most-points split" : "in points"}</span>` : `<span>&#11088; Every dollar goes where it earns the most</span>`}${optimized.cardsOverGoal ? `<span class="negative">&#9888;&#65039; ${optimized.cardsOverGoal} card${optimized.cardsOverGoal === 1 ? "" : "s"} over its utilization goal: ${isManual ? "move some dollars to a card with room" : "slide toward credit to spread it out"}</span>` : `<span>&#10003; Every card stays at or under its utilization goal</span>`}${single.cardKey && gain >= 1 ? `<span>&#10133; ${playbookDollars(gain)} a month more than putting everything on ${escapeHtml(settings.credit_cards[single.cardKey].display_name)}</span>` : ""}${history.earned + history.couldHave > 0 ? `<span>&#128197; ${monthLabel(history.month).split(" ")[0]}: you earned about ${playbookDollars(history.earned)}; the playbook would have earned about ${playbookDollars(history.couldHave)}</span>` : ""}</div>`;
   if (playbookState.view === "card") return summary + playbookByCardHtml(settings, plan, optimized) + playbookSplitGraphicHtml(settings, optimized);
-  if (playbookState.view === "setup") return playbookSetupHtml(settings, plan);
+  if (isManual) return summary + playbookByPurchaseHtml(settings, plan, optimized) + playbookByCardHtml(settings, plan, optimized) + playbookSplitGraphicHtml(settings, optimized);
   return summary + playbookByPurchaseHtml(settings, plan, optimized) + playbookSplitGraphicHtml(settings, optimized);
 }
 
@@ -186,7 +219,7 @@ function playbookByPurchaseHtml(settings, plan, optimized) {
     return `<div class="playbook-row" data-playbook-kind="${row.kind}" style="--card-color:${mainColor}">
       <div class="playbook-row-top"><span class="playbook-icon">${row.icon}</span><b class="playbook-row-name">${row.name}</b><span class="playbook-row-amount${row.kind in ownAmounts ? " is-own" : ""}">${row.amount > 0 ? `${playbookDollars(row.amount)}<small>/mo</small>` : "&ndash;"}</span></div>
       <div class="playbook-row-pay">${chips}${reasonTag(row)}<span class="playbook-row-back">${row.amount > 0 ? `+${playbookDollars(back)}` : `${Math.round(row.chosen.centsPerDollar * 100) / 100}&cent;/$1`}</span></div>
-      ${split.length > 1 ? `<div class="playbook-perk is-cost">Split across cards to keep utilization down</div>` : ""}
+      ${split.length > 1 ? `<div class="playbook-perk is-cost">${playbookState.view === "manual" ? "Split to fit the dollars you put on each card" : "Split across cards to keep utilization down"}</div>` : ""}
       ${row.chosen.perk ? `<div class="playbook-perk">${escapeHtml(row.chosen.perk)}${row.amount > 0 ? "" : ". Hold to add how much you spend here."}</div>` : ""}</div>`;
   }).join("");
   return `<div class="playbook-rows">${rows}</div><div class="small playbook-note">Tap a row to choose its card. Hold a row to set how much you spend on it.</div>`;
@@ -263,10 +296,31 @@ document.addEventListener("change", (event) => {
   showToast(`Card playbook: ${balanceReadout(settings.card_playbook_balance)}.`);
 });
 
+// Your own: typing a card's dollars redraws the results live; leaving the box saves them.
+document.addEventListener("input", (event) => {
+  const cardBox = event.target.closest("[data-playbook-manual]");
+  if (!cardBox) return;
+  const settings = loadSettings();
+  const tile = cardBox.closest(".playbook-tile");
+  playbookState.manual = Object.fromEntries([...tile.querySelectorAll("[data-playbook-manual]")].map((box) => [box.dataset.playbookManual, Math.max(0, parseFloat(box.value) || 0)]));
+  const now = playbookManualPlan(settings);
+  tile.querySelector(".playbook-manual-results").innerHTML = playbookResultsHtml(settings);
+  tile.querySelector("[data-playbook-headline]").textContent = playbookDollars(now.optimized.monthlyBack);
+  tile.querySelector("[data-playbook-total]").value = Math.round(now.total);
+});
+document.addEventListener("change", (event) => {
+  const cardBox = event.target.closest("[data-playbook-manual]");
+  if (!cardBox || !playbookState.manual) return;
+  const settings = loadSettings();
+  settings.card_playbook_manual = { ...playbookState.manual };
+  saveSettings(settings);
+  showToast(`${settings.credit_cards[cardBox.dataset.playbookManual].display_name}: ${playbookDollars(playbookState.manual[cardBox.dataset.playbookManual])} a month saved.`);
+});
+
 // Typing a monthly total redraws the numbers live (the box keeps its place).
 document.addEventListener("input", (event) => {
   const totalBox = event.target.closest("[data-playbook-total]");
-  if (!totalBox) return;
+  if (!totalBox || totalBox.readOnly) return;
   const typed = parseFloat(totalBox.value);
   playbookState.total = typed >= 0 ? typed : null;
   const settings = loadSettings();
@@ -324,10 +378,12 @@ document.addEventListener("click", async (event) => {
     return;
   }
   if (resetButton) {
-    if (resetButton.dataset.playbookReset === "pins") delete settings.card_playbook_pins; else delete settings.card_playbook_amounts;
+    const resetWhat = resetButton.dataset.playbookReset;
+    if (resetWhat === "pins") delete settings.card_playbook_pins; else if (resetWhat === "manual") delete settings.card_playbook_manual; else delete settings.card_playbook_amounts;
+    if (resetWhat === "manual") playbookState.manual = null;
     saveSettings(settings);
     refreshCardsPage(settings);
-    showToast(resetButton.dataset.playbookReset === "pins" ? "Card picks cleared: back to automatic." : "Amounts cleared: back to your budgets.");
+    showToast(resetWhat === "pins" ? "Card picks cleared: back to automatic." : resetWhat === "manual" ? "Back to the planner's split." : "Amounts cleared: back to your budgets.");
     return;
   }
   if (kindRow) {

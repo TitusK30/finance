@@ -1450,7 +1450,7 @@ html, body { overflow-x: hidden; }
 .playbook-chips { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin-top: 10px; }
 #page-playbook .playbook-chips button { margin: 0; padding: 7px 2px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.12); background: transparent; color: var(--muted-text); font-size: 12px; font-weight: 600; }
 #page-playbook .playbook-chips button.is-on { border-color: rgba(139, 156, 247, 0.6); background: rgba(139, 156, 247, 0.18); color: var(--main-text); }
-.playbook-views { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 12px; padding: 4px; border-radius: 12px; background: rgba(0, 0, 0, 0.25); }
+.playbook-views { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 12px; padding: 4px; border-radius: 12px; background: rgba(0, 0, 0, 0.25); }
 #page-playbook .playbook-views button { margin: 0; padding: 9px 4px; border-radius: 9px; border: 0; background: transparent; color: var(--muted-text); font-size: 13px; font-weight: 600; }
 #page-playbook .playbook-views button.is-on { background: rgba(255, 255, 255, 0.1); color: var(--main-text); }
 .playbook-body { padding-bottom: 16px; }
@@ -1522,3 +1522,10 @@ html, body { overflow-x: hidden; }
 .playbook-split-name { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; }
 .playbook-split-name small { display: block; font-size: 11px; font-weight: 500; color: var(--muted-text); }
 .playbook-split-row b { font-size: 16px; }
+/* Card playbook: Your own (dollars per card typed by hand) */
+.playbook-manual { margin-top: 14px; padding: 14px 12px 4px; border-radius: 14px; background: rgba(255, 255, 255, 0.04); }
+.playbook-manual-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+.playbook-manual .playbook-split-head + .playbook-manual-row { margin-top: 8px; border-top: 0; }
+.playbook-manual-row .playbook-spend-box { flex: none; width: 108px; }
+#page-playbook .playbook-manual-row .playbook-spend-box input { min-height: 40px; font-size: 16px; }
+.playbook-tile input[data-playbook-total][readonly] { opacity: 0.6; }
