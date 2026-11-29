@@ -261,14 +261,14 @@ function earnedTileHtml(settings, store, yearMonth) {
   const typedPayForm = isCurrentMonth ? `<details class="add-pay"><summary><span class="add-pay-plus">+</span>Add upcoming paycheck</summary>
     <div class="add-pay-body">
       <div class="add-pay-grid">
-        <label class="add-pay-field"><span>Pay date</span><input id="typed-pay-date" type="date" value="${todayText()}"></label>
-        <label class="add-pay-field"><span>Amount</span><span class="add-pay-money"><i>$</i><input id="typed-pay-amount" type="number" inputmode="decimal" placeholder="0.00"></span></label>
+        <label class="add-pay-field"><span>Pay date</span><input data-field="typed-pay-date" type="date" value="${todayText()}"></label>
+        <label class="add-pay-field"><span>Amount</span><span class="add-pay-money"><i>$</i><input data-field="typed-pay-amount" type="number" inputmode="decimal" placeholder="0.00"></span></label>
       </div>
-      <input type="hidden" id="typed-pay-in-balance" value="">
+      <input type="hidden" data-field="typed-pay-in-balance" value="">
       <div class="pay-segment"><button class="is-on" data-pay-arrival="">Arrives that day</button><button data-pay-arrival="yes">Already in balance</button></div>
-      <button id="typed-pay-add" class="add-pay-save">Add paycheck</button><div id="typed-pay-message" class="small"></div>
+      <button data-typed-pay-add class="add-pay-save">Add paycheck</button><div data-field="typed-pay-message" class="small"></div>
     </div></details>` : "";
-  const earnedTile = `<details class="tile category-tile spending-accent no-swipe-parent earned-tile" style="--tile-accent:#34d399"${earnedTileOpen ? " open" : ""}><summary><div class="hero-label">Earned this month</div><div class="earned-number">${moneyHtml(Math.round(earned.total * 100) / 100)}</div>
+  const earnedTile = `<details class="tile category-tile spending-accent no-swipe-parent earned-tile" style="--tile-accent:#34d399"${earnedTileOpen ? " open" : ""}><summary><div class="hero-label">${isCurrentMonth ? "Earned this month" : `Earned in ${monthLabel(yearMonth).split(" ")[0]}`}</div><div class="earned-number">${moneyHtml(Math.round(earned.total * 100) / 100)}</div>
     <div class="earn-chips"><span class="earn-chip">${depositCountText}</span>${expectedChip}</div></summary>${depositRows}${typedPayRows}${typedPayForm}</details>`;
   return earnedTile;
 }
@@ -280,13 +280,20 @@ function showHomeEarned(settings) {
 }
 
 // ---- Customize Spending: the order of the blocks and which are hidden live in settings.spending_layout.
-const SPENDING_BLOCK_NAMES = { hero: "Total spent", budgets: "Budgets", pending: "Pending", categories: "Categories",
+const SPENDING_BLOCK_NAMES = { hero: "Total spent", earned: "Earned this month", budgets: "Budgets", pending: "Pending", categories: "Categories",
   bills: "Bills and subscriptions", transfers: "Transfers", savings: "Savings", recurring: "Looks recurring", questions: "Questions" }; // this order is the default Spending order
-const SPENDING_BLOCK_LOOKS = { hero: ["&#128184;", "#5aa2ff"], budgets: ["&#128203;", "#a78bfa"], pending: ["&#9203;", "#fbbf24"],
+const SPENDING_BLOCK_LOOKS = { hero: ["&#128184;", "#5aa2ff"], earned: ["&#128176;", "#34d399"], budgets: ["&#128203;", "#a78bfa"], pending: ["&#9203;", "#fbbf24"],
   categories: ["&#128722;", "#fb923c"], bills: ["&#129534;", "#fbbf24"], transfers: ["&#128257;", "#5aa2ff"], savings: ["&#127974;", "#5aa2ff"], recurring: ["&#128260;", "#fbbf24"],
   questions: ["&#128172;", "#818cf8"] };
 function spendingLayoutOf(settings) {
-  return blockLayoutOf(settings.spending_layout, SPENDING_BLOCK_NAMES);
+  const layout = blockLayoutOf(settings.spending_layout, SPENDING_BLOCK_NAMES);
+  // Earned this month came back to Spending: a saved order without it gets it right under Total spent.
+  const savedOrder = (settings.spending_layout || {}).order || [];
+  if (savedOrder.length && !savedOrder.includes("earned")) {
+    layout.order = layout.order.filter((key) => key !== "earned");
+    layout.order.splice(layout.order.indexOf("hero") + 1, 0, "earned");
+  }
+  return layout;
 }
 document.addEventListener("click", (event) => {
   if (!event.target.closest("[data-customize-spending]")) return;
@@ -561,7 +568,7 @@ function showSpendingPage(settings) {
       </div>
       ${stillToPayLine}${monthResultLine}</div>`;
   // Every block by its key; Customize Spending decides the order and which are shown.
-  const spendingBlocks = { hero: heroTile, budgets: budgetsTileHtml(settings, month), pending: pendingTile, categories: categoryRows,
+  const spendingBlocks = { hero: heroTile, earned: earnedTileHtml(settings, store, spendingMonthShown), budgets: budgetsTileHtml(settings, month), pending: pendingTile, categories: categoryRows,
     bills: billsTile, transfers: transfersTile, savings: savingsTile, recurring: recurringTile,
     questions: spendingQuestionsHtml({ settings, store, month, merchantRows, allCharges, charges, billsTotal, transfersNetOut: transfers.totalOut - transfers.totalIn,
       spentTotal: everythingElseTotal + billsTotal, billsStillToPayTotal: stillToPay, savingsMoves, isBill }) };
@@ -598,7 +605,7 @@ document.addEventListener("click", (event) => {
 
 // Type in an upcoming paycheck (date and amount) or remove one. It lives in settings.paycheck.expected_paychecks.
 document.addEventListener("click", (event) => {
-  const addButton = event.target.closest("#typed-pay-add");
+  const addButton = event.target.closest("[data-typed-pay-add]");
   const removeButton = event.target.closest("[data-remove-typed-pay]");
   const toggleButton = event.target.closest("[data-toggle-typed-pay]");
   if (!addButton && !removeButton && !toggleButton) return;
@@ -606,11 +613,14 @@ document.addEventListener("click", (event) => {
   const settings = loadSettings();
   const typed = (settings.paycheck.expected_paychecks || []).filter((entry) => entry.date >= new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10));
   let toastText;
+  // The form can be on Home and on Spending at once, so read the boxes of the form that was tapped.
+  const form = addButton ? addButton.closest(".add-pay") : null;
+  const field = (name) => form.querySelector(`[data-field="${name}"]`);
   if (addButton) {
-    const date = document.getElementById("typed-pay-date").value;
-    const amount = Number(document.getElementById("typed-pay-amount").value);
-    if (!date || !(amount > 0)) { document.getElementById("typed-pay-message").textContent = "Pick the pay date and type the amount."; return; }
-    settings.paycheck.expected_paychecks = [...typed.filter((entry) => entry.date !== date), { date, amount, in_balance: document.getElementById("typed-pay-in-balance").value === "yes" }];
+    const date = field("typed-pay-date").value;
+    const amount = Number(field("typed-pay-amount").value);
+    if (!date || !(amount > 0)) { field("typed-pay-message").textContent = "Pick the pay date and type the amount."; return; }
+    settings.paycheck.expected_paychecks = [...typed.filter((entry) => entry.date !== date), { date, amount, in_balance: field("typed-pay-in-balance").value === "yes" }];
     toastText = `Paycheck of ${formatMoney(amount)} added for ${shortMonthDay(date)}.`;
   } else if (toggleButton) {
     const toggled = typed.find((entry) => entry.date === toggleButton.dataset.toggleTypedPay);
@@ -631,7 +641,7 @@ document.addEventListener("click", (event) => {
   const arrivalButton = event.target.closest("[data-pay-arrival]");
   if (!arrivalButton) return;
   event.preventDefault();
-  document.getElementById("typed-pay-in-balance").value = arrivalButton.dataset.payArrival;
+  arrivalButton.closest(".add-pay").querySelector('[data-field="typed-pay-in-balance"]').value = arrivalButton.dataset.payArrival;
   arrivalButton.parentElement.querySelectorAll("[data-pay-arrival]").forEach((button) => button.classList.toggle("is-on", button === arrivalButton));
 });
 

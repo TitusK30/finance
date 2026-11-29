@@ -1840,3 +1840,45 @@ html[data-style="classic"] #side-menu button.active-tab { box-shadow: inset 3px 
 .retire-note { margin: 4px 4px 0; }
 html[data-style="classic"] :is(.retire-badge) { width: 10px; height: 10px; border-radius: 50% !important; font-size: 0; background: var(--retire-color); }
 #side-menu.is-reordering button { animation: none !important; }
+#transfer-advice .tile { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* Every bottom sheet fits under the status bar: padding counts inside the height, so the top is never pushed off screen */
+.category-picker .date-box { box-sizing: border-box; max-height: calc(100dvh - env(safe-area-inset-top) - 24px); }
+/* Budget planner: "Planning for" month and "Use this plan for" stay put; the plan scrolls between them */
+.planner-sheet .planner-total { top: 0; }
+.planner-when { flex: none; padding-bottom: 10px; border-bottom: 1px solid rgb(var(--ink) / 0.06); }
+.planner-when-label { margin: 0 2px 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted-text); }
+.planner-sheet .planner-months { margin: 0; }
+.planner-sheet .planner-months button { display: grid; gap: 1px; padding: 8px 6px; }
+.planner-sheet .planner-months button b { font-size: 15px; }
+.planner-sheet .planner-months button small { font-size: 11px; font-weight: 500; color: var(--muted-text); }
+.planner-sheet .planner-months button.is-on { background: color-mix(in srgb, var(--c-8b9cf7) 24%, transparent); color: var(--main-text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-8b9cf7) 60%, transparent); }
+.planner-when-status { margin: 8px 2px 0; font-size: 12px; color: var(--muted-text); }
+.planner-sheet .tool-scroll { padding-top: 10px; }
+.planner-footer .planner-save-as { margin: 0 0 8px; }
+.planner-save-options { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.planner-save-option { display: flex; align-items: center; gap: 8px; width: 100%; margin: 0; padding: 10px; text-align: left; border-radius: 12px; background: rgb(var(--ink) / 0.04); border: 1px solid var(--bar-track); color: var(--main-text); font-weight: 400; }
+.planner-save-option b { font-size: 14px; }
+.planner-save-radio { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--muted-text); box-sizing: border-box; }
+.planner-save-option.is-on { border-color: var(--c-8b9cf7); background: color-mix(in srgb, var(--c-8b9cf7) 14%, transparent); }
+.planner-save-option.is-on .planner-save-radio { border: 5px solid var(--c-8b9cf7); }
+.planner-save-hint { margin: 6px 2px 0; font-size: 12px; color: var(--muted-text); line-height: 1.35; }
+.planner-sheet .planner-actions { grid-template-columns: 2fr 1fr; }
+/* Tasks and Goals: a calm count line, a color key that wraps, done tasks folded away, dashed add buttons */
+.todo-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.todo-count { font-size: 13px; font-weight: 600; color: var(--muted-text); }
+#page-todo .todo-key { display: flex; flex-wrap: wrap; gap: 6px; overflow: visible; white-space: normal; margin-bottom: 12px; }
+#page-todo .todo-key .legend-pill { gap: 6px; }
+#page-todo .todo-key .legend-pill b { color: var(--main-text); }
+#page-todo .todo-key .legend-pill.is-zero { opacity: 0.5; }
+.todo-dot-none { background: #64748b; }
+.todo-empty { text-align: center; padding: 18px; }
+.todo-done-list { margin: 6px 0 4px; }
+.todo-done-list > summary { list-style: none; display: flex; align-items: center; gap: 8px; padding: 10px 4px; font-size: 13px; font-weight: 600; color: var(--muted-text); cursor: pointer; }
+.todo-done-list > summary::-webkit-details-marker { display: none; }
+.todo-done-list > summary::before { content: "\203A"; display: inline-block; font-size: 18px; transition: transform 0.2s ease; }
+.todo-done-list[open] > summary::before { transform: rotate(90deg); }
+.todo-done-list > summary b { padding: 1px 8px; border-radius: 999px; background: rgb(var(--ink) / 0.08); color: var(--main-text); font-size: 12px; }
+.todo-done-list .todo-tile { opacity: 0.7; }
+#page-todo #add-todo-button.add-dashed, #page-goals #add-goal-button.add-dashed { margin-top: 8px; padding: 13px; background: transparent; border: 1px dashed color-mix(in srgb, var(--accent) 55%, transparent); color: var(--accent); font-weight: 600; box-shadow: none; }
+#page-todo #add-todo-button.add-dashed:active, #page-goals #add-goal-button.add-dashed:active { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+#page-goals [data-page-block] + [data-page-block] > h2:first-child, #page-goals [data-page-block] + [data-page-block] > :first-child > h2:first-child { margin-top: 26px; }

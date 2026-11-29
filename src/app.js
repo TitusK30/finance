@@ -1,5 +1,9 @@
 const STORAGE_KEY = "finance_os_settings";
 const MINIMUM_ADVICE_DAYS = 60;
+// How far ahead Home's savings transfer advice looks (hold the advice to change it; 60 days unless you pick another).
+function transferAdviceDays(settings) {
+  return [30, 45, 60, 90, 120].includes(settings.transfer_advice_days) ? settings.transfer_advice_days : MINIMUM_ADVICE_DAYS;
+}
 
 function formatMoney(amount) {
   return amount.toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -214,10 +218,10 @@ function showTransferAdvice(settings, forecast) {
   const box = document.getElementById("transfer-advice");
   const floor = formatMoney(settings.minimum_checking_floor);
   if (forecast.savings_transfer_needed > 0) {
-    box.innerHTML = `<div class="tile status-row status-bad"><span class="status-icon">!</span><div><b>${transferSentence(settings, forecast)}</b>
+    box.innerHTML = `<div class="tile status-row status-bad" data-item-hold="transfer:0"><span class="status-icon">!</span><div><b>${transferSentence(settings, forecast)}</b>
       <div class="small">Checking drops to ${formatMoney(forecast.lowest_balance)} on ${formatDate(forecast.lowest_balance_date)}, under your ${floor} floor.</div></div></div>`;
   } else {
-    box.innerHTML = `<div class="tile status-row status-good"><span class="status-icon">&#10003;</span><div><b>No transfer needed</b><div class="small">Checking stays above ${floor} for the next ${forecast.days.length} days.</div></div></div>`;
+    box.innerHTML = `<div class="tile status-row status-good" data-item-hold="transfer:0"><span class="status-icon">&#10003;</span><div><b>No transfer needed</b><div class="small">Checking stays above ${floor} for the next ${forecast.days.length} days.</div></div></div>`;
   }
 }
 
@@ -500,7 +504,7 @@ function showEverything() {
   try { showMonthOutlook(settings); } catch (error) { document.getElementById("month-outlook").innerHTML = ""; }
   try { showHomeEarned(settings); } catch (error) { document.getElementById("home-earned").innerHTML = ""; }
   try { showMonthReview(settings); } catch (error) { document.getElementById("month-review").innerHTML = ""; }
-  showTransferAdvice(settings, forecast);
+  showTransferAdvice(settings, transferAdviceDays(settings) === MINIMUM_ADVICE_DAYS ? forecast : buildForecast(settings, transferAdviceDays(settings)));
   showBalanceChart(settings, forecast);
   showCards(settings);
   showCalendar(forecast, settings);
@@ -520,7 +524,7 @@ document.getElementById("settings-file-input").addEventListener("change", async 
   const incomingSettings = JSON.parse(await chosenFile.text());
   // Keep what you typed into the Rewards and HSA pages if the file doesn't have it.
   const previousSettings = loadSettings();
-  for (const sectionName of ["rewards", "card_benefits", "hsa", "retirement", "credit_utilization", "overtime", "pto", "car_loan", "loans", "todo_items", "savings_goals", "net_worth_history", "credit_scores", "annual_card_fees", "card_expirations", "other_cards", "account_masks", "card_masks", "hidden_tabs", "expected_money", "transfers_ignore_text", "merchant_rules", "transaction_categories", "category_budgets", "other_points", "home_layout", "spending_layout", "card_order", "points_order", "budget_order", "budget_plan", "monthly_budgets", "usual_budgets", "card_products", "card_point_values", "card_playbook_pins", "card_playbook_amounts", "card_playbook_balance", "card_playbook_manual", "theme", "menu_order", "menu_labels", "page_layouts", "notifications", "save_this_month", "planner_layout", "optional_monthly_variable_spending_allowance"]) {
+  for (const sectionName of ["rewards", "card_benefits", "hsa", "retirement", "credit_utilization", "overtime", "pto", "car_loan", "loans", "todo_items", "savings_goals", "net_worth_history", "credit_scores", "annual_card_fees", "card_expirations", "other_cards", "account_masks", "card_masks", "hidden_tabs", "expected_money", "transfers_ignore_text", "merchant_rules", "transaction_categories", "category_budgets", "other_points", "home_layout", "spending_layout", "card_order", "points_order", "budget_order", "budget_plan", "monthly_budgets", "usual_budgets", "card_products", "card_point_values", "card_playbook_pins", "card_playbook_amounts", "card_playbook_balance", "card_playbook_manual", "theme", "transfer_advice_days", "menu_order", "menu_labels", "page_layouts", "notifications", "save_this_month", "planner_layout", "optional_monthly_variable_spending_allowance"]) {
     if (!incomingSettings[sectionName] && previousSettings) incomingSettings[sectionName] = previousSettings[sectionName];
   }
   keepBankAndTypedData(incomingSettings, previousSettings);

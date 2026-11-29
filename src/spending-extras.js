@@ -408,11 +408,32 @@ function openBudgetPlanner() {
     return { everythingElse, scheduledTotal, extrasTotal, suggestions: suggestBudgets(plan.averages, everythingElse, { ...state.held, ...state.setByYou }) };
   };
   const cover = document.createElement("div");
-  cover.className = "date-cover category-picker filter-sheet planner-sheet";
+  cover.className = "date-cover category-picker filter-sheet planner-sheet tool-sheet"; // tool-sheet: title and buttons stay put, the middle scrolls
   const moneyBox = (key, label) => `<label class="planner-field"><span>${label}</span><span class="add-pay-money"><i>$</i><input data-planner-input="${key}" type="number" inputmode="decimal" value="${Math.round(state[key])}"></span></label>`;
+  // What the picked month uses today, so it is clear what saving will change.
+  const monthStatus = () => {
+    const source = budgetSourceForMonth(settings, monthKey);
+    const count = Object.keys(budgetsForMonth(settings, monthKey)).length;
+    if (!count) return `${monthName(monthKey)} has no budgets yet.`;
+    return source === "month" ? `${monthName(monthKey)} has its own budgets (${count}). Saving replaces them.`
+      : source === "usual" ? `${monthName(monthKey)} uses your usual budgets (${count}).` : `${monthName(monthKey)} uses your latest budgets (${count}).`;
+  };
+  const drawWhen = () => {
+    cover.querySelector(".planner-when").innerHTML = `<div class="planner-when-label">Planning for</div>
+      <div class="pay-segment planner-months">${[thisMonth, nextMonth].map((yearMonth) => `<button class="${yearMonth === monthKey ? "is-on" : ""}" data-planner-month="${yearMonth}"><b>${monthName(yearMonth)}</b><small>${yearMonth === thisMonth ? "this month" : "next month"}</small></button>`).join("")}</div>
+      <div class="planner-when-status">${monthStatus()}</div>`;
+  };
+  // Where the plan goes: only the planned month, or your usual budgets for every month without its own plan.
+  const drawSaveAs = () => {
+    const option = (value, icon, title) => `<button class="planner-save-option${saveAs === value ? " is-on" : ""}" data-planner-save-as="${value}"><span class="planner-save-radio"></span><b>${icon} ${title}</b></button>`;
+    cover.querySelector(".planner-save-as").innerHTML = `<div class="planner-when-label">Use this plan for</div>
+      <div class="planner-save-options">${option("month", "&#128197;", `${monthName(monthKey)} only`)}${option("usual", "&#128257;", "Every month")}</div>
+      <div class="planner-save-hint">${saveAs === "usual" ? `Becomes your usual budgets: from ${monthName(thisMonth)} on, any month without its own plan uses these.` : `Only ${monthLabel(monthKey)}. Other months keep their budgets.`}</div>`;
+    cover.querySelector("[data-planner-apply] b").textContent = saveAs === "usual" ? "Save as my usual budgets" : `Save for ${monthName(monthKey)} only`;
+  };
   const drawTop = () => {
-    cover.querySelector(".planner-top").innerHTML = `<div class="pay-segment planner-months">${[thisMonth, nextMonth].map((yearMonth) => `<button class="${yearMonth === monthKey ? "is-on" : ""}" data-planner-month="${yearMonth}">${monthName(yearMonth)}${yearMonth === thisMonth ? " (now)" : ""}</button>`).join("")}</div>
-      <div class="planner-chips"><span class="earn-chip">${plan.paydays} payday${plan.paydays === 1 ? "" : "s"} in ${monthName(monthKey)}</span>${plan.isThisMonth ? `<span class="earn-chip earn-chip-soft">Earned so far ${wholeDollars(plan.earnedThisMonth)}</span>` : ""}</div>
+    drawWhen();
+    cover.querySelector(".planner-top").innerHTML = `<div class="planner-chips"><span class="earn-chip">${plan.paydays} payday${plan.paydays === 1 ? "" : "s"} in ${monthName(monthKey)}</span>${plan.isThisMonth ? `<span class="earn-chip earn-chip-soft">Earned so far ${wholeDollars(plan.earnedThisMonth)}</span>` : ""}</div>
       <div class="planner-grid">${moneyBox("pay", "Monthly pay")}${moneyBox("bills", "Bills and subs")}${moneyBox("save", "Save / month")}</div>`;
   };
   const drawResult = () => {
@@ -442,12 +463,14 @@ function openBudgetPlanner() {
   };
   const drawAll = () => {
     cover.innerHTML = `<div class="date-box"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:#8b9cf7">&#10024;</span><span>Plan my budgets</span></div>
-      <div class="planner-top"></div><div class="planner-result"></div>
-      <div class="small insight-foot">Hold a category to change it; the others stay put, so your plan total moves by the same amount. "Fit the others" spreads what's left over them. Usual amounts come from ${plan.months.length === 1 ? monthLabel(plan.months[0]).split(" ")[0] : `your last ${plan.months.length} full months`}. A starting point, not financial advice.</div>
-      <div class="planner-save-as"><span>Save as</span><div class="pay-segment"><button class="${saveAs === "month" ? "is-on" : ""}" data-planner-save-as="month">${monthName(monthKey)} only</button><button class="${saveAs === "usual" ? "is-on" : ""}" data-planner-save-as="usual">My usual budgets</button></div></div>
-      <div class="choice-list filter-actions"><button class="choice-button is-wide is-apply" data-planner-apply><b>Use these budgets</b></button><button class="choice-button is-wide" data-planner-cancel><b>Cancel</b></button></div></div>`;
+      <div class="planner-when"></div>
+      <div class="tool-scroll"><div class="planner-top"></div><div class="planner-result"></div>
+      <div class="small insight-foot">Hold a category to change it; the others stay put, so your plan total moves by the same amount. "Fit the others" spreads what's left over them. Usual amounts come from ${plan.months.length === 1 ? monthLabel(plan.months[0]).split(" ")[0] : `your last ${plan.months.length} full months`}. A starting point, not financial advice.</div></div>
+      <div class="tool-footer planner-footer"><div class="planner-save-as"></div>
+      <div class="choice-list filter-actions planner-actions"><button class="choice-button is-apply" data-planner-apply><b>Save</b></button><button class="choice-button" data-planner-cancel><b>Cancel</b></button></div></div></div>`;
     drawTop();
     drawResult();
+    drawSaveAs();
   };
   // Hold a category or a one-time cost to change it (a sheet on top of the planner); the planner re-draws when it is saved.
   const editCategory = (category) => {
@@ -506,11 +529,11 @@ function openBudgetPlanner() {
   });
   cover.addEventListener("click", (event) => {
     const monthButton = event.target.closest("[data-planner-month]");
-    if (monthButton) { monthKey = monthButton.dataset.plannerMonth; loadMonth(); drawTop(); drawResult(); showToast(`Planning ${monthName(monthKey)}.`); return; }
+    if (monthButton) { monthKey = monthButton.dataset.plannerMonth; loadMonth(); drawTop(); drawResult(); drawSaveAs(); showToast(`Planning ${monthLabel(monthKey)}.`); return; }
     if (event.target.closest("[data-planner-add-oneoff]")) { editOneTime(null); return; }
     if (event.target.closest("[data-planner-resplit]")) { state.held = {}; drawResult(); showToast("Fit the other categories to what's left."); return; }
     const saveAsButton = event.target.closest("[data-planner-save-as]");
-    if (saveAsButton) { saveAs = saveAsButton.dataset.plannerSaveAs; cover.querySelectorAll("[data-planner-save-as]").forEach((button) => button.classList.toggle("is-on", button === saveAsButton)); return; }
+    if (saveAsButton) { saveAs = saveAsButton.dataset.plannerSaveAs; drawSaveAs(); showToast(saveAs === "usual" ? "This plan will become your usual budgets." : `This plan is for ${monthName(monthKey)} only.`); return; }
     if (event.target.closest("[data-planner-apply]")) {
       const picked = totals().suggestions.filter((entry) => entry.suggested > 0);
       if (!picked.length) { showToast("Nothing to set yet: pay is less than bills, savings and one-time costs."); return; }

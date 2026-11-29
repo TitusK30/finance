@@ -26,7 +26,7 @@ function showGoalsPage(settings) {
       <div class="tile-row small"><span><span class="dot" style="background:var(--bar-track)"></span>Not assigned to a goal</span><span class="${notAssigned < 0 ? "negative" : ""}">${formatMoney(notAssigned)}</span></div>
       ${notAssigned < 0 ? `<div class="small negative">Your goals add up to more than what is in savings.</div>` : ""}</div>
     ${tiles || `<div class="tile small">No goals yet.</div>`}
-    <button id="add-goal-button">Add goal</button>`;
+    <button id="add-goal-button" class="add-dashed">+ Add goal</button>`;
   showExpectedMoney(settings);
   showGoalDatePlanner(settings);
   showWhatIfSaving(settings);
@@ -213,7 +213,8 @@ const URGENCY_WORDS = { overdue: "overdue", soon: "due soon", upcoming: "coming 
 
 function showTodoPage(settings) {
   const today = todayText();
-  const tiles = sortedTodoItems(settings.todo_items).map((item) => {
+  const counts = { soon: 0, upcoming: 0, later: 0, none: 0, done: 0 };
+  const tileOf = (item) => {
     const { level, daysLeft } = item.done ? { level: "done", daysLeft: null } : dueUrgency(item.due_date, today);
     const countdown = daysLeft === null ? "" : daysLeft < 0 ? `${-daysLeft} days overdue` : daysLeft === 0 ? "due today" : `${daysLeft} days left`;
     return `<div class="tile todo-tile todo-${level}" data-item-hold="todo:${item.position}">
@@ -222,12 +223,22 @@ function showTodoPage(settings) {
         <div class="todo-meta"><span class="todo-date editable" data-todo-date="${item.position}">${item.due_date ? formatDate(item.due_date) : "Tap to set a date"}</span>
           ${item.done ? `<span class="todo-pill">done</span>` : countdown ? `<span class="todo-pill">${countdown}</span>` : ""}</div></div>
       <button class="remove-link" data-remove-todo="${item.position}">remove</button></div>`;
-  }).join("");
-  document.getElementById("page-todo").innerHTML = `<h2>To do</h2>
-    <div class="small legend" data-page-block="key"><span class="legend-pill"><span class="dot todo-dot-soon"></span>within 7 days or overdue</span><span class="legend-pill"><span class="dot todo-dot-upcoming"></span>within 30 days</span><span class="legend-pill"><span class="dot todo-dot-later"></span>later</span></div>
-    <div data-page-block="list">${tiles || `<div class="tile small">Nothing on the list.</div>`}
-    <button id="add-todo-button">Add item</button></div>`;
+  };
+  const items = sortedTodoItems(settings.todo_items);
+  for (const item of items) counts[item.done ? "done" : { overdue: "soon" }[dueUrgency(item.due_date, today).level] || dueUrgency(item.due_date, today).level] += 1;
+  const openTiles = items.filter((item) => !item.done).map(tileOf).join("");
+  const doneItems = items.filter((item) => item.done);
+  const openCount = items.length - doneItems.length;
+  // The color key doubles as a count of what is in each group.
+  const keyChip = (dotClass, count, label) => `<span class="legend-pill${count ? "" : " is-zero"}"><span class="dot ${dotClass}"></span><b>${count}</b> ${label}</span>`;
+  document.getElementById("page-todo").innerHTML = `<div class="todo-head"><h2>To do</h2><span class="todo-count">${openCount ? `${openCount} open` : "All clear &#10024;"}${doneItems.length ? ` &middot; ${doneItems.length} done` : ""}</span></div>
+    <div class="small legend todo-key" data-page-block="key">${keyChip("todo-dot-soon", counts.soon, "within 7 days or overdue")}${keyChip("todo-dot-upcoming", counts.upcoming, "within 30 days")}${keyChip("todo-dot-later", counts.later, "later")}${counts.none ? keyChip("todo-dot-none", counts.none, "no date") : ""}</div>
+    <div data-page-block="list">${openTiles || `<div class="tile small todo-empty">Nothing to do. Add something below.</div>`}
+    ${doneItems.length ? `<details class="todo-done-list"${todoDoneOpen ? " open" : ""}><summary>Done <b>${doneItems.length}</b></summary>${doneItems.map(tileOf).join("")}</details>` : ""}
+    <button id="add-todo-button" class="add-dashed">+ Add task</button></div>`;
 }
+let todoDoneOpen = false; // the Done list stays open or closed while you use the page
+document.addEventListener("toggle", (event) => { if (event.target.classList && event.target.classList.contains("todo-done-list")) todoDoneOpen = event.target.open; }, true);
 
 // Opens the phone's own calendar picker. Resolves to "YYYY-MM-DD", null (clear the date), or undefined (cancelled).
 function askForDate(question, currentDate) {
@@ -395,6 +406,19 @@ function editTrackedItem(holdKey) {
       save: (values) => {
         if (!values.date || !(values.amount > 0)) return "Pick a date and an amount more than 0.";
         settings.hsa.expected_items[position] = { ...item, label: values.label, kind: values.kind, date: values.date, amount: values.amount };
+      },
+    }),
+    // Home's savings transfer advice: the checking floor and how many days ahead it looks.
+    transfer: () => ({
+      title: "Savings transfer advice", icon: "&#128737;&#65039;", accent: "#4ade80", saveLabel: "Save",
+      fields: [
+        { id: "floor", label: "Keep checking above ($)", isMoney: true, value: settings.minimum_checking_floor ?? 0 },
+        { id: "days", label: "Look ahead", value: String(transferAdviceDays(settings)), chips: [["30", "30 days", "#5aa2ff"], ["45", "45 days", "#5aa2ff"], ["60", "60 days", "#5aa2ff"], ["90", "90 days", "#5aa2ff"], ["120", "120 days", "#5aa2ff"]] },
+      ],
+      save: (values) => {
+        if (!(values.floor >= 0)) return "Type an amount of 0 or more.";
+        settings.minimum_checking_floor = Math.round(values.floor * 100) / 100;
+        settings.transfer_advice_days = Number(values.days);
       },
     }),
     hsaname: () => ({
