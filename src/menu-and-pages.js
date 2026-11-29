@@ -45,13 +45,14 @@ function applyMenu(settings) {
     const button = document.getElementById("tab-" + name);
     const label = menuLabelOf(settings, name);
     button.dataset.title = label.title;
-    button.innerHTML = `<span class="menu-icon">${escapeHtml(label.icon)}</span>${escapeHtml(label.title)}${ALWAYS_SHOWN_TABS.includes(name) ? "" : `<span data-hide-tab="${name}" data-swipe-label="Hide" hidden></span>`}`;
+    const isClassic = document.documentElement.dataset.style === "classic"; // Classic: simple line icons (themes.js)
+    button.innerHTML = `<span class="menu-icon">${isClassic ? classicIconSvg(name) : escapeHtml(label.icon)}</span>${escapeHtml(label.title)}${ALWAYS_SHOWN_TABS.includes(name) ? "" : `<span data-hide-tab="${name}" data-swipe-label="Hide" hidden></span>`}`;
     button.classList.add("menu-swipe");
     button.hidden = false;
     (hiddenTabs.includes(name) ? document.getElementById("menu-stash") : shownList).appendChild(button);
   }
   const settingsLabel = menuLabelOf(settings, "settings");
-  document.getElementById("tab-settings").innerHTML = `<span class="menu-icon">${escapeHtml(settingsLabel.icon)}</span>${escapeHtml(settingsLabel.title)}`;
+  document.getElementById("tab-settings").innerHTML = `<span class="menu-icon">${document.documentElement.dataset.style === "classic" ? classicIconSvg("settings") : escapeHtml(settingsLabel.icon)}</span>${escapeHtml(settingsLabel.title)}`;
   const hiddenNames = menuOrderOf(settings).filter((name) => hiddenTabs.includes(name));
   document.getElementById("menu-hidden").innerHTML = hiddenNames.length
     ? `<div class="menu-hidden-title">Hidden &middot; tap to bring back</div>${hiddenNames.map((name) => {

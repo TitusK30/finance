@@ -181,7 +181,7 @@ function loanBalanceChartHtml(loan, status, color, fasterPath) {
       <polygon points="0,${height} ${line} ${width},${height}" fill="url(#debt-fill)"/>
       <polyline points="${line}" fill="none" stroke="${color}" stroke-width="2.5" vector-effect="non-scaling-stroke"/>
       ${faster ? `<polyline points="${faster}" fill="none" stroke="#7fe3bb" stroke-width="2.5" stroke-dasharray="6 5" vector-effect="non-scaling-stroke"/>` : ""}
-      <line x1="${todayX}" y1="-6" x2="${todayX}" y2="${height}" stroke="rgba(255,255,255,0.7)" stroke-width="1.5" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>
+      <line x1="${todayX}" y1="-6" x2="${todayX}" y2="${height}" style="stroke:var(--muted-text)" stroke-width="1.5" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>
       <circle cx="${todayX}" cy="${height - (status.balance / loan.amount) * height}" r="4" fill="#fff"/></svg>
     <div class="debt-chart-axis"><span>${monthAndYear(loan.first_payment_date)}</span><span>Today &middot; ${formatMoney(Math.round(status.balance))}</span><span>${formatMoney(0)}</span></div></div>`;
 }
