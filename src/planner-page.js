@@ -41,8 +41,8 @@ function openPlannerToolSheet(tool, settings) {
   const drawResult = () => { cover.querySelector(".tool-result").innerHTML = tool.result(settings, state); };
   const redraw = () => { settings = loadSettings(); drawControls(); drawResult(); };
   cover.innerHTML = `<div class="date-box"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:${tool.color}">${tool.icon}</span><span>${tool.name}</span></div>
-    <div class="tool-blurb">${tool.blurb}</div><div class="tool-controls"></div><div class="tool-result"></div>
-    <div class="choice-list filter-actions"><button class="choice-button is-wide is-apply" data-tool-done><b>Done</b></button></div></div>`;
+    <div class="tool-blurb">${tool.blurb}</div><div class="tool-scroll"><div class="tool-controls"></div><div class="tool-result"></div></div>
+    <div class="choice-list filter-actions tool-footer"><button class="choice-button is-wide is-apply" data-tool-done><b>Done</b></button></div></div>`;
   drawControls();
   drawResult();
   cover.addEventListener("input", (event) => {

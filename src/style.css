@@ -1295,7 +1295,12 @@ html, body { overflow-x: hidden; }
 .planner-tile-teaser { font-size: 12px; line-height: 1.3; color: var(--muted-text); }
 .planner-tile-teaser b { font-size: 12px; color: var(--tool-color); font-weight: 700; }
 
-.tool-sheet .date-box { max-height: 88vh; overflow-y: auto; }
+/* Tool sheets: title and Done stay put, only the middle scrolls, and the sheet always fits under the status bar */
+.tool-sheet .date-box { box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; max-height: 86vh; max-height: calc(100dvh - env(safe-area-inset-top) - 24px); padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+.tool-sheet .date-box > * { flex: none; }
+.tool-sheet .tool-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; margin: 0 -16px; padding: 0 16px 8px; }
+.tool-sheet .tool-footer { margin-top: 10px !important; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+.tool-sheet .tool-row { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .tool-blurb { margin: -2px 0 12px; font-size: 13px; line-height: 1.4; color: var(--muted-text); }
 .tool-label { margin: 12px 2px 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted-text); }
 .tool-field { display: block; margin-top: 8px; }
@@ -1630,3 +1635,5 @@ html, body { overflow-x: hidden; }
 .hsa-add-plus { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; font-size: 18px; background: color-mix(in srgb, var(--accent) 20%, transparent); }
 .hsa-provider { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .hsa-provider.is-empty { color: var(--muted-text); border: 1px dashed var(--bar-track); background: transparent; }
+/* The result total stays pinned at the top of the scrolling part, so it updates in view while you tick rows lower down */
+.tool-sheet .tool-result > .tool-hero:first-child { position: sticky; top: 0; z-index: 2; background: color-mix(in srgb, var(--tool-color) 12%, #1c1c1e); box-shadow: 0 6px 14px rgba(0, 0, 0, 0.35); }
