@@ -1529,3 +1529,63 @@ html, body { overflow-x: hidden; }
 .playbook-manual-row .playbook-spend-box { flex: none; width: 108px; }
 #page-playbook .playbook-manual-row .playbook-spend-box input { min-height: 40px; font-size: 16px; }
 .playbook-tile input[data-playbook-total][readonly] { opacity: 0.6; }
+/* Loans tab (trial restyle): overview of everything owed, payoff timeline, debt-free planner, per-loan details */
+#page-car .planner-head > span:last-child { display: grid; gap: 2px; }
+#page-car .planner-head .small { font-size: 12px; }
+.debt-hero { padding: 18px 16px; display: grid; gap: 8px; background-image: linear-gradient(135deg, color-mix(in srgb, var(--accent) 18%, transparent), transparent 65%); }
+.debt-hero-top { display: flex; align-items: center; gap: 12px; }
+.debt-badge { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; font-size: 20px; background: color-mix(in srgb, var(--tile-accent, var(--accent)) 20%, transparent); }
+.debt-stack { display: flex; gap: 3px; height: 14px; border-radius: 999px; overflow: hidden; margin-top: 4px; }
+.debt-stack i { display: block; height: 100%; min-width: 4px; transform-origin: left center; animation: budget-grow 0.6s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.debt-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted-text); }
+.debt-legend i { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; }
+.debt-legend b { color: var(--main-text); font-weight: 600; }
+.debt-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.debt-pills span { padding: 5px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: rgba(255, 255, 255, 0.07); }
+.debt-stats, .debt-result { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 12px; }
+.debt-result { grid-template-columns: 1fr 1fr; margin: 10px 0 4px; }
+.debt-stats > div, .debt-result > div { display: grid; gap: 2px; padding: 12px 10px; border-radius: 14px; background: var(--tile-background); border: 1px solid var(--bar-track); min-width: 0; }
+.debt-result > div { background: rgba(0, 0, 0, 0.2); border: 0; }
+.debt-stats span, .debt-result span { font-size: 11px; font-weight: 600; color: var(--muted-text); }
+.debt-stats b, .debt-result b { font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.debt-stats em, .debt-result em { font-style: normal; font-size: 11px; color: var(--muted-text); }
+.debt-list { padding: 14px 14px 6px; }
+.debt-list-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+.debt-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid rgba(255, 255, 255, 0.06); cursor: pointer; }
+.debt-list-head + .debt-row { border-top: 0; }
+.debt-row:active { opacity: 0.7; }
+.debt-row-main { flex: 1; min-width: 0; display: grid; gap: 5px; }
+.debt-row-top, .debt-row-sub { display: flex; justify-content: space-between; gap: 8px; }
+.debt-row-sub { font-size: 12px; color: var(--muted-text); }
+.debt-chevron { color: var(--muted-text); font-size: 22px; }
+.debt-bar { height: 6px; border-radius: 999px; background: var(--bar-track); overflow: hidden; }
+.debt-bar.is-big { height: 10px; }
+.debt-bar i { display: block; height: 100%; border-radius: inherit; background: var(--tile-accent, var(--accent)); transform-origin: left center; animation: budget-grow 0.7s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.debt-timeline { padding: 14px; }
+.debt-time-row { display: grid; grid-template-columns: 112px 1fr auto; align-items: center; gap: 10px; padding: 7px 0; font-size: 13px; }
+.debt-time-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.debt-time-track { height: 10px; border-radius: 999px; background: var(--bar-track); }
+.debt-time-track i { display: block; height: 100%; border-radius: inherit; background: var(--tile-accent); transform-origin: left center; animation: budget-grow 0.8s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.debt-time-end { font-size: 12px; font-weight: 600; color: var(--muted-text); }
+.debt-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 6px; }
+#page-car .debt-chips button { margin: 0; padding: 8px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; background: rgba(255, 255, 255, 0.06); color: var(--main-text); border: 1px solid var(--bar-track); }
+#page-car .debt-chips button.is-on { background: color-mix(in srgb, #7fe3bb 22%, transparent); border-color: #7fe3bb; color: #7fe3bb; }
+.debt-methods { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 4px 0; }
+#page-car .debt-methods button { margin: 0; padding: 10px; display: grid; gap: 2px; text-align: left; border-radius: 12px; background: rgba(0, 0, 0, 0.2); border: 1px solid transparent; color: var(--main-text); }
+#page-car .debt-methods button span { font-size: 11px; color: var(--muted-text); }
+#page-car .debt-methods button.is-on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.debt-plan-note { margin: 8px 0 4px; }
+.debt-order-row { display: grid; grid-template-columns: 26px 1fr auto; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid rgba(255, 255, 255, 0.06); font-size: 14px; }
+.debt-order-row em, .debt-soon em { display: block; font-style: normal; font-size: 11px; color: var(--muted-text); }
+.debt-order-row b { text-align: right; font-size: 14px; }
+.debt-order-step { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; font-size: 13px; font-weight: 700; background: color-mix(in srgb, var(--tile-accent) 25%, transparent); color: var(--tile-accent); }
+.debt-soon { display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid rgba(255, 255, 255, 0.06); font-size: 14px; }
+.debt-list-head + .debt-soon { border-top: 0; }
+.debt-soon-date { display: grid; place-items: center; padding: 4px 0; border-radius: 10px; font-size: 10px; font-weight: 600; text-transform: uppercase; color: var(--tile-accent); background: color-mix(in srgb, var(--tile-accent) 16%, transparent); }
+.debt-soon-date b { font-size: 17px; line-height: 1; color: var(--main-text); }
+.debt-next, .debt-chart { padding: 14px; display: grid; gap: 6px; }
+.debt-chart-svg { width: 100%; height: 120px; overflow: visible; }
+.debt-chart-axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted-text); }
+.debt-faster .debt-result { margin-top: 0; }
+#page-car .planner-card[hidden] { display: none; }
+#page-car .debt-edit { width: 100%; margin: 0 0 14px; padding: 13px; border-radius: 14px; font-weight: 600; background: var(--tile-background); color: var(--accent); border: 1px solid var(--bar-track); }

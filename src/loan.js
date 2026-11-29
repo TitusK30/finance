@@ -169,6 +169,63 @@ function loanOverview(loans, todayDate, paidFor = () => null) {
   };
 }
 
+// The balance after each payment, from the amount borrowed down to zero (assumes every payment is made on time).
+function loanBalancePath(loan) {
+  const path = [loan.amount];
+  let balance = loan.amount;
+  while (balance > 0 && path.length < 601) {
+    const interest = roundToCents((balance * loan.annual_rate_percent) / 1200);
+    balance = Math.max(0, roundToCents(balance - (Math.min(loan.payment, roundToCents(balance + interest)) - interest)));
+    path.push(balance);
+  }
+  return path;
+}
+
+// The next payment after today: its date, amount, and how much of it goes to interest and to the loan itself.
+function loanNextPayment(loan, todayDate, balanceNow) {
+  if (!(balanceNow > 0)) return null;
+  const date = loanDueDates(loan, 600).find((dueDate) => dueDate > todayDate);
+  const interest = roundToCents((balanceNow * loan.annual_rate_percent) / 1200);
+  const amount = Math.min(loan.payment, roundToCents(balanceNow + interest));
+  return { date, amount, interest, principal: roundToCents(amount - interest) };
+}
+
+// Paying off several debts together. debts: [{ balance, rate (yearly %), payment }]. Each month every debt gets its usual
+// payment; extraEachMonth goes to one target debt, and (with rollover) a paid-off debt's payment joins the extra.
+// method "avalanche" = highest rate first (least interest), "snowball" = smallest balance first (quick wins).
+// Returns { months until all are paid, interest paid, payoffMonths per debt (months from now), order (debt indexes) }.
+function debtPayoffPlan(debts, extraEachMonth = 0, method = "avalanche", rollover = true) {
+  const live = debts.map((debt) => ({ ...debt, balance: Math.max(0, debt.balance), paidOffMonth: debt.balance > 0 ? null : 0 }));
+  const order = live.map((debt, index) => index).sort((first, second) => method === "snowball"
+    ? live[first].balance - live[second].balance || live[second].rate - live[first].rate
+    : live[second].rate - live[first].rate || live[first].balance - live[second].balance);
+  let month = 0;
+  let interestPaid = 0;
+  while (live.some((debt) => debt.balance > 0) && month < 600) {
+    month++;
+    let pool = extraEachMonth;
+    for (const debt of live) {
+      if (debt.balance <= 0) { if (rollover) pool += debt.payment; continue; }
+      const interest = roundToCents((debt.balance * debt.rate) / 1200);
+      const paid = Math.min(debt.payment, roundToCents(debt.balance + interest));
+      interestPaid += interest;
+      debt.balance = roundToCents(debt.balance + interest - paid);
+      if (rollover) pool += debt.payment - paid;
+      if (debt.balance <= 0) debt.paidOffMonth = month;
+    }
+    for (const index of order) {
+      const debt = live[index];
+      if (pool <= 0) break;
+      if (debt.balance <= 0) continue;
+      const put = Math.min(pool, debt.balance);
+      debt.balance = roundToCents(debt.balance - put);
+      pool = roundToCents(pool - put);
+      if (debt.balance <= 0) debt.paidOffMonth = month;
+    }
+  }
+  return { months: month, interest: roundToCents(interestPaid), payoffMonths: live.map((debt) => debt.paidOffMonth), order };
+}
+
 if (typeof module !== "undefined") {
-  module.exports = { loanDueDates, loanPaymentsMade, loanStatus, loanPayoffPlan, loanPaymentCheck, LOAN_KINDS, loansOf, saveLoansTo, loanFromInputs, loanOverview };
+  module.exports = { loanBalancePath, loanNextPayment, debtPayoffPlan, loanDueDates, loanPaymentsMade, loanStatus, loanPayoffPlan, loanPaymentCheck, LOAN_KINDS, loansOf, saveLoansTo, loanFromInputs, loanOverview };
 }

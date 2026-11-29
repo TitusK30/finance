@@ -109,7 +109,7 @@ Tap **↻** (or open the app after 30 minutes away).
 
 ## What is in the app
 
-Menu: **Home**, **Spending**, **Cards**, **Bills**, **Tasks**, **Goals**, **Planner**, **HSA**, **PTO**, **Loans**, **Set up**, **Settings**. Open it with the top-left button or a swipe from the left edge. Tabs you do not use can be hidden in Set up. **Customize Home** (bottom of Home), **Customize Spending** (bottom of Spending) and **Customize Planner** (bottom of Planner): drag a block by its handle to move it, and flip its switch to show or hide it. The Spending search box has a round x that clears the word in one tap.
+Menu: **Home**, **Spending**, **Cards**, **Bills**, **Loans**, **Tasks**, **Goals**, **Planner**, **HSA**, **PTO**, **Set up**, **Settings**. Open it with the top-left button or a swipe from the left edge. Tabs you do not use can be hidden in Set up. **Customize Home** (bottom of Home), **Customize Spending** (bottom of Spending) and **Customize Planner** (bottom of Planner): drag a block by its handle to move it, and flip its switch to show or hide it. The Spending search box has a round x that clears the word in one tap.
 
 | Page | What it gives you |
 |---|---|
@@ -119,7 +119,8 @@ Menu: **Home**, **Spending**, **Cards**, **Bills**, **Tasks**, **Goals**, **Plan
 | **Bills** | Bills from checking and subscriptions on cards, with one monthly total. **Filter** picks cards/accounts and a part of the month, and sorts by date (1st to end or end to 1st), name A to Z, or amount (high to low or low to high). **Price change** shows when a bill or subscription was charged a new price twice in a row (at least $0.50 and no more than 30% off the amount you set, so a one-off purchase with the same name is not flagged); tap **Update to $X** or **Ignore** |
 | **Goals** | Savings goals with a finish-by-date planner |
 | **Planner** | Two folding tools: **Can I buy it?** (add a purchase and see what checking does, plus what it costs in work hours) and **Overtime** (add hours, with quick hour buttons). The Overtime card shows what one hour brings home. Under them, four tool tiles (each shows one live line; tap to open): **Best day to buy** (buy today vs the day after each card closes), **Price in work hours**, **Save up for it** (per paycheck or by a date; make it a goal) and **Cut subscriptions** (tick the ones to cancel). **Customize Planner** at the bottom moves or hides blocks |
-| **Tasks, HSA, PTO, Loans** | Dated to-dos, HSA and PTO numbers (PTO has **Plan time off + a trip**: work days off, hours left, and how much to save from each paycheck for the trip, with a button that adds it to that month's budget plan) (the HSA page also takes money you expect to put in or pay out on a date, and shows the balance after each), loan payoff |
+| **Loans** | **Overview**: everything you owe (loans plus credit card balances) in one bar, loan payments a month and their share of your take-home pay, interest still to come, the loan-free date, each loan with its next payment, card balances with % of limit, a payoff timeline, **Get debt-free sooner** (pick an extra amount a month and Avalanche, highest rate first, or Snowball, smallest first: shows the debt-free date, months sooner, interest saved and the order to pay them off, with paid-off payments rolling into the next) and the loan payments coming up in the next 45 days. Tap a loan for its details: still owed, rate, payment and payoff date, the next payment split into loan and interest, a balance-over-time chart (a dashed line shows paying extra), interest a day, what you have paid, loan facts, the bank check, and **Pay it off faster** with quick amounts (+$50, +$100, +$250 a month, round up, $500 or $1,000 now). Estimates only, not financial advice |
+| **Tasks, HSA, PTO** | Dated to-dos, HSA and PTO numbers (PTO has **Plan time off + a trip**: work days off, hours left, and how much to save from each paycheck for the trip, with a button that adds it to that month's budget plan) (the HSA page also takes money you expect to put in or pay out on a date, and shows the balance after each) |
 | **Set up** | Every setting, in sections (Basics, Paycheck, Cards, Bills and more) |
 | **Settings** | Load a settings file, export a backup, back up and restore spending history, update the app, refresh, connect to the relay, show linked accounts, undo the last refresh, PIN |
 
@@ -270,7 +271,7 @@ src/lock.js              4-digit PIN lock
 src/loan.js              loan math (car, mortgage, any other)
 src/tracking*.js         goals, to-dos, credit score
 src/extra-pages.js       bills, rewards, HSA, PTO pages
-src/loans-page.js        Loans tab: one chip per loan, All overview, add and edit
+src/loans-page.js        Loans tab: Overview of everything owed, debt-free planner, one chip per loan, add and edit
 src/planner-tools.js     Planner tool math (work hours, saving up, workdays)
 src/planner-page.js      Planner tool tiles and their sheets
 src/card-catalog.js      Card playbook math: popular cards' earning rates and the best card for each purchase

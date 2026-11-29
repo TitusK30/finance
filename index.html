@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="apple-touch-icon" href="icon.png">
   <title>Finance OS</title>
-  <link rel="stylesheet" href="src/style.css?v=20261128zzx">
+  <link rel="stylesheet" href="src/style.css?v=20261128zzy">
 </head>
 <body>
   <div id="lock-screen" hidden>
@@ -19,7 +19,7 @@
     <div id="lock-pad"></div>
     <button id="lock-side-button" style="visibility:hidden"></button>
   </div>
-  <script src="src/lock.js?v=20261128zzx"></script>
+  <script src="src/lock.js?v=20261128zzy"></script>
   <header id="top-bar"><button id="menu-button" aria-label="Menu">&#9776;</button><h1 id="page-title">Finance OS</h1><button id="apply-top-button" hidden>Apply</button><button id="refresh-top-button" aria-label="Refresh balances">&#8635;</button></header>
   <div id="pull-indicator" hidden></div>
   <div id="menu-overlay" hidden></div>
@@ -158,7 +158,8 @@
   </div>
   <div id="page-car" hidden>
     <div id="car-summary"></div>
-    <div id="car-extra-card" class="tile planner-card" hidden><div class="planner-head"><span class="planner-icon">&#9889;</span><span><b>Pay extra</b></span></div>
+    <div id="car-extra-card" class="tile planner-card" hidden><div class="planner-head"><span class="planner-icon">&#9889;</span><span><b>Pay it off faster</b><span class="small">Try an extra amount and see the new payoff date</span></span></div>
+      <div id="car-extra-chips" class="debt-chips"></div>
       <label class="planner-field"><span class="planner-label">One-time extra paid now</span>
         <span class="planner-input"><span class="planner-adorn planner-left">$</span><input id="car-extra-now" type="number" step="0.01" inputmode="decimal" placeholder="0.00" class="has-left"></span></label>
       <label class="planner-field"><span class="planner-label">Extra every month</span>
@@ -172,35 +173,35 @@
     <button id="tab-spending" data-title="Spending"><span class="menu-icon">🛒</span>Spending</button>
     <button id="tab-cards" data-title="Cards"><span class="menu-icon">💳</span>Cards</button>
     <button id="tab-bills" data-title="Bills"><span class="menu-icon">🧾</span>Bills</button>
+    <button id="tab-car" data-title="Loans"><span class="menu-icon">🏦</span>Loans</button>
     <button id="tab-todo" data-title="Tasks"><span class="menu-icon">✅</span>Tasks</button>
     <button id="tab-goals" data-title="Goals"><span class="menu-icon">🎯</span>Goals</button>
     <button id="tab-planner" data-title="Planner"><span class="menu-icon">🧮</span>Planner</button>
     <button id="tab-hsa" data-title="HSA"><span class="menu-icon">🩺</span>HSA</button>
     <button id="tab-pto" data-title="PTO"><span class="menu-icon">🌴</span>PTO</button>
-    <button id="tab-car" data-title="Loans"><span class="menu-icon">🏦</span>Loans</button>
     <button id="tab-setup" data-title="Set up" hidden></button>
     <button id="tab-settings" data-title="Settings"><span class="menu-icon">⚙️</span>Settings</button>
   </nav>
 
-  <script src="src/forecast.js?v=20261128zzx"></script>
-  <script src="src/summaries.js?v=20261128zzx"></script>
-  <script src="src/spending.js?v=20261128zzx"></script>
-  <script src="src/spending-tools.js?v=20261128zzx"></script>
-  <script src="src/plaid-sync.js?v=20261128zzx"></script>
-  <script src="src/loan.js?v=20261128zzx"></script>
-  <script src="src/planner-tools.js?v=20261128zzx"></script>
-  <script src="src/card-catalog.js?v=20261128zzx"></script>
-  <script src="src/bills.js?v=20261128zzx"></script>
-  <script src="src/spending-page.js?v=20261128zzx"></script>
-  <script src="src/spending-extras.js?v=20261128zzx"></script>
-  <script src="src/tracking.js?v=20261128zzx"></script>
-  <script src="src/tracking-pages.js?v=20261128zzx"></script>
-  <script src="src/extra-pages.js?v=20261128zzx"></script>
-  <script src="src/loans-page.js?v=20261128zzx"></script>
-  <script src="src/planner-page.js?v=20261128zzx"></script>
-  <script src="src/card-playbook-page.js?v=20261128zzx"></script>
-  <script src="src/gestures.js?v=20261128zzx"></script>
-  <script src="src/setup-page.js?v=20261128zzx"></script>
-  <script src="src/app.js?v=20261128zzx"></script>
+  <script src="src/forecast.js?v=20261128zzy"></script>
+  <script src="src/summaries.js?v=20261128zzy"></script>
+  <script src="src/spending.js?v=20261128zzy"></script>
+  <script src="src/spending-tools.js?v=20261128zzy"></script>
+  <script src="src/plaid-sync.js?v=20261128zzy"></script>
+  <script src="src/loan.js?v=20261128zzy"></script>
+  <script src="src/planner-tools.js?v=20261128zzy"></script>
+  <script src="src/card-catalog.js?v=20261128zzy"></script>
+  <script src="src/bills.js?v=20261128zzy"></script>
+  <script src="src/spending-page.js?v=20261128zzy"></script>
+  <script src="src/spending-extras.js?v=20261128zzy"></script>
+  <script src="src/tracking.js?v=20261128zzy"></script>
+  <script src="src/tracking-pages.js?v=20261128zzy"></script>
+  <script src="src/extra-pages.js?v=20261128zzy"></script>
+  <script src="src/loans-page.js?v=20261128zzy"></script>
+  <script src="src/planner-page.js?v=20261128zzy"></script>
+  <script src="src/card-playbook-page.js?v=20261128zzy"></script>
+  <script src="src/gestures.js?v=20261128zzy"></script>
+  <script src="src/setup-page.js?v=20261128zzy"></script>
+  <script src="src/app.js?v=20261128zzy"></script>
 </body>
 </html>
