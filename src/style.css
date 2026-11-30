@@ -1808,6 +1808,34 @@ html[data-mode="light"] #toast { box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18), 
 .charge-note { display: block; margin-top: 2px; font-size: 12px; color: var(--muted-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .split-tag { color: var(--c-c4b5fd, #c4b5fd); }
 @keyframes report-rise { from { transform: scaleY(0); } }
+.sparkline { display: block; width: 100%; height: 34px; margin: 2px 0; opacity: 0.9; }
+.refund-note { padding: 8px 2px 2px; }
+.retire-tools { display: flex; flex-direction: column; gap: 8px; }
+.mix-slider { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 12px; color: var(--muted-text); }
+.mix-slider input { flex: 1; accent-color: var(--tool-color); }
+.mix-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.mix-facts div { display: flex; flex-direction: column; gap: 2px; padding: 12px; border-radius: 14px; background: rgb(var(--ink) / 0.04); }
+.mix-facts span { font-size: 12px; color: var(--muted-text); }
+.mix-facts b { font-variant-numeric: tabular-nums; }
+.tool-note { font-size: 13px; }
+.tool-sheet .tool-note { margin-top: 12px; line-height: 1.45; }
+.roth-yearly { max-width: 200px; }
+.roth-headline { font-size: 20px; }
+.report-row.is-winner span em { color: var(--good); font-weight: 600; }
+
+.year-review .date-box { padding-bottom: 16px; }
+.year-cards { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; scrollbar-width: none; margin: 4px -16px 0; overscroll-behavior-x: contain; }
+.year-cards::-webkit-scrollbar { display: none; }
+.year-card { flex: 0 0 100%; box-sizing: border-box; scroll-snap-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 8px; min-height: 300px; padding: 28px 24px; }
+.year-card .year-icon { font-size: 40px; width: 76px; height: 76px; display: grid; place-items: center; border-radius: 50%; background: hsl(var(--card-hue) 70% 60% / 0.14); margin-bottom: 6px; animation: year-pop 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.year-card .year-label { font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-text); }
+.year-card .year-big { font-size: 32px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; color: hsl(var(--card-hue) 80% 72%); }
+html[data-mode="light"] .year-card .year-big { color: hsl(var(--card-hue) 60% 38%); }
+.year-card .year-line { font-size: 15px; color: var(--muted-text); max-width: 280px; }
+.year-dots { display: flex; justify-content: center; gap: 6px; margin: 6px 0 14px; }
+.year-dots i { width: 6px; height: 6px; border-radius: 50%; background: rgb(var(--ink) / 0.2); transition: background 0.2s, width 0.2s; }
+.year-dots i.is-on { width: 18px; border-radius: 999px; background: var(--main-text); }
+@keyframes year-pop { from { transform: scale(0.6); opacity: 0; } }
 
 html[data-style="classic"] { --accent: #3b6fd8; }
 html[data-mode="light"][data-style="classic"] { --accent: #1f4fb8; --page-background: #f4f5f7; }

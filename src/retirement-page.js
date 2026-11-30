@@ -159,7 +159,7 @@ function retireDetailsHtml(picture) {
 }
 
 function retireBlocks(picture) {
-  return { now: retireNowHtml(picture), holdings: holdingsBlockHtml(), chart: retireChartHtml(picture), plan: retirePlanHtml(picture), numbers: retireNumbersHtml(picture), goal: retireGoalHtml(picture), details: retireDetailsHtml(picture) };
+  return { now: retireNowHtml(picture), holdings: holdingsBlockHtml(), tools: retireToolsHtml(), chart: retireChartHtml(picture), plan: retirePlanHtml(picture), numbers: retireNumbersHtml(picture), goal: retireGoalHtml(picture), details: retireDetailsHtml(picture) };
 }
 
 function showRetirementPage(settings) {

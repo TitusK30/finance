@@ -94,4 +94,51 @@ function holdingsSummary(holdings) {
   return { total, gain, gainPercent: gain !== null && costTotal > 0 ? Math.round((gain / costTotal) * 1000) / 10 : null, kinds, holdings: shown };
 }
 
-if (typeof module !== "undefined") module.exports = { REPORT_RANGES, reportRangeDates, spendingReport, chargesCsv, holdingsSummary };
+// ---- Values over time (invested total, net worth) ----
+// history: { "YYYY-MM-DD": value }, one per day (the last refresh of the day wins), trimmed to the newest keepDays.
+function addDailySnapshot(history, date, value, keepDays = 800) {
+  if (!Number.isFinite(value)) return history || {};
+  const updated = { ...(history || {}), [date]: roundReportCents(value) };
+  return Object.fromEntries(Object.entries(updated).sort((first, second) => first[0].localeCompare(second[0])).slice(-keepDays));
+}
+
+// The last value of each week (weeks start on Monday), oldest first, at most `weeks` of them.
+function weeklyPoints(history, weeks = 26) {
+  const byWeek = {};
+  for (const [date, value] of Object.entries(history || {}).sort((first, second) => first[0].localeCompare(second[0]))) {
+    const day = new Date(date + "T00:00:00Z");
+    day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7));
+    byWeek[day.toISOString().slice(0, 10)] = value;
+  }
+  return Object.entries(byWeek).slice(-weeks).map(([week, value]) => ({ week, value }));
+}
+
+// Change since the month began: today's value minus the last value before the 1st (or the month's first value).
+function changeThisMonth(history, today) {
+  const entries = Object.entries(history || {}).sort((first, second) => first[0].localeCompare(second[0]));
+  if (entries.length < 2) return null;
+  const monthStart = today.slice(0, 8) + "01";
+  const before = entries.filter(([date]) => date < monthStart).pop() || entries.find(([date]) => date >= monthStart);
+  const latest = entries[entries.length - 1];
+  if (!before || before[0] === latest[0]) return null;
+  return roundReportCents(latest[1] - before[1]);
+}
+
+// ---- Year in review ----
+function yearInReview(charges, deposits, year, partsOf, nameOfCategory, nameOfMerchant) {
+  const report = spendingReport(charges, deposits, `${year}-01-01`, `${year}-12-31`, partsOf, nameOfCategory);
+  const byMerchant = {};
+  for (const charge of charges.filter((item) => item.date.startsWith(String(year)) && item.amount > 0)) {
+    const name = nameOfMerchant(charge);
+    byMerchant[name] = byMerchant[name] || { name, total: 0, visits: 0 };
+    byMerchant[name].total = roundReportCents(byMerchant[name].total + charge.amount);
+    byMerchant[name].visits += 1;
+  }
+  const topMerchant = Object.values(byMerchant).sort((first, second) => second.total - first.total)[0] || null;
+  const biggestMonth = [...report.months].sort((first, second) => second.total - first.total)[0] || null;
+  const calmestMonth = report.months.length > 1 ? [...report.months].sort((first, second) => first.total - second.total)[0] : null;
+  const keptPercent = report.earned > 0 ? Math.round((report.net / report.earned) * 100) : null;
+  return { year, ...report, topCategory: report.categories[0] || null, topMerchant, biggestMonth, calmestMonth, keptPercent };
+}
+
+if (typeof module !== "undefined") module.exports = { addDailySnapshot, weeklyPoints, changeThisMonth, yearInReview, REPORT_RANGES, reportRangeDates, spendingReport, chargesCsv, holdingsSummary };

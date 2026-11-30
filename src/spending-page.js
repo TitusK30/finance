@@ -260,6 +260,9 @@ function earnedTileHtml(settings, store, yearMonth) {
   const paydaysLeft = ahead.count;
   const expectedPayLeft = ahead.amount;
   const depositCountText = `${earned.count} deposit${earned.count === 1 ? "" : "s"}`;
+  const refunds = refundsInMonth(store, yearMonth);
+  const refundTotal = Math.round(refunds.reduce((sum, refund) => sum + refund.amount, 0) * 100) / 100;
+  const refundLine = refunds.length ? `<div class="small refund-note">&#8617;&#65039; ${formatMoney(refundTotal)} in ${refunds.length} refund${refunds.length === 1 ? "" : "s"}, not counted as earned</div>` : "";
   const expectedChip = ahead.known ? `<span class="earn-chip earn-chip-soft">${formatMoney(earned.total + expectedPayLeft)} expected by month end</span>` : "";
   const weekdayOf = (dateText) => new Date(dateText + "T00:00:00Z").toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
   const depositRows = earned.deposits.map((deposit) => openRowHtml(dateBadgeHtml(deposit.date), "Deposit", weekdayOf(deposit.date) + (deposit.pending ? ` <span class="pending-tag">pending</span>` : ""), `<span class="positive">+${formatMoney(-deposit.amount)}</span>`, ` class="open-row pay-row"`)).join("");
@@ -278,7 +281,7 @@ function earnedTileHtml(settings, store, yearMonth) {
       <button data-typed-pay-add class="add-pay-save">Add paycheck</button><div data-field="typed-pay-message" class="small"></div>
     </div></details>` : "";
   const earnedTile = `<details class="tile category-tile spending-accent no-swipe-parent earned-tile" style="--tile-accent:#34d399"${earnedTileOpen ? " open" : ""}><summary><div class="hero-label">${isCurrentMonth ? "Earned this month" : `Earned in ${monthLabel(yearMonth).split(" ")[0]}`}</div><div class="earned-number">${moneyHtml(Math.round(earned.total * 100) / 100)}</div>
-    <div class="earn-chips"><span class="earn-chip">${depositCountText}</span>${expectedChip}</div></summary>${depositRows}${typedPayRows}${typedPayForm}</details>`;
+    <div class="earn-chips"><span class="earn-chip">${depositCountText}</span>${expectedChip}</div></summary>${depositRows}${refundLine}${typedPayRows}${typedPayForm}</details>`;
   return earnedTile;
 }
 
@@ -633,7 +636,7 @@ function showSpendingPage(settings) {
     <div class="tile-row month-nav">${monthButton("‹", olderMonth)}<b>${monthLabel(spendingMonthShown)}</b>${monthButton("›", newerMonth)}</div>
     ${spendingToolbarHtml()}<div id="spending-results" hidden></div>
     <div id="spending-main">${layout.order.filter((key) => !layout.hidden.includes(key)).map((key) => spendingBlocks[key]).join("")}
-    <button class="pto-plan-button tool-row-button" data-open-reports style="--tool-color:#5aa2ff"><span class="planner-tile-icon">&#128202;</span><span><b>Reports and export</b><em>Any dates, a year in review, a spreadsheet</em></span><span class="planner-tool-chevron">&#8250;</span></button>
+    ${yearInReviewRowHtml()}<button class="pto-plan-button tool-row-button" data-open-reports style="--tool-color:#5aa2ff"><span class="planner-tile-icon">&#128202;</span><span><b>Reports and export</b><em>Any dates, a year in review, a spreadsheet</em></span><span class="planner-tool-chevron">&#8250;</span></button>
     <button class="customize-home" data-customize-spending>&#9881;&#65039; Customize Spending</button></div>`;
   refreshSpendingResults(settings);
 }

@@ -173,12 +173,27 @@ function spendingCharges(store) {
 // when its text says payroll or direct deposit, or when it contains a word from settings.paycheck.deposit_text_contains.
 // Bank deposits that look like pay: the bank calls them income, the text says payroll or direct deposit,
 // or the text contains a word from settings.paycheck.deposit_text_contains. Newest first.
+// Money back, not money earned: refunds, returns, reversals and tax refunds.
+const REFUND_TEXT = /refund|reversal|chargeback|return credit|merchandise return|purchase return/;
+function isRefund(transaction) {
+  const text = (String(transaction.merchant_name || "") + " " + String(transaction.name || "")).toLowerCase();
+  return /REFUND/.test(String(transaction.category_detail || "")) || REFUND_TEXT.test(text);
+}
+
+// Refunds in a month (on any account), newest first. Amounts come back positive.
+function refundsInMonth(store, yearMonth) {
+  return Object.values(store.transactions)
+    .filter((transaction) => transaction.amount < 0 && transaction.date.startsWith(yearMonth) && isRefund(transaction) && !isMoneyMovedNotSpent(transaction))
+    .map((transaction) => ({ ...transaction, amount: -transaction.amount }))
+    .sort((first, second) => second.date.localeCompare(first.date));
+}
+
 function payDeposits(store, settings, isWanted) {
   const hintWords = ((settings && settings.paycheck && settings.paycheck.deposit_text_contains) || []).map((word) => String(word).toLowerCase());
   return Object.values(store.transactions).filter((transaction) => {
     if (transaction.amount >= 0 || !isWanted(transaction)) return false; // a pending paycheck counts: it is already in the bank's available balance
     const account = store.accounts[transaction.account_id];
-    if (!account || account.type !== "depository" || isSavingsMove(transaction)) return false; // money back from savings is not pay
+    if (!account || account.type !== "depository" || isSavingsMove(transaction) || isRefund(transaction)) return false; // money back (savings, refunds) is not pay
     const text = (String(transaction.merchant_name || "") + " " + String(transaction.name || "")).toLowerCase();
     return transaction.category === "INCOME" || /payroll|direct dep/.test(text) || hintWords.some((word) => text.includes(word));
   }).sort((first, second) => second.date.localeCompare(first.date));
@@ -370,4 +385,4 @@ function pendingAmountOnCard(card) {
   return roundCents(card.balances_by_statement.reduce((sum, statement) => sum + (statement.pending_amount || 0), 0));
 }
 
-if (typeof module !== "undefined") module.exports = { setChargeSplits, chargeParts, setChargeNotes, chargeNoteOf, tagsFromText, setSavingsAccountWords, isCardPayment, isSavingsMove, isMoneyMovedNotSpent, savingsMovesInMonth, plainMerchantText, setTransactionCategories, categoryDisplayName, spendingCategoryChoices, expectedPaychecks, paydayDepositMatches, paidEarlyPaydays, setMerchantRules, mergeHistoryBackup, transfersInMonth, earnedInMonth, usualPayDeposit, categoryOf, pendingAmountOnCard, emptyTransactionStore, applyTransactionChanges, spendingCharges, monthsWithSpending, monthlyBreakdown, monthComparison, previousYearMonth, pendingCharges, pendingTotalsByAccount, accountIdForCard, pendingChargesForCard, merchantName, CATEGORY_NAMES };
+if (typeof module !== "undefined") module.exports = { isRefund, refundsInMonth, payDeposits, setChargeSplits, chargeParts, setChargeNotes, chargeNoteOf, tagsFromText, setSavingsAccountWords, isCardPayment, isSavingsMove, isMoneyMovedNotSpent, savingsMovesInMonth, plainMerchantText, setTransactionCategories, categoryDisplayName, spendingCategoryChoices, expectedPaychecks, paydayDepositMatches, paidEarlyPaydays, setMerchantRules, mergeHistoryBackup, transfersInMonth, earnedInMonth, usualPayDeposit, categoryOf, pendingAmountOnCard, emptyTransactionStore, applyTransactionChanges, spendingCharges, monthsWithSpending, monthlyBreakdown, monthComparison, previousYearMonth, pendingCharges, pendingTotalsByAccount, accountIdForCard, pendingChargesForCard, merchantName, CATEGORY_NAMES };

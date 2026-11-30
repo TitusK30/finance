@@ -87,4 +87,44 @@ function percentNeededForGoal({ goal, balance, salary, checksPerYear, matchRate,
   return Math.ceil(high * 10) / 10;
 }
 
-if (typeof module !== "undefined") module.exports = { RETIREMENT_WITHDRAW_RATE, ageOn, dateAtAge, retirementYearlyAmounts, projectRetirement, ageReachingGoal, percentNeededForGoal };
+// ---- Playing with your mix ----
+// Rough long-run yearly returns and a bad year (like 2008) for two simple buckets. Assumptions to play with, not promises.
+const MIX_BUCKETS = {
+  growth: { label: "Stocks and stock funds", returnPercent: 7, badYearPercent: -35 },
+  safer: { label: "Bonds and cash", returnPercent: 3.5, badYearPercent: -5 },
+};
+
+// stocksPercent 0..100; the rest is the safer bucket. Returns the blended yearly return and the drop in a bad year.
+function mixOutlook(stocksPercent) {
+  const stocksShare = Math.min(100, Math.max(0, stocksPercent)) / 100;
+  const blend = (key) => stocksShare * MIX_BUCKETS.growth[key] + (1 - stocksShare) * MIX_BUCKETS.safer[key];
+  return { returnPercent: Math.round(blend("returnPercent") * 10) / 10, badYearPercent: Math.round(blend("badYearPercent")) };
+}
+
+// How much of your holdings is in the growth bucket now (stocks, funds, crypto, other count as growth; bonds and cash as safer).
+function stocksShareOfHoldings(kinds) {
+  const total = kinds.reduce((sum, kind) => sum + kind.value, 0);
+  if (!(total > 0)) return null;
+  const safer = kinds.filter((kind) => kind.label === "Bonds" || kind.label === "Cash").reduce((sum, kind) => sum + kind.value, 0);
+  return Math.round(((total - safer) / total) * 100);
+}
+
+// ---- Pre-tax (traditional) or after-tax (Roth) ----
+// The same money out of your paycheck either way. Traditional: all of it goes in before tax, and withdrawals are taxed
+// at your rate in retirement. Roth: what is left after today's tax goes in, and withdrawals are tax-free.
+function futureValueOfYearly(yearly, returnPercent, years) {
+  const rate = (returnPercent || 0) / 100;
+  if (!(years > 0)) return 0;
+  return rate === 0 ? yearly * years : yearly * ((Math.pow(1 + rate, years) - 1) / rate);
+}
+
+function pretaxOrRoth({ yearly, taxNowPercent, taxLaterPercent, years, returnPercent }) {
+  const grown = futureValueOfYearly(yearly, returnPercent, years);
+  const traditional = retirementRound(grown * (1 - taxLaterPercent / 100));
+  const roth = retirementRound(grown * (1 - taxNowPercent / 100));
+  const half = retirementRound((traditional + roth) / 2);
+  const winner = Math.abs(traditional - roth) < 1 ? "tie" : traditional > roth ? "traditional" : "roth";
+  return { traditional, roth, half, winner, difference: retirementRound(Math.abs(traditional - roth)), taxSavedNowEachYear: retirementRound(yearly * taxNowPercent / 100) };
+}
+
+if (typeof module !== "undefined") module.exports = { MIX_BUCKETS, mixOutlook, stocksShareOfHoldings, futureValueOfYearly, pretaxOrRoth, RETIREMENT_WITHDRAW_RATE, ageOn, dateAtAge, retirementYearlyAmounts, projectRetirement, ageReachingGoal, percentNeededForGoal };
