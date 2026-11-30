@@ -149,17 +149,21 @@ const rothTool = {
   teaser: () => "Which one leaves you more",
   startState: (settings) => {
     const picture = retirementPicture(settings);
-    return { yearly: Math.round(picture.amounts.you) || 6000, years: Math.max(1, Math.round(picture.months / 12)) || 30, returnPercent: picture.plan.return_percent || 7, taxNow: 22, taxLater: 12 };
+    const startPercent = picture.amounts.percentOfPay || (picture.plan.mode !== "amount" && picture.plan.percent) || 6;
+    return { percent: Math.round(startPercent), yearly: Math.round(picture.amounts.you) || 6000, years: Math.max(1, Math.round(picture.months / 12)) || 30, returnPercent: picture.plan.return_percent || 7, taxNow: 22, taxLater: 12 };
   },
   controls: (settings, state) => `<div class="tool-section-title">Your tax rate now</div>${plannerChips("taxNow", TAX_RATE_CHOICES, state.taxNow)}
     <div class="tool-section-title">Your tax rate in retirement (a guess)</div>${plannerChips("taxLater", TAX_RATE_CHOICES, state.taxLater)}
-    <div class="tool-section-title">From your paycheck a year</div><div class="add-pay-money roth-yearly"><i>$</i><input type="number" inputmode="decimal" value="${state.yearly}" data-tool-input="yearly"></div>`,
+    ${rothContributionControlsHtml(settings, state)}`,
   result: (settings, state) => {
-    const result = pretaxOrRoth({ yearly: Number(state.yearly) || 0, taxNowPercent: Number(state.taxNow), taxLaterPercent: Number(state.taxLater), years: Number(state.years), returnPercent: Number(state.returnPercent) });
+    const paycheck = rothPaycheckAmounts(settings, state);
+    const result = pretaxOrRoth({ yearly: paycheck ? paycheck.you : Number(state.yearly) || 0, taxNowPercent: Number(state.taxNow), taxLaterPercent: Number(state.taxLater), years: Number(state.years), returnPercent: Number(state.returnPercent) });
     const widest = Math.max(result.traditional, result.roth, 1);
     const bar = (label, amount, color, isWinner) => `<div class="report-row${isWinner ? " is-winner" : ""}"><span>${label}${isWinner ? " <em>more</em>" : ""}</span><b>${retireDollars(amount)}</b><i style="width:${Math.max(3, Math.round((amount / widest) * 100))}%;background:${color}"></i></div>`;
     const headline = result.winner === "tie" ? "About the same either way" : result.winner === "roth" ? `Roth leaves you about ${retireDollars(result.difference)} more` : `Pre-tax leaves you about ${retireDollars(result.difference)} more`;
-    return `<div class="tool-hero"><div class="tool-hero-label">After tax, in ${state.years} years</div><div class="tool-hero-big roth-headline">${headline}</div></div>
+    const paycheckLine = paycheck ? `<div class="report-pair"><span>${state.percent}% \u2248 <b>${retireDollars(paycheck.perCheckYou)}</b> a paycheck</span><span><b>${retireDollars(paycheck.you)}</b> a year</span></div>` : "";
+    const matchLine = paycheck && paycheck.match > 0 ? `<div class="tool-note">&#127873; Your employer adds about <b>${retireDollars(paycheck.match)}</b> a year on top. That always goes in pre-tax, whichever you pick.</div>` : "";
+    return `<div class="tool-hero"><div class="tool-hero-label">After tax, in ${state.years} years</div><div class="tool-hero-big roth-headline">${headline}</div>${paycheckLine}</div>${matchLine}
       ${bar("Pre-tax (traditional)", result.traditional, "#5aa2ff", result.winner === "traditional")}
       ${bar("Roth (after-tax)", result.roth, "#4ade80", result.winner === "roth")}
       ${bar("Half and half", result.half, "#a78bfa", false)}
@@ -167,6 +171,22 @@ const rothTool = {
       <div class="small tool-note">Grows ${state.returnPercent}% a year for ${state.years} years (from this tab). An employer match always goes in pre-tax. Roth IRAs have income limits; a Roth 401(k) does not. Not tax or financial advice.</div>`;
   },
 };
+
+// A % of each paycheck when your salary is known (About you on this tab); otherwise a yearly amount to type.
+function rothPaycheckAmounts(settings, state) {
+  const picture = retirementPicture(settings);
+  if (!(picture.salary.amount > 0)) return null;
+  return retirementYearlyAmounts({ salary: picture.salary.amount, checksPerYear: picture.checksPerYear, mode: "percent", percent: Number(state.percent) || 0, matchRate: picture.retirement.match_rate || 0, matchUpTo: picture.retirement.match_up_to || 0 });
+}
+
+function rothContributionControlsHtml(settings, state) {
+  if (!rothPaycheckAmounts(settings, state)) {
+    return `<div class="tool-section-title">From your paycheck a year</div><div class="add-pay-money roth-yearly"><i>$</i><input type="number" inputmode="decimal" value="${state.yearly}" data-tool-input="yearly"></div>
+      <div class="small tool-note">Add your salary under About you on this tab to use a % of each paycheck instead.</div>`;
+  }
+  return `<div class="tool-section-title">Of each paycheck</div>${plannerChips("percent", [[3, "3%"], [6, "6%"], [10, "10%"], [15, "15%"]], state.percent)}
+    <div class="mix-slider"><span>1%</span><input type="range" min="1" max="30" step="1" value="${state.percent}" data-tool-input="percent"><span>30%</span></div>`;
+}
 
 // ---- Year in review: swipe through a few calm cards ----
 function openYearInReview(year) {
