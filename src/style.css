@@ -2251,3 +2251,27 @@ html[data-style="classic"] :is(.retire-badge) { width: 10px; height: 10px; borde
 .answer-lead { margin: 0 2px 10px; opacity: 0.75; }
 .overtime-sheet-body #overtime-form { margin: 0; padding: 0; background: none; border: 0; }
 .overtime-sheet-body #overtime-result:not(:empty) { margin-top: 12px; }
+
+/* ---- Earnings: Where your paycheck goes */
+.paysplit { display: grid; gap: 12px; padding: 16px; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.paysplit-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
+.paysplit-head > div { display: grid; gap: 2px; }
+.paysplit-head b { font-size: 30px; font-weight: 700; color: #34d399; line-height: 1.1; }
+.paysplit-gross { text-align: right; }
+.paysplit-gross b { font-size: 17px; color: var(--main-text); }
+.paysplit-bar { display: flex; gap: 2px; height: 12px; border-radius: 999px; overflow: hidden; }
+.paysplit-bar i { min-width: 3px; }
+.paysplit-rows { display: grid; }
+.paysplit-row { border-top: 1px solid rgb(var(--ink) / 0.07); }
+.paysplit-row summary { display: grid; grid-template-columns: 10px 1fr auto 46px; align-items: center; gap: 10px; padding: 11px 0; list-style: none; cursor: pointer; }
+.paysplit-row summary::-webkit-details-marker { display: none; }
+.paysplit-row summary i { width: 10px; height: 10px; border-radius: 50%; }
+.paysplit-row summary b { font-weight: 600; }
+.paysplit-row summary em, .paysplit-line em { font-style: normal; text-align: right; color: rgb(var(--ink) / 0.5); font-size: 12px; }
+.paysplit-more { display: grid; gap: 6px; padding: 0 0 12px 20px; }
+.paysplit-line { display: grid; grid-template-columns: 1fr auto 86px; gap: 8px; font-size: 13px; }
+.paysplit-line.is-match span, .paysplit-line.is-match b { color: #4ade80; }
+.paysplit-mix { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.paysplit-chip { padding: 3px 9px; border-radius: 999px; font-size: 12px; background: color-mix(in srgb, #a78bfa 14%, transparent); }
+.paysplit-link { justify-self: start; padding: 4px 0; border: 0; background: none; color: var(--accent); font-size: 13px; font-weight: 600; }
+.paysplit-empty { display: grid; gap: 10px; padding: 16px; font-size: 14px; }

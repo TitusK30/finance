@@ -169,8 +169,8 @@ const PAGE_BLOCKS = {
   todo: { holder: "page-todo", names: { calendar: "Calendar", key: "Color key", list: "Tasks" }, looks: { calendar: ["&#128197;", "#5aa2ff"], key: ["&#127912;", "#fbbf24"], list: ["&#9989;", "#4ade80"] } },
   budget: { holder: "budget-blocks", page: "page-budget", names: { left: "Left to spend", budgets: "Budgets", plan: "Plan my budgets", canbuy: "Can I buy it?", saveup: "Save up for it", wishlist: "Wishlist" },
     looks: { left: ["&#128176;", "#7fe3bb"], budgets: ["&#128203;", "#8b9cf7"], plan: ["&#10024;", "#a78bfa"], canbuy: ["&#128161;", "#5aa2ff"], saveup: ["&#128055;", "#2dd4bf"], wishlist: ["&#127873;", "#f472b6"] } },
-  earnings: { holder: "earnings-blocks", page: "page-earnings", names: { earned: "Earned this month", next: "Next paycheck", history: "Earnings history", otworked: "Overtime worked", questions: "Questions", pto: "Time off" },
-    looks: { earned: ["&#128176;", "#34d399"], next: ["&#128197;", "#5aa2ff"], history: ["&#128202;", "#7fe3bb"], otworked: ["&#9201;", "#4ade80"], questions: ["&#128172;", "#818cf8"], pto: ["&#127796;", "#38bdf8"] } },
+  earnings: { holder: "earnings-blocks", page: "page-earnings", names: { earned: "Earned this month", next: "Next paycheck", paysplit: "Where your paycheck goes", history: "Earnings history", otworked: "Overtime worked", questions: "Questions", pto: "Time off" },
+    looks: { earned: ["&#128176;", "#34d399"], next: ["&#128197;", "#5aa2ff"], paysplit: ["&#129534;", "#a78bfa"], history: ["&#128202;", "#7fe3bb"], otworked: ["&#9201;", "#4ade80"], questions: ["&#128172;", "#818cf8"], pto: ["&#127796;", "#38bdf8"] } },
   goals: { holder: "page-goals", names: { goals: "Savings goals", money: "Money coming and going", bydate: "Finish by a date", setamount: "Save a set amount" },
     looks: { goals: ["&#127919;", "#4ade80"], money: ["&#128176;", "#fbbf24"], bydate: ["&#127937;", "#5aa2ff"], setamount: ["&#128184;", "#a78bfa"] } },
   hsa: { holder: "page-hsa", names: { balance: "Balance and numbers", projection: "Projected balance", money: "Money coming and going" },
@@ -180,7 +180,18 @@ const PAGE_BLOCKS = {
 };
 
 function pageLayoutOf(settings, pageKey) {
-  return blockLayoutOf((settings.page_layouts || {})[pageKey], PAGE_BLOCKS[pageKey].names);
+  const saved = (settings.page_layouts || {})[pageKey];
+  const layout = blockLayoutOf(saved, PAGE_BLOCKS[pageKey].names);
+  // A block added after you saved your order goes right after its default neighbor, not to the bottom.
+  const savedOrder = ((saved || {}).order || []);
+  if (!savedOrder.length) return layout;
+  const defaultOrder = Object.keys(PAGE_BLOCKS[pageKey].names);
+  for (const newKey of defaultOrder.filter((key) => !savedOrder.includes(key))) {
+    layout.order = layout.order.filter((key) => key !== newKey);
+    const neighbor = defaultOrder[defaultOrder.indexOf(newKey) - 1];
+    layout.order.splice(neighbor ? layout.order.indexOf(neighbor) + 1 : 0, 0, newKey);
+  }
+  return layout;
 }
 
 // Puts the page's blocks in your order, hides the ones you switched off, and keeps the Customize button last.

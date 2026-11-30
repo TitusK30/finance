@@ -62,4 +62,37 @@ function workdaysBetween(startDate, endDate) {
   return count;
 }
 
-if (typeof module !== "undefined") module.exports = { payRates, workCost, daysBetweenDates, saveUpByAmount, saveUpByDate, monthsToReach, workdaysBetween };
+// Where a paycheck goes. Gross pay = what you chose to take out (retirement, HSA, insurance, other) + withheld + take-home.
+// Withheld is worked out (gross - chosen - take-home), so no tax tables are needed. Tax lines you type split it; the rest stays "Other withheld".
+function paycheckBreakdown({ gross, takeHome, deductions = [], taxes = [] }) {
+  const cents = (amount) => Math.round((Number(amount) || 0) * 100) / 100;
+  if (!(gross > 0) || !(takeHome > 0)) return null;
+  const chosen = deductions.filter((item) => item.amount > 0).map((item) => ({ ...item, amount: cents(item.amount) }));
+  const chosenTotal = cents(chosen.reduce((sum, item) => sum + item.amount, 0));
+  const withheld = cents(gross - chosenTotal - takeHome);
+  const typedTaxes = taxes.filter((line) => line.amount > 0).map((line) => ({ ...line, amount: cents(line.amount) }));
+  const typedTaxTotal = cents(typedTaxes.reduce((sum, line) => sum + line.amount, 0));
+  const otherWithheld = cents(withheld - typedTaxTotal);
+  const taxLines = typedTaxes.length && otherWithheld >= 0.5 ? [...typedTaxes, { key: "other", label: "Other withheld", amount: otherWithheld }] : typedTaxes;
+  const share = (amount) => Math.round((amount / gross) * 1000) / 10;
+  const groups = [{ key: "takehome", amount: cents(takeHome), items: [] }, { key: "withheld", amount: Math.max(0, withheld), items: taxLines }];
+  for (const item of chosen) {
+    let group = groups.find((entry) => entry.key === item.group);
+    if (!group) { group = { key: item.group, amount: 0, items: [] }; groups.push(group); }
+    group.amount = cents(group.amount + item.amount);
+    group.items.push(item);
+  }
+  for (const group of groups) group.share = share(group.amount);
+  const problem = withheld < 0 ? "over" : typedTaxTotal > withheld + 0.5 ? "taxes" : null;
+  return { gross: cents(gross), takeHome: cents(takeHome), withheld, chosenTotal, keepPercent: share(takeHome), groups: groups.filter((group) => group.amount > 0), problem };
+}
+
+// "401k 80, Roth IRA 20" -> [{name: "401k", percent: 80}, {name: "Roth IRA", percent: 20}]. The last number in each part is the percent.
+function parsePercentList(text) {
+  return String(text || "").split(",").map((part) => part.trim()).filter(Boolean).map((part) => {
+    const found = part.match(/^(.*?)[\s:]*(\d+(?:\.\d+)?)\s*%?$/);
+    return found && found[1].trim() ? { name: found[1].trim(), percent: Number(found[2]) } : null;
+  }).filter((entry) => entry && entry.percent > 0);
+}
+
+if (typeof module !== "undefined") module.exports = { paycheckBreakdown, parsePercentList, payRates, workCost, daysBetweenDates, saveUpByAmount, saveUpByDate, monthsToReach, workdaysBetween };

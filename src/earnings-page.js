@@ -25,6 +25,7 @@ function showEarningsPage(settings) {
     ? `${yearMonth !== todayText().slice(0, 7) ? `<button class="earnings-back" data-earnings-month="">&#8249; Back to this month</button>` : ""}${earnedTileHtml(settings, store, yearMonth)}`
     : `<div class="tile small">Earned this month fills in from your bank. Until then, add an upcoming paycheck on Home.</div>`;
   document.getElementById("earnings-next").innerHTML = nextPaycheckHtml(settings);
+  document.getElementById("earnings-paysplit").innerHTML = paysplitHtml(settings);
   const months = hasBank ? earningsByMonth(settings, store) : [];
   document.getElementById("earnings-history").innerHTML = months.length > 1 ? earningsHistoryHtml(months, yearMonth) : "";
   document.getElementById("earnings-overtime-worked").innerHTML = hasBank ? overtimeWorkedHtml(settings, paycheckPicture(settings, store)) : "";
@@ -276,4 +277,123 @@ document.addEventListener("click", (event) => {
     <div class="answer-body">${earningsAnswers[key]}</div><div class="choice-list filter-actions"><button class="choice-button is-wide" data-answer-close><b>Done</b></button></div></div>`;
   cover.addEventListener("click", (closeEvent) => { if (closeEvent.target === cover || closeEvent.target.closest("[data-answer-close]")) cover.remove(); });
   document.getElementById("page-earnings").appendChild(cover); // inside the page so the answer styles apply
+});
+
+// ---- Where your paycheck goes: gross pay split into take-home, withheld (worked out), retirement, HSA, insurance and other.
+// Typed once in settings.paycheck_breakdown; take-home is your regular paycheck. Not tax advice: withheld is simply what is left.
+const PAYSPLIT_LOOKS = { takehome: ["Take-home", "#34d399"], withheld: ["Withheld", "#94a3b8"], retirement: ["Retirement", "#a78bfa"], hsa: ["HSA", "#38bdf8"], insurance: ["Insurance", "#fbbf24"], other: ["Other", "#f472b6"] };
+
+function paycheckBreakdownOf(settings) {
+  const details = settings.paycheck_breakdown || {};
+  const checksPerYear = paychecksPerYear(settings.paycheck || {});
+  const salary = retirementSalary(settings).amount;
+  const gross = details.gross > 0 ? details.gross : salary ? Math.round((salary / checksPerYear) * 100) / 100 : 0;
+  const ofGross = (percent) => (gross * (Number(percent) || 0)) / 100;
+  const deductions = [
+    { key: "pretax", group: "retirement", label: `Pre-tax retirement ${details.pretax_percent || 0}%`, amount: ofGross(details.pretax_percent) },
+    { key: "roth", group: "retirement", label: `Roth ${details.roth_percent || 0}%`, amount: ofGross(details.roth_percent) },
+    { key: "hsa", group: "hsa", label: "HSA", amount: details.hsa },
+    { key: "health", group: "insurance", label: "Health", amount: details.health },
+    { key: "dental", group: "insurance", label: "Dental", amount: details.dental },
+    { key: "vision", group: "insurance", label: "Vision", amount: details.vision },
+    { key: "otherpre", group: "other", label: "Other before tax", amount: details.other_pretax },
+    { key: "otherafter", group: "other", label: "Other after tax", amount: details.other_after_tax },
+  ];
+  const taxes = [["federal", "Federal"], ["state", "State"], ["social_security", "Social Security"], ["medicare", "Medicare"]].map(([key, label]) => ({ key, label, amount: details[key] }));
+  const breakdown = paycheckBreakdown({ gross, takeHome: regularPayOf(settings), deductions, taxes });
+  const retirement = settings.retirement || {};
+  const totalPercent = (Number(details.pretax_percent) || 0) + (Number(details.roth_percent) || 0);
+  const match = gross && totalPercent ? retirementYearlyAmounts({ salary: gross * checksPerYear, checksPerYear, mode: "percent", percent: totalPercent, matchRate: retirement.match_rate || 0, matchUpTo: retirement.match_up_to || 0 }).perCheckMatch : 0;
+  return { details, gross, grossFrom: details.gross > 0 ? "typed" : salary ? "salary" : "none", checksPerYear, breakdown, match };
+}
+
+function paysplitHtml(settings) {
+  const picture = paycheckBreakdownOf(settings);
+  const { breakdown, details, checksPerYear } = picture;
+  const title = `<h2 class="budget-section-title">Where your paycheck goes</h2>`;
+  if (!breakdown) return `${title}<div class="tile paysplit-empty" data-item-hold="paysplit:0"><span>${regularPayOf(settings) ? "Add your pay before taxes to see where every dollar goes." : "Add your take-home pay first (hold Next paycheck)."}</span>
+    ${regularPayOf(settings) ? `<button class="add-dashed" data-paysplit-edit="pay">+ Add my paycheck details</button>` : ""}</div>`;
+  const dollars = (amount) => formatMoney(amount);
+  const yearly = (amount) => "$" + Math.round(amount * checksPerYear).toLocaleString("en-US");
+  const bar = breakdown.groups.map((group) => `<i style="flex:${group.amount};background:${PAYSPLIT_LOOKS[group.key][1]}"></i>`).join("");
+  const line = (label, amount) => `<div class="paysplit-line"><span>${escapeHtml(label)}</span><b>${dollars(amount)}</b><em>${yearly(amount)} a yr</em></div>`;
+  const moreFor = (group) => {
+    if (group.key === "takehome") return `<div class="small">Your regular paycheck from the bank (no overtime). ${yearly(group.amount)} a year.</div>`;
+    if (group.key === "withheld") return (group.items.length ? group.items.map((item) => line(item.label, item.amount)).join("") : `<div class="small">Taxes and anything else your employer keeps: gross minus everything else. ${yearly(group.amount)} a year.</div>`)
+      + `<button class="paysplit-link" data-paysplit-edit="taxes">${group.items.length ? "Change the split" : "Split it (federal, state, ...)"}</button>`;
+    let html = group.items.map((item) => line(item.label, item.amount)).join("");
+    if (group.key === "retirement") {
+      if (picture.match > 0) html += `<div class="paysplit-line is-match"><span>+ Work adds</span><b>${dollars(picture.match)}</b><em>${yearly(picture.match)} a yr</em></div>`;
+      const accounts = details.accounts || [], funds = details.funds || [];
+      if (accounts.length) html += `<div class="paysplit-mix"><span class="small">Accounts</span>${accounts.map((entry) => `<span class="paysplit-chip">${escapeHtml(entry.name)} ${entry.percent}%</span>`).join("")}</div>`;
+      if (funds.length) html += `<div class="paysplit-mix"><span class="small">Funds</span>${funds.map((entry) => `<span class="paysplit-chip">${escapeHtml(entry.name)} ${entry.percent}%</span>`).join("")}</div>`;
+      html += `<button class="paysplit-link" data-paysplit-edit="retire">${accounts.length || funds.length ? "Change accounts and funds" : "Add accounts and funds"}</button>`;
+    }
+    return html;
+  };
+  const rows = breakdown.groups.map((group) => `<details class="paysplit-row"><summary><i style="background:${PAYSPLIT_LOOKS[group.key][1]}"></i><span>${PAYSPLIT_LOOKS[group.key][0]}</span><b>${dollars(group.amount)}</b><em>${group.share}%</em></summary><div class="paysplit-more">${moreFor(group)}</div></details>`).join("");
+  const problem = breakdown.problem === "over" ? "Your items add up to more than gross minus take-home. Check the numbers."
+    : breakdown.problem === "taxes" ? "The tax lines add up to more than what is withheld. Check them." : "";
+  return `${title}<div class="tile paysplit" data-item-hold="paysplit:0">
+    <div class="paysplit-head"><div><span class="small">You keep</span><b>${breakdown.keepPercent}%</b></div><div class="paysplit-gross"><span class="small">of a typical paycheck${picture.grossFrom === "salary" ? " (from salary)" : ""}</span><b>${dollars(breakdown.gross)}</b></div></div>
+    <div class="paysplit-bar">${bar}</div>
+    ${problem ? `<div class="editor-error">${problem}</div>` : ""}
+    <div class="paysplit-rows">${rows}</div>
+    <div class="small pay-next-hint">Tap a line for more. Hold to change your numbers.</div></div>`;
+}
+
+async function editPaycheckDetails(part) {
+  if (!part) part = await askChoice("Paycheck details", [
+    { title: "Pay and deductions", detail: "gross, retirement %, HSA, insurance", value: "pay", wide: true },
+    { title: "Split withheld", detail: "federal, state, Social Security, Medicare", value: "taxes", wide: true },
+    { title: "Retirement accounts and funds", detail: "where your % goes", value: "retire", wide: true },
+  ], "category-picker");
+  if (!part) return;
+  const settings = loadSettings();
+  const details = settings.paycheck_breakdown || {};
+  const picture = paycheckBreakdownOf(settings);
+  const done = (message) => { settings.paycheck_breakdown = details; if (saveSettings(settings) !== false) { showEverything(); showToast(message); } };
+  const keep = (values, keys) => { for (const key of keys) { if (values[key] > 0) details[key] = Math.round(values[key] * 100) / 100; else delete details[key]; } };
+  if (part === "pay") {
+    const money = (id, label) => ({ id, label, isMoney: true, value: details[id] ?? "" });
+    openSetupItemSheet({ title: "Pay and deductions", icon: "&#129534;", accent: "#a78bfa", saveLabel: "Save", fields: [
+      { id: "gross", label: "Gross pay per paycheck, before anything comes out ($)", isMoney: true, placeholder: picture.grossFrom === "salary" ? `${formatMoney(picture.gross)} from your salary` : "from your pay stub", value: details.gross ?? "" },
+      { id: "pretax_percent", label: "Pre-tax retirement (% of gross)", isMoney: true, placeholder: "for example 6", value: details.pretax_percent ?? "" },
+      { id: "roth_percent", label: "Roth retirement (% of gross)", isMoney: true, placeholder: "0", value: details.roth_percent ?? "" },
+      money("hsa", "HSA per paycheck ($)"), money("health", "Health insurance ($)"), money("dental", "Dental ($)"), money("vision", "Vision ($)"),
+      money("other_pretax", "Other before tax ($, optional)"), money("other_after_tax", "Other after tax ($, optional)"),
+    ], save: (values) => {
+      if (values.pretax_percent > 100 || values.roth_percent > 100) return "Percents go up to 100.";
+      keep(values, ["gross", "pretax_percent", "roth_percent", "hsa", "health", "dental", "vision", "other_pretax", "other_after_tax"]);
+    } }, () => done("Paycheck details saved."));
+  } else if (part === "taxes") {
+    // Social Security (6.2%) and Medicare (1.45%) skip HSA and insurance taken out through work, but not pre-tax retirement.
+    const ficaPay = Math.max(0, picture.gross - (details.hsa || 0) - (details.health || 0) - (details.dental || 0) - (details.vision || 0));
+    const guess = (rate) => picture.gross ? `about ${formatMoney(ficaPay * rate)}` : "";
+    openSetupItemSheet({ title: "Split withheld", icon: "&#127963;", accent: "#94a3b8", fields: [
+      { id: "federal", label: "Federal income tax ($)", isMoney: true, placeholder: "from your pay stub", value: details.federal ?? "" },
+      { id: "state", label: "State income tax ($, blank if none)", isMoney: true, value: details.state ?? "" },
+      { id: "social_security", label: "Social Security ($)", isMoney: true, placeholder: guess(0.062), value: details.social_security ?? "" },
+      { id: "medicare", label: "Medicare ($)", isMoney: true, placeholder: guess(0.0145), value: details.medicare ?? "" },
+    ], save: (values) => { keep(values, ["federal", "state", "social_security", "medicare"]); } }, () => done("Withheld split saved. Blanks stay in one line."));
+  } else {
+    const listText = (list) => (list || []).map((entry) => `${entry.name} ${entry.percent}`).join(", ");
+    openSetupItemSheet({ title: "Retirement split", icon: "&#127793;", accent: "#a78bfa", fields: [
+      { id: "accounts", label: "Accounts and % of what you put in (commas)", placeholder: "for example: 401k 80, Roth IRA 20", value: listText(details.accounts) },
+      { id: "funds", label: "Funds and % (commas)", placeholder: "for example: Target 2060 70, Bond index 30", value: listText(details.funds) },
+    ], save: (values) => {
+      const accounts = parsePercentList(values.accounts), funds = parsePercentList(values.funds);
+      for (const [list, word] of [[accounts, "Accounts"], [funds, "Funds"]]) {
+        const total = list.reduce((sum, entry) => sum + entry.percent, 0);
+        if (list.length && Math.abs(total - 100) > 0.5) return `${word} add up to ${total}%, not 100%.`;
+      }
+      if (accounts.length) details.accounts = accounts; else delete details.accounts;
+      if (funds.length) details.funds = funds; else delete details.funds;
+    } }, () => done("Retirement split saved."));
+  }
+}
+
+document.addEventListener("click", (event) => {
+  const editButton = event.target.closest("[data-paysplit-edit]");
+  if (editButton) editPaycheckDetails(editButton.dataset.paysplitEdit);
 });

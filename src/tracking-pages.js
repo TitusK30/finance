@@ -373,6 +373,7 @@ function editTrackedItem(holdKey) {
   const position = Number(positionText);
   if (kind === "wish") { editWish(position); return; } // Budget tab wishlist (budget-page.js)
   if (kind === "paycheck") { editUsualPay(); return; } // Earnings tab (earnings-page.js)
+  if (kind === "paysplit") { editPaycheckDetails(); return; } // Earnings tab: Where your paycheck goes
   const settings = loadSettings();
   if (!settings) return;
   const editors = {
