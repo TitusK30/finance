@@ -650,6 +650,8 @@ const RELAY_ADDRESS_KEY = "finance_relay_address";
 const RELAY_APP_KEY_KEY = "finance_relay_key";
 const BEFORE_REFRESH_KEY = "finance_os_before_refresh";
 const LAST_REFRESH_KEY = "finance_last_refresh_ms";
+const ALWAYS_LIVE_BALANCES_KEY = "finance_always_live_balances"; // "off" = back to one live balance a day; anything else = live on every refresh (free while on Plaid's trial logins)
+function alwaysLiveBalances() { return localStorage.getItem(ALWAYS_LIVE_BALANCES_KEY) !== "off"; }
 const LAST_LIVE_BALANCE_DAY_KEY = "finance_last_live_balance_day"; // live balances are billed per call, so only the first refresh of a day asks for them
 const AUTO_REFRESH_AFTER_MINUTES = 30;
 
@@ -690,7 +692,7 @@ async function refreshFromBank(quiet = false) {
   if (!relayAddress || !relayAppKey) { if (!quiet) say("Bank linking is optional. To turn it on, connect to the relay in Settings (the README has the steps)."); return; }
   if (!quiet) say("Refreshing...");
   let refresh;
-  const wantsLiveBalances = localStorage.getItem(LAST_LIVE_BALANCE_DAY_KEY) !== todayText();
+  const wantsLiveBalances = alwaysLiveBalances() || localStorage.getItem(LAST_LIVE_BALANCE_DAY_KEY) !== todayText();
   try {
     const response = await fetch(relayAddress.replace(/\/$/, "") + "/refresh" + (wantsLiveBalances ? "?live=1" : ""), { headers: { "x-finance-key": relayAppKey } });
     refresh = await response.json();
@@ -792,6 +794,14 @@ async function openLinkedLogins() {
 }
 
 document.getElementById("linked-logins-button").addEventListener("click", openLinkedLogins);
+const liveBalancesLabel = document.getElementById("live-balances-label");
+function showLiveBalancesLabel() { liveBalancesLabel.textContent = "Live balances every refresh: " + (alwaysLiveBalances() ? "On" : "Off"); }
+showLiveBalancesLabel();
+document.getElementById("live-balances-button").addEventListener("click", () => {
+  localStorage.setItem(ALWAYS_LIVE_BALANCES_KEY, alwaysLiveBalances() ? "off" : "on");
+  showLiveBalancesLabel();
+  showToast(alwaysLiveBalances() ? "Every refresh now asks your bank for live balances" : "Only the first refresh each day is live");
+});
 
 // The swipe's Remove presses this hidden control. Removing can't be undone without linking again, so it asks first.
 document.addEventListener("click", async (event) => {
