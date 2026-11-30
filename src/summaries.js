@@ -186,7 +186,7 @@ function cardUtilizationPlan(settings, cardKey, targetPercent) {
   const card = settings.credit_cards[cardKey];
   const asOfDate = settings.starting_balances.as_of_date;
   const closeDate = nextStatementCloseDate(card, asOfDate);
-  const openStatement = card.balances_by_statement.find((statement) => statement.still_accumulating);
+  const openStatement = (card.balances_by_statement || []).find((statement) => statement.still_accumulating);
   const openBalanceNow = openStatement ? openStatement.amount : 0;
   const comingCharges = cardChargesBetween(settings, cardKey, asOfDate, closeDate);
   const comingTotal = comingCharges.reduce((total, charge) => roundMoney(total + charge.amount), 0);
@@ -200,7 +200,8 @@ function cardUtilizationPlan(settings, cardKey, targetPercent) {
     comingCharges,
     comingTotal,
     projectedStatement,
-    projectedPercent: roundMoney((projectedStatement / card.credit_limit) * 100),
+    limitIsMissing: !(card.credit_limit > 0),
+    projectedPercent: card.credit_limit > 0 ? roundMoney((projectedStatement / card.credit_limit) * 100) : 0,
     targetAmount,
     spendRoom: roundMoney(Math.max(0, targetAmount - projectedStatement)),
     payDownNeeded: roundMoney(Math.max(0, projectedStatement - targetAmount)),

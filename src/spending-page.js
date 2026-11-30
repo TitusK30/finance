@@ -390,7 +390,7 @@ function byCardAnswerHtml(rows) {
   if (!rows.length) return "";
   const biggest = rows[0].total;
   const total = rows.reduce((sum, row) => sum + row.total, 0);
-  return `<div class="answer-headline">Most went on <b>${escapeHtml(rows[0].name)}</b>: ${Math.round((rows[0].total / total) * 100)}% of the month.</div>` +
+  return `<div class="answer-headline">Most went on <b>${escapeHtml(rows[0].name)}</b>: ${total > 0 ? Math.round((rows[0].total / total) * 100) : 0}% of the month.</div>` +
     rows.map((row, position) => `<div class="versus-row" style="--versus-color:${REWARD_COLORS[position % REWARD_COLORS.length]}"><div class="versus-label"><span>${escapeHtml(row.name)}</span><b>${formatMoney(row.total)}</b></div><div class="versus-track"><i style="width:${Math.max(1.5, (row.total / biggest) * 100)}%"></i></div></div>`).join("") +
     `<div class="small insight-foot">Everything charged to each card or paid from each account, bills included.</div>`;
 }

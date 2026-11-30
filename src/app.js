@@ -29,13 +29,29 @@ function todayText() {
   return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
 
+const DAMAGED_SETTINGS_KEY = "finance_settings_damaged_copy"; // a copy of unreadable saved settings, kept so nothing is lost
+
 function loadSettings() {
   const savedText = localStorage.getItem(STORAGE_KEY);
-  return savedText ? addMissingExtraSettings(JSON.parse(savedText)) : null;
+  if (!savedText) return null;
+  try {
+    return addMissingExtraSettings(JSON.parse(savedText));
+  } catch (error) {
+    // Unreadable (for example cut short by a full phone): keep a copy, then start like a fresh phone instead of a blank screen.
+    try { localStorage.setItem(DAMAGED_SETTINGS_KEY, savedText); } catch (copyError) { /* nothing more to do */ }
+    return null;
+  }
 }
 
+// Returns false when the phone's storage is full, so an edit is never lost without a word.
 function saveSettings(settings) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    return true;
+  } catch (error) {
+    if (typeof showToast === "function") showToast("Not saved: this phone's storage for the app is full.");
+    return false;
+  }
 }
 
 // The four balances, each with a green or red triangle for the change since the last day the app saw.
@@ -685,7 +701,21 @@ async function connectToRelay() {
   }
 }
 
+let refreshIsRunning = false; // two quick taps must not run two refreshes over the same transaction cursors
+
 async function refreshFromBank(quiet = false) {
+  if (refreshIsRunning) return;
+  refreshIsRunning = true;
+  try { await refreshFromBankOnce(quiet); } finally { refreshIsRunning = false; }
+}
+
+// A dropped connection or a blocked answer reaches the app as a bare "Load failed"; say what to check instead.
+function refreshErrorText(error) {
+  const isUnreachable = error instanceof TypeError || error instanceof SyntaxError;
+  return isUnreachable ? "Could not reach your relay. Check your connection, the relay address, and ALLOWED_ORIGIN in Cloudflare." : error.message;
+}
+
+async function refreshFromBankOnce(quiet) {
   const say = (text) => { document.getElementById("refresh-note").textContent = text; document.getElementById("data-status").textContent = text; };
   const relayAddress = localStorage.getItem(RELAY_ADDRESS_KEY);
   const relayAppKey = localStorage.getItem(RELAY_APP_KEY_KEY);
@@ -698,7 +728,7 @@ async function refreshFromBank(quiet = false) {
     refresh = await response.json();
     if (!response.ok) throw new Error(refresh.error);
     if (wantsLiveBalances) localStorage.setItem(LAST_LIVE_BALANCE_DAY_KEY, todayText());
-  } catch (error) { if (!quiet) say("Refresh failed: " + error.message); return; }
+  } catch (error) { if (!quiet) say("Refresh failed: " + refreshErrorText(error)); return; }
 
   // Transactions come in a second call. If it fails, balances still refresh and pending falls back to the bank's available credit.
   let transactionStore = loadTransactionStore();

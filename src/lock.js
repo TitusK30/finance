@@ -25,7 +25,7 @@ if (typeof document !== "undefined") {
   let pendingRequest = null;
   let typedDigits = "";
 
-  const readSavedPin = () => JSON.parse(localStorage.getItem(PIN_STORAGE_KEY) || "null");
+  const readSavedPin = () => { try { return JSON.parse(localStorage.getItem(PIN_STORAGE_KEY) || "null"); } catch (error) { return null; } };
 
   // Phone-style number pad: 1-9, then a gap, 0, and the Delete / Cancel key in the last corner.
   for (const digit of [1, 2, 3, 4, 5, 6, 7, 8, 9, null, 0]) {
