@@ -2447,3 +2447,4 @@ a.setup-row, label.setup-row { text-decoration: none; color: var(--main-text); }
 .start-here-head > span { flex: 1; }
 #page-settings .setup-row[hidden], #page-settings .setup-list[hidden] { display: none; }
 .setup-row .row-icon { --row-color: inherit; }
+#start-here[hidden], .start-here[hidden] { display: none; }
