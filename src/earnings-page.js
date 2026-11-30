@@ -27,7 +27,61 @@ function showEarningsPage(settings) {
   document.getElementById("earnings-next").innerHTML = nextPaycheckHtml(settings);
   const months = hasBank ? earningsByMonth(settings, store) : [];
   document.getElementById("earnings-history").innerHTML = months.length > 1 ? earningsHistoryHtml(months, yearMonth) : "";
+  document.getElementById("earnings-overtime-worked").innerHTML = hasBank ? overtimeWorkedHtml(settings, paycheckPicture(settings, store)) : "";
   document.getElementById("earnings-questions").innerHTML = hasBank ? earningsQuestionsHtml(settings, store, months) : "";
+}
+
+// ---- Paychecks and overtime. Only your employer's paychecks count here (not interest or refunds): see payrollPaychecks.
+// Regular pay = paycheck.regular_take_home_amount (your check with no overtime), else your usual take-home.
+function regularPayOf(settings) {
+  return settings.paycheck.regular_take_home_amount || settings.paycheck.usual_take_home_amount || 0;
+}
+
+function paycheckPicture(settings, store) {
+  const thisMonth = todayText().slice(0, 7);
+  const deposits = payDeposits(store, settings, () => true).map((deposit) => ({ date: deposit.date, amount: -deposit.amount, text: `${deposit.merchant_name || ""} ${deposit.name || ""}`, pending: deposit.pending }));
+  const usualPay = regularPayOf(settings);
+  const paychecks = payrollPaychecks(deposits, usualPay, settings.paycheck.deposit_text_contains || []);
+  // Without a regular pay you typed, use the paycheck amount seen most often near your usual pay (to the cent).
+  const timesSeen = {};
+  for (const paycheck of paychecks) if (Math.abs(paycheck.amount - usualPay) <= usualPay * 0.03) timesSeen[paycheck.amount] = (timesSeen[paycheck.amount] || 0) + 1;
+  const mostSeen = Object.keys(timesSeen).map(Number).sort((first, second) => timesSeen[second] - timesSeen[first] || first - second)[0];
+  const regularPay = settings.paycheck.regular_take_home_amount || mostSeen || usualPay;
+  const monthsSeen = [...new Set(paychecks.map((paycheck) => paycheck.date.slice(0, 7)))];
+  const fullMonths = fullMonthsOfHistory(monthsSeen, earliestTransactionDate(store), null).filter((yearMonth) => yearMonth !== thisMonth);
+  return { regularPay, paychecks, overtime: overtimeFromPaychecks(paychecks, regularPay, (settings.overtime || {}).take_home_per_overtime_hour, fullMonths) };
+}
+
+// The work week a paycheck pays for: the pay period ends paid_days_after_period_ends before payday (weekly or every two weeks).
+function workWeekText(settings, paydayText) {
+  const frequency = settings.paycheck.frequency || "weekly";
+  if (frequency !== "weekly" && frequency !== "biweekly") return `paid ${shortMonthDay(paydayText)}`;
+  const shift = (dateText, days) => new Date(Date.parse(dateText + "T00:00:00Z") + days * 86400000).toISOString().slice(0, 10);
+  const periodEnd = shift(paydayText, -((settings.overtime || {}).paid_days_after_period_ends ?? 7));
+  const periodStart = shift(periodEnd, frequency === "weekly" ? -6 : -13);
+  const endText = periodStart.slice(5, 7) === periodEnd.slice(5, 7) ? String(Number(periodEnd.slice(8, 10))) : shortMonthDay(periodEnd);
+  return `${shortMonthDay(periodStart)}\u2013${endText}`;
+}
+
+function overtimeWorkedHtml(settings, picture) {
+  const { regularPay, overtime } = picture;
+  const overtimeHourPay = (settings.overtime || {}).take_home_per_overtime_hour;
+  if (!picture.paychecks.length || !regularPay) return "";
+  const summary = overtime.summary;
+  const period = settings.paycheck.frequency === "weekly" ? "week" : "paycheck";
+  const dollars = (amount) => "$" + Math.round(amount).toLocaleString("en-US");
+  const biggest = Math.max(1, ...overtime.months.map((month) => month.hours));
+  const bars = [...overtime.months].reverse().slice(-12).map((month) => `<div class="weekday-bar ot-bar${month.isFull ? "" : " is-now"}"><b>${month.hours ? month.hours.toFixed(1) : "0"}</b><div class="weekday-column"><i style="height:${Math.max(3, Math.round((month.hours / biggest) * 100))}%"></i></div><span>${monthLabel(month.yearMonth).slice(0, 3)}</span></div>`).join("");
+  const rows = overtime.checks.map((check) => `<div class="ot-row${check.isOvertime ? " is-ot" : ""}"><div><b>${workWeekText(settings, check.date)}</b><span>paid ${shortMonthDay(check.date)}${check.pending ? " &middot; pending" : ""}</span></div>
+    <div class="ot-row-right"><b>${formatMoney(check.amount)}</b>${check.isOvertime ? `<span class="ot-plus">+${formatMoney(check.extra)} &middot; ${check.hours} hrs</span>` : check.isShort ? `<span class="ot-short">${formatMoney(-check.extra)} less</span>` : `<span>regular</span>`}</div></div>`).join("");
+  return `<h2 class="budget-section-title">Overtime worked</h2><div class="tile ot-tile" data-item-hold="paycheck:0">
+    ${overtimeHourPay ? `<div class="ot-headline"><b>${summary.hoursPerPaycheck}</b><span>hrs of overtime a ${period}, on average</span></div>` : `<div class="ot-headline"><span>Add what one overtime hour brings home (hold here) to turn extra pay into hours.</span></div>`}
+    <div class="earnings-stats"><div><span>${period === "week" ? "Weeks" : "Checks"} with OT</span><b>${summary.overtimeChecks}<small>/${summary.paychecks}</small></b><em>${summary.overtimeShare}%</em></div>
+      <div><span>Hours a month</span><b>${summary.hoursPerMonth}</b><em>on average</em></div><div><span>Extra a month</span><b>${dollars(summary.extraPerMonth)}</b><em>take-home</em></div></div>
+    ${overtimeHourPay && overtime.months.length > 1 ? `<div class="weekday-chart earnings-chart ot-chart" style="grid-template-columns:repeat(${Math.min(12, overtime.months.length)}, 1fr)">${bars}</div>` : ""}
+    ${summary.mostHours ? `<div class="small ot-best">Most: ${summary.mostHours.hours} hrs the ${period} of ${workWeekText(settings, summary.mostHours.date)}</div>` : ""}
+    <details class="ot-list"><summary>Every paycheck &middot; ${overtime.checks.length}</summary>${rows}</details>
+    <div class="small insight-foot">Regular check ${formatMoney(regularPay)}${overtimeHourPay ? ` &middot; 1 overtime hr \u2248 ${formatMoney(overtimeHourPay)} take-home` : ""}. Anything above regular counts as overtime. Averages use full months only. Hold to change.</div></div>`;
 }
 
 // ---- Next paycheck and pay at a glance. Hold it to change your usual pay.
@@ -60,12 +114,17 @@ function editUsualPay() {
     title: "Your pay", icon: "&#128176;", accent: "#34d399",
     fields: [
       { id: "takeHome", label: "Usual take-home per paycheck ($)", isMoney: true, value: settings.paycheck.usual_take_home_amount ?? "" },
+      { id: "regular", label: "Regular paycheck with no overtime ($, optional; overtime = anything above it)", isMoney: true, placeholder: "same as usual", value: settings.paycheck.regular_take_home_amount ?? "" },
+      { id: "payrollWords", label: "Words in your payroll deposit (optional, commas; overtime then counts only those)", placeholder: "for example: employer name", value: (settings.paycheck.deposit_text_contains || []).join(", ") },
       { id: "hourly", label: "Hourly rate before taxes ($, optional)", isMoney: true, value: (settings.overtime || {}).gross_hourly_rate ?? "" },
       { id: "overtimeHour", label: "Take-home per overtime hour ($, optional)", isMoney: true, value: (settings.overtime || {}).take_home_per_overtime_hour ?? "" },
     ],
     save: (values) => {
       if (!(values.takeHome > 0)) return "Type your usual take-home pay.";
       settings.paycheck.usual_take_home_amount = Math.round(values.takeHome * 100) / 100;
+      if (values.regular > 0) settings.paycheck.regular_take_home_amount = Math.round(values.regular * 100) / 100; else delete settings.paycheck.regular_take_home_amount;
+      const payrollWords = String(values.payrollWords || "").split(",").map((word) => word.trim()).filter(Boolean);
+      if (payrollWords.length) settings.paycheck.deposit_text_contains = payrollWords; else delete settings.paycheck.deposit_text_contains;
       settings.overtime = { ...(settings.overtime || {}), gross_hourly_rate: values.hourly > 0 ? values.hourly : null, take_home_per_overtime_hour: values.overtimeHour > 0 ? values.overtimeHour : null };
     },
   }, () => { saveSettings(settings); showEverything(); showToast("Pay saved: forecasts and plans use it now."); });
@@ -105,6 +164,7 @@ let earningsAnswers = {};
 const EARNINGS_QUESTIONS = [
   ["year", "&#128176;", "How much have I earned this year?"],
   ["paycheck", "&#129534;", "What does a typical paycheck look like?"],
+  ["overtime", "&#9201;", "How much overtime do I work each month?"],
   ["usual", "&#9878;&#65039;", "Is this month's pay normal for me?"],
   ["bills", "&#127968;", "How much of my pay goes to bills?"],
   ["extra", "&#127881;", "Which months bring an extra paycheck?"],
@@ -121,7 +181,8 @@ function earningsQuestionsHtml(settings, store, months) {
   const yearTotal = yearMonths.reduce((sum, entry) => sum + entry.total, 0);
   const ahead = paydaysAhead(settings, store, thisMonth);
   const thisMonthEstimate = earnedInMonth(store, thisMonth, settings).total + ahead.amount;
-  const deposits = payDeposits(store, settings, () => true).map((deposit) => -deposit.amount);
+  const picture = paycheckPicture(settings, store);
+  const deposits = picture.paychecks.map((paycheck) => paycheck.amount);
   const perYear = (settings.paycheck.usual_take_home_amount || 0) * paychecksPerYear(settings.paycheck);
   const monthlyBills = plannedBillsForMonth(settings, thisMonth);
   const usualMonthPay = stats.average || perYear / 12;
@@ -136,9 +197,18 @@ function earningsQuestionsHtml(settings, store, months) {
       <div class="insight-stats">${stat("Months counted", yearMonths.length)}${stat("Average month", dollars(stats.average || yearTotal / yearMonths.length))}</div>
       <div class="answer-note">${payPill(true, `On pace for about ${dollars((stats.average || yearTotal / yearMonths.length) * 12)} a year`)}</div>
       <div class="small insight-foot">Pay deposits from the months your bank history covers; this month counts what has landed.</div>` : "",
-    paycheck: deposits.length ? `<div class="insight-stats">${stat("Usual", dollars(usualPayDeposit(store, settings) || 0))}${stat("Average", dollars(deposits.reduce((sum, amount) => sum + amount, 0) / deposits.length))}</div>
+    paycheck: deposits.length ? `<div class="insight-stats">${stat("Regular", dollars(picture.regularPay))}${stat("Average", dollars(deposits.reduce((sum, amount) => sum + amount, 0) / deposits.length))}</div>
       <div class="insight-stats">${stat("Smallest", dollars(Math.min(...deposits)))}${stat("Biggest", dollars(Math.max(...deposits)))}</div>
-      <div class="small insight-foot">From ${deposits.length} pay deposit${deposits.length === 1 ? "" : "s"} in your bank history.</div>` : "",
+      <div class="answer-note">${payPill(true, `${picture.overtime.checks.filter((check) => check.isOvertime).length} of ${deposits.length} had overtime`)}</div>
+      <div class="small insight-foot">From ${deposits.length} paycheck${deposits.length === 1 ? "" : "s"} from your employer (interest, refunds and other deposits left out). Hold Next paycheck to set your regular pay or payroll words.</div>` : "",
+    overtime: deposits.length && (settings.overtime || {}).take_home_per_overtime_hour ? (() => {
+      const { summary, months: overtimeMonths } = picture.overtime;
+      const biggestMonth = Math.max(1, ...overtimeMonths.map((month) => month.hours));
+      return `<div class="versus-net positive">${summary.hoursPerMonth} hrs <span>of overtime a month on average</span></div>
+        <div class="insight-stats">${stat(settings.paycheck.frequency === "weekly" ? "A week" : "A paycheck", `${summary.hoursPerPaycheck} hrs`)}${stat("On OT weeks", `${summary.hoursPerOvertimeCheck} hrs`)}</div>
+        ${overtimeMonths.map((month) => `<div class="versus-row" style="--versus-color:#4ade80"><div class="versus-label"><span>${monthLabel(month.yearMonth)}${month.isFull ? "" : " (so far)"}</span><b>${month.hours} hrs</b></div><div class="versus-track"><i style="width:${Math.max(1.5, (month.hours / biggestMonth) * 100)}%"></i></div><div class="vs-row-foot"><span>${month.overtimeChecks} of ${month.paychecks} paychecks</span><span>+${dollars(month.extra)}</span></div></div>`).join("")}
+        <div class="small insight-foot">Overtime = take-home above your regular ${dollars(picture.regularPay)} check, divided by ${dollars(settings.overtime.take_home_per_overtime_hour)} an overtime hour. Averages use full months.</div>`;
+    })() : "",
     usual: usualMonthPay > 0 ? `<div class="answer-headline">This month: about <b>${dollars(thisMonthEstimate)}</b> by month end${ahead.known ? ` (${ahead.count} more payday${ahead.count === 1 ? "" : "s"})` : ""}.</div>
       <div class="answer-note">${payPill(thisMonthEstimate >= usualMonthPay, `${dollars(Math.abs(thisMonthEstimate - usualMonthPay))} ${thisMonthEstimate >= usualMonthPay ? "more" : "less"} than your usual ${dollars(usualMonthPay)}`)}</div>
       <div class="small insight-foot">Usual = your average full month${fullMonths.length ? ` over the last ${fullMonths.length}` : ", from your pay settings"}.</div>` : "",

@@ -2089,3 +2089,23 @@ html[data-style="classic"] :is(.retire-badge) { width: 10px; height: 10px; borde
 .playbook-other > summary { padding: 10px 4px; text-align: center; border-radius: 12px; border: 1px dashed rgb(var(--ink) / 0.14); }
 .playbook-other[open] > summary { margin-bottom: 8px; }
 .playbook-other .playbook-row { margin-bottom: 8px; }
+
+/* Earnings: Overtime worked */
+.ot-tile { padding: 14px; display: grid; gap: 12px; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.ot-headline { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.ot-headline b { font-size: 34px; font-weight: 800; color: #4ade80; line-height: 1; }
+.ot-headline span { font-size: 14px; color: var(--muted-text); }
+.earnings-stats b small { font-size: 12px; font-weight: 600; color: var(--muted-text); }
+.ot-bar .weekday-column i { background: #4ade80; }
+.ot-bar.is-now .weekday-column i { background-image: repeating-linear-gradient(135deg, transparent 0 4px, rgb(255 255 255 / 0.18) 4px 7px); }
+.ot-best { opacity: 0.75; }
+.ot-list > summary { list-style: none; padding: 10px; text-align: center; font-size: 13px; font-weight: 600; color: var(--muted-text); border-radius: 12px; border: 1px dashed rgb(var(--ink) / 0.14); }
+.ot-list > summary::-webkit-details-marker { display: none; }
+.ot-list[open] > summary { margin-bottom: 6px; }
+.ot-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 4px; border-bottom: 1px solid rgb(var(--ink) / 0.05); }
+.ot-row > div { display: grid; gap: 2px; }
+.ot-row span { font-size: 12px; color: var(--muted-text); }
+.ot-row b { font-size: 14px; font-variant-numeric: tabular-nums; }
+.ot-row-right { text-align: right; }
+.ot-row .ot-plus { color: #4ade80; font-weight: 600; }
+.ot-row .ot-short { color: #e6b85c; }

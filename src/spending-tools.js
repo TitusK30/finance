@@ -357,4 +357,56 @@ function budgetHealth(rows, daysSoFar, daysInMonth, unbudgeted = 0, isFinished =
   };
 }
 
-if (typeof module !== "undefined") module.exports = { earningsStats, budgetHealth, monthReviewFacts, budgetSourceForMonth, setUsualBudgets, budgetsForMonth, setBudgetsForMonth, categoryMonthlyAverages, suggestBudgets, budgetProjections, categoriesAboveUsual, visitStats, fullMonthsOfHistory, earliestTransactionDate, earnedVersusSpent, spendingByAccount, recentYearMonths, spendingPieSlices, weekdayTotals, biggestCharges, monthEndOutlook, SPENDING_PERIODS, emptySpendingFilter, spendingFilterIsOn, filterCharges, chargeTotals, dailyPace, budgetRows, merchantRuleText, chargesWithText, applyMerchantRule, recurringCandidates, payerForAccount, addRecurringToSettings };
+// ---- Paychecks and overtime (Earnings tab). Income deposits include interest, refunds and the like, so first keep only
+// the paychecks from your employer: deposits with your payroll words when you set them; otherwise deposits from the same
+// source (bank text without numbers) as the ones near your regular pay, at least half of it. deposits = [{ date, amount
+// (positive), text }]. Newest first.
+function payrollTextKey(text) {
+  return String(text || "").toLowerCase().replace(/[^a-z ]+/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function payrollPaychecks(deposits, regularPay, payrollWords = []) {
+  const words = payrollWords.map((word) => String(word).toLowerCase()).filter(Boolean);
+  if (words.length) return deposits.filter((deposit) => words.some((word) => String(deposit.text).toLowerCase().includes(word)));
+  if (!(regularPay > 0)) return [];
+  const payrollSources = new Set(deposits.filter((deposit) => Math.abs(deposit.amount - regularPay) <= regularPay * 0.03).map((deposit) => payrollTextKey(deposit.text)));
+  return deposits.filter((deposit) => deposit.amount >= regularPay * 0.5 && (payrollSources.size ? payrollSources.has(payrollTextKey(deposit.text)) : deposit.amount >= regularPay * 0.9));
+}
+
+// Overtime from each paycheck: anything over your regular (no overtime) take-home is overtime pay, and that divided by
+// what one overtime hour brings home is the hours. A paycheck $3 or less from regular counts as regular. fullMonths =
+// the months your bank history fully covers (averages use only those); other months still list their paychecks.
+function overtimeFromPaychecks(paychecks, regularPay, overtimeHourPay, fullMonths = []) {
+  const checks = paychecks.map((paycheck) => {
+    const extra = centsOf(paycheck.amount - regularPay);
+    const isOvertime = extra > 3;
+    return { ...paycheck, extra, isOvertime, isShort: extra < -3, hours: isOvertime && overtimeHourPay > 0 ? Math.round((extra / overtimeHourPay) * 10) / 10 : 0 };
+  }).sort((first, second) => second.date.localeCompare(first.date));
+  const byMonth = {};
+  for (const check of checks) {
+    const month = byMonth[check.date.slice(0, 7)] = byMonth[check.date.slice(0, 7)] || { yearMonth: check.date.slice(0, 7), paychecks: 0, overtimeChecks: 0, hours: 0, extra: 0, isFull: fullMonths.includes(check.date.slice(0, 7)) };
+    month.paychecks += 1;
+    if (check.isOvertime) { month.overtimeChecks += 1; month.hours = Math.round((month.hours + check.hours) * 10) / 10; month.extra = centsOf(month.extra + check.extra); }
+  }
+  const months = Object.values(byMonth).sort((first, second) => second.yearMonth.localeCompare(first.yearMonth));
+  const counted = months.filter((month) => month.isFull);
+  const countedChecks = checks.filter((check) => fullMonths.includes(check.date.slice(0, 7)));
+  const overtimeChecks = countedChecks.filter((check) => check.isOvertime);
+  const totalHours = overtimeChecks.reduce((sum, check) => sum + check.hours, 0);
+  const oneDecimal = (number) => Math.round(number * 10) / 10;
+  return {
+    checks, months,
+    summary: {
+      paychecks: countedChecks.length, overtimeChecks: overtimeChecks.length,
+      overtimeShare: countedChecks.length ? Math.round((overtimeChecks.length / countedChecks.length) * 100) : 0,
+      hoursPerPaycheck: countedChecks.length ? oneDecimal(totalHours / countedChecks.length) : 0,
+      hoursPerOvertimeCheck: overtimeChecks.length ? oneDecimal(totalHours / overtimeChecks.length) : 0,
+      hoursPerMonth: counted.length ? oneDecimal(totalHours / counted.length) : 0,
+      extraPerMonth: counted.length ? centsOf(overtimeChecks.reduce((sum, check) => sum + check.extra, 0) / counted.length) : 0,
+      mostHours: overtimeChecks.reduce((most, check) => (!most || check.hours > most.hours ? check : most), null),
+      months: counted.length,
+    },
+  };
+}
+
+if (typeof module !== "undefined") module.exports = { payrollTextKey, payrollPaychecks, overtimeFromPaychecks, earningsStats, budgetHealth, monthReviewFacts, budgetSourceForMonth, setUsualBudgets, budgetsForMonth, setBudgetsForMonth, categoryMonthlyAverages, suggestBudgets, budgetProjections, categoriesAboveUsual, visitStats, fullMonthsOfHistory, earliestTransactionDate, earnedVersusSpent, spendingByAccount, recentYearMonths, spendingPieSlices, weekdayTotals, biggestCharges, monthEndOutlook, SPENDING_PERIODS, emptySpendingFilter, spendingFilterIsOn, filterCharges, chargeTotals, dailyPace, budgetRows, merchantRuleText, chargesWithText, applyMerchantRule, recurringCandidates, payerForAccount, addRecurringToSettings };
