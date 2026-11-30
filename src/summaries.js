@@ -16,14 +16,16 @@ function monthlyAmountOfSubscription(subscription) {
 // Everything on this list shows on the Expenses tab. Anything else shows on Subs.
 const EXPENSE_ITEM_NAMES = ["Auto/Renters insurance", "Toll tag (auto refill)", "Car payment", "Electricity", "Rent (first half)", "Rent (second half)"];
 
-// Card subscriptions and checking bills in one list, filtered to one tab.
-function monthlyItemsForTab(settings, tabName) {
+// Card subscriptions and checking bills in one list, filtered to one tab. With a month ("YYYY-MM"), an amount you
+// typed for that month (known_amounts) replaces the usual one and the item gets knownAmount.
+function monthlyItemsForTab(settings, tabName, yearMonth) {
+  const knownIn = (item) => (yearMonth && (item.known_amounts || {})[yearMonth] > 0 && !item.assumed_days_of_month ? item.known_amounts[yearMonth] : null);
   const itemsOnCards = settings.subscriptions_charged_to_cards.map((subscription, index) => ({
     source: "sub", index, isExpense: Boolean(subscription.is_expense),
     name: subscription.name,
     paidFrom: subscription.card,
-    monthlyAmount: monthlyAmountOfSubscription(subscription),
-    amountEach: subscription.amount,
+    monthlyAmount: knownIn(subscription) ?? monthlyAmountOfSubscription(subscription),
+    amountEach: subscription.amount, usualAmount: monthlyAmountOfSubscription(subscription), knownAmount: knownIn(subscription), knownAmounts: subscription.known_amounts || {},
     dayOfMonth: subscription.day_of_month || null,
     refillsPerMonth: subscription.assumed_days_of_month ? subscription.assumed_days_of_month.length : null,
     firstAssumedDay: subscription.assumed_days_of_month ? subscription.assumed_days_of_month[0] : null,
@@ -34,12 +36,12 @@ function monthlyItemsForTab(settings, tabName) {
     source: "bill", index, isExpense: Boolean(bill.is_expense),
     name: bill.name,
     paidFrom: "checking",
-    monthlyAmount: bill.amount,
-    amountEach: bill.amount,
+    monthlyAmount: knownIn(bill) ?? bill.amount,
+    amountEach: bill.amount, usualAmount: bill.amount, knownAmount: knownIn(bill), knownAmounts: bill.known_amounts || {},
     dayOfMonth: bill.day_of_month,
     daysOfMonth: [bill.day_of_month],
     refillsPerMonth: null,
-    isEstimate: Boolean(bill.is_estimate),
+    isEstimate: Boolean(bill.is_estimate) && !knownIn(bill),
   }));
   // Sorted by day of the month. The toll tag has no fixed day, so it sits at its first assumed refill day.
   const dayToSortBy = (item) => item.dayOfMonth || item.firstAssumedDay;
@@ -135,7 +137,7 @@ function cardChargesBetween(settings, cardKey, afterDateText, throughDateText) {
     for (const subscription of settings.subscriptions_charged_to_cards) {
       if (subscription.card !== cardKey) continue;
       const chargeDays = subscription.assumed_days_of_month || [subscription.day_of_month];
-      if (chargeDays.some((chargeDay) => chargeDay && isDayOfMonth(date, chargeDay))) charges.push({ date, name: subscription.name, amount: subscription.amount });
+      if (chargeDays.some((chargeDay) => chargeDay && isDayOfMonth(date, chargeDay))) charges.push({ date, name: subscription.name, amount: (subscription.known_amounts || {})[date.slice(0, 7)] > 0 ? subscription.known_amounts[date.slice(0, 7)] : subscription.amount });
     }
     for (const fee of settings.annual_card_fees || []) {
       if (fee.card === cardKey && Number(date.slice(5, 7)) === fee.month && isDayOfMonth(date, fee.day)) charges.push({ date, name: "Annual fee", amount: fee.amount });
@@ -279,8 +281,8 @@ function annualFeesInMonth(settings, yearMonth) {
 
 // What the Bills tab plans for a month (bills and subscriptions). Refill-style items like a toll tag are left out:
 // their charges are counted with everyday spending (the Tolls category) instead.
-function plannedBillsForMonth(settings) {
-  const everyItem = [...monthlyItemsForTab(settings, "subscriptions"), ...monthlyItemsForTab(settings, "expenses")].filter((item) => !item.refillsPerMonth);
+function plannedBillsForMonth(settings, yearMonth) {
+  const everyItem = [...monthlyItemsForTab(settings, "subscriptions", yearMonth), ...monthlyItemsForTab(settings, "expenses", yearMonth)].filter((item) => !item.refillsPerMonth);
   return roundMoney(everyItem.reduce((sum, item) => sum + item.monthlyAmount, 0));
 }
 

@@ -141,6 +141,8 @@ function cardPlaybookTileHtml(settings) {
   const isOpen = localStorage.getItem(PLAYBOOK_OPEN_KEY) === "yes";
   return `<details class="tile playbook-tile"${isOpen ? " open" : ""}><summary>
       <div class="playbook-head"><span class="playbook-badge">&#127919;</span><div><div class="small">Card playbook</div><b class="playbook-title">Which card for what</b></div><div class="playbook-total"><b data-playbook-headline>${playbookDollars(optimized.monthlyBack)}</b><em>back a month</em></div></div></summary>
+    <div class="playbook-views">${PLAYBOOK_VIEWS.map(([view, label]) => `<button class="${playbookState.view === view ? "is-on" : ""}" data-playbook-view="${view}">${label}</button>`).join("")}</div>
+    <details class="playbook-tune"${playbookState.tuneOpen ? " open" : ""}><summary><span class="playbook-tune-icon">&#127898;&#65039;</span><span class="playbook-tune-text"><b>${playbookDollars(total)} a month</b><em>${playbookState.view === "manual" ? "your own split" : balanceReadout(balance)}</em></span><span class="playbook-tune-edit">Adjust</span></summary>
     <div class="playbook-controls">
       <label class="playbook-spend"><span>Monthly card spending</span><span class="playbook-spend-box"><i>$</i><input data-playbook-total type="number" inputmode="decimal" value="${Math.round(total)}"${playbookState.view === "manual" ? " readonly" : ""}></span></label>
       ${playbookState.view === "manual" ? `<div class="small playbook-note">In Your own, the total is what you put on your cards below.</div>` : `<div class="playbook-chips"><button class="${playbookState.total === null ? "is-on" : ""}" data-playbook-amount="usual">Budgets</button>${[1500, 2500, 4000, 6000].map((amount) => `<button class="${playbookState.total === amount ? "is-on" : ""}" data-playbook-amount="${amount}">${playbookDollars(amount)}</button>`).join("")}</div>
@@ -149,8 +151,7 @@ function cardPlaybookTileHtml(settings) {
         <input type="range" min="0" max="100" step="5" value="${balance}" data-playbook-balance style="--fill:${balance}%">
         <div class="playbook-balance-read" data-playbook-balance-read>${balanceReadout(balance)}</div>
       </div>`}
-      <div class="playbook-views">${PLAYBOOK_VIEWS.map(([view, label]) => `<button class="${playbookState.view === view ? "is-on" : ""}" data-playbook-view="${view}">${label}</button>`).join("")}</div>
-    </div>
+    </div></details>
     <div class="playbook-body">${playbookBodyHtml(settings)}</div></details>`;
 }
 
@@ -182,10 +183,18 @@ function playbookResultsHtml(settings) {
       <div><span>Back a month</span><b class="positive">${playbookDollars(optimized.monthlyBack)}</b><em>${playbookDollars(optimized.monthlyBack * 12)} a year</em></div>
       <div><span>Highest card</span><b class="${useTone(optimized.highestUtilization)}">${optimized.highestUtilization}%</b><em>of its limit</em></div>
       <div><span>All cards</span><b class="${useTone(optimized.overallUtilization)}">${optimized.overallUtilization ?? "\u2013"}%</b><em>${total > 0 ? `${(Math.round((optimized.monthlyBack / total) * 1000) / 10).toFixed(1)}% back` : ""}</em></div></div>
-    <div class="playbook-facts">${givenUp >= 1 ? `<span>&#128737;&#65039; ${isManual ? "Your split earns" : "Leaning toward credit costs"} about ${playbookDollars(givenUp)} a month ${isManual ? "less than the most-points split" : "in points"}</span>` : `<span>&#11088; Every dollar goes where it earns the most</span>`}${optimized.cardsOverGoal ? `<span class="negative">&#9888;&#65039; ${optimized.cardsOverGoal} card${optimized.cardsOverGoal === 1 ? "" : "s"} over its utilization goal: ${isManual ? "move some dollars to a card with room" : "slide toward credit to spread it out"}</span>` : `<span>&#10003; Every card stays at or under its utilization goal</span>`}${single.cardKey && gain >= 1 ? `<span>&#10133; ${playbookDollars(gain)} a month more than putting everything on ${escapeHtml(settings.credit_cards[single.cardKey].display_name)}</span>` : ""}${history.earned + history.couldHave > 0 ? `<span>&#128197; ${monthLabel(history.month).split(" ")[0]}: you earned about ${playbookDollars(history.earned)}; the playbook would have earned about ${playbookDollars(history.couldHave)}</span>` : ""}</div>`;
-  if (playbookState.view === "card") return summary + playbookByCardHtml(settings, plan, optimized) + playbookSplitGraphicHtml(settings, optimized);
+    ${playbookFactsHtml(`${givenUp >= 1 ? `<span>&#128737;&#65039; ${isManual ? "Your split earns" : "Leaning toward credit costs"} about ${playbookDollars(givenUp)} a month ${isManual ? "less than the most-points split" : "in points"}</span>` : `<span>&#11088; Every dollar goes where it earns the most</span>`}${optimized.cardsOverGoal ? `<span class="negative">&#9888;&#65039; ${optimized.cardsOverGoal} card${optimized.cardsOverGoal === 1 ? "" : "s"} over its utilization goal: ${isManual ? "move some dollars to a card with room" : "slide toward credit to spread it out"}</span>` : `<span>&#10003; Every card stays at or under its utilization goal</span>`}${single.cardKey && gain >= 1 ? `<span>&#10133; ${playbookDollars(gain)} a month more than putting everything on ${escapeHtml(settings.credit_cards[single.cardKey].display_name)}</span>` : ""}${history.earned + history.couldHave > 0 ? `<span>&#128197; ${monthLabel(history.month).split(" ")[0]}: you earned about ${playbookDollars(history.earned)}; the playbook would have earned about ${playbookDollars(history.couldHave)}</span>` : ""}`, optimized.cardsOverGoal > 0)}`;
+  if (playbookState.view === "card") return summary + playbookByCardHtml(settings, plan, optimized);
   if (isManual) return summary + playbookByPurchaseHtml(settings, plan, optimized) + playbookByCardHtml(settings, plan, optimized) + playbookSplitGraphicHtml(settings, optimized);
   return summary + playbookByPurchaseHtml(settings, plan, optimized) + playbookSplitGraphicHtml(settings, optimized);
+}
+
+// The notes under the numbers: the most useful one shows (a card over its goal first), the rest fold under "Why this split".
+function playbookFactsHtml(factsHtml, warnFirst) {
+  const facts = factsHtml.split("</span>").filter((fact) => fact.trim()).map((fact) => fact + "</span>");
+  if (warnFirst) facts.unshift(...facts.splice(facts.findIndex((fact) => fact.includes("negative")), 1));
+  const [first, ...rest] = facts;
+  return `<div class="playbook-facts">${first || ""}${rest.length ? `<details class="playbook-more"><summary>Why this split &middot; ${rest.length} more</summary>${rest.join("")}</details>` : ""}</div>`;
 }
 
 // Bottom graphic: one stacked bar of the monthly spending split by card, then a row per card.
@@ -208,7 +217,7 @@ function playbookSplitGraphicHtml(settings, optimized) {
 function playbookByPurchaseHtml(settings, plan, optimized) {
   const ownAmounts = settings.card_playbook_amounts || {};
   const reasonTag = (row) => row.reason === "pinned" ? `<span class="playbook-tag">your pick</span>` : row.reason === "perk" ? `<span class="playbook-tag is-perk">perk</span>` : "";
-  const rows = [...plan.rows].sort((first, second) => second.amount - first.amount).map((row) => {
+  const rowHtml = (row) => {
     const shares = optimized.allocation[row.kind] || {};
     const split = row.ranked.filter((option) => (shares[option.cardKey] || 0) > 0).sort((first, second) => shares[second.cardKey] - shares[first.cardKey]);
     const back = split.reduce((sum, option) => sum + (shares[option.cardKey] * option.centsPerDollar) / 100, 0);
@@ -221,7 +230,12 @@ function playbookByPurchaseHtml(settings, plan, optimized) {
       <div class="playbook-row-pay">${chips}${reasonTag(row)}<span class="playbook-row-back">${row.amount > 0 ? `+${playbookDollars(back)}` : `${Math.round(row.chosen.centsPerDollar * 100) / 100}&cent;/$1`}</span></div>
       ${split.length > 1 ? `<div class="playbook-perk is-cost">${playbookState.view === "manual" ? "Split to fit the dollars you put on each card" : "Split across cards to keep utilization down"}</div>` : ""}
       ${row.chosen.perk ? `<div class="playbook-perk">${escapeHtml(row.chosen.perk)}${row.amount > 0 ? "" : ". Hold to add how much you spend here."}</div>` : ""}</div>`;
-  }).join("");
+  };
+  // Purchases with money planned show first; the rest (no spending yet) fold away so the list stays short.
+  const sorted = [...plan.rows].sort((first, second) => second.amount - first.amount);
+  const withSpend = sorted.filter((row) => row.amount > 0);
+  const withoutSpend = sorted.filter((row) => !(row.amount > 0));
+  const rows = withSpend.map(rowHtml).join("") + (withoutSpend.length ? `<details class="playbook-more playbook-other"><summary>Other purchases &middot; ${withoutSpend.length} (best card for each)</summary>${withoutSpend.map(rowHtml).join("")}</details>` : "");
   return `<div class="playbook-rows">${rows}</div><div class="small playbook-note">Tap a row to choose its card. Hold a row to set how much you spend on it.</div>`;
 }
 
@@ -266,6 +280,7 @@ function playbookSetupHtml(settings, plan) {
 
 document.addEventListener("toggle", (event) => {
   if (event.target.classList && event.target.classList.contains("playbook-tile")) localStorage.setItem(PLAYBOOK_OPEN_KEY, event.target.open ? "yes" : "no");
+  if (event.target.classList && event.target.classList.contains("playbook-tune")) playbookState.tuneOpen = event.target.open;
 }, true);
 
 function refreshCardsPage(settings) {

@@ -65,6 +65,13 @@ function daysUntilStatementCloses(card, dueDate, today) {
 let paidEarlyDates = [];
 function setPaidEarlyDates(dates) { paidEarlyDates = dates || []; }
 // Bills paid from checking that are due today and not yet seen leaving the bank ([{name, amount, varies}]); they come out today.
+// A bill or subscription's amount for the month a date falls in: the exact amount you typed for that month
+// (known_amounts {"YYYY-MM": amount}, like an electric bill you already know), else its usual amount.
+function knownAmountFor(item, dateText) {
+  const known = (item.known_amounts || {})[String(dateText).slice(0, 7)];
+  return known > 0 ? known : item.amount;
+}
+
 let unpaidBillsDueToday = [];
 function setUnpaidBillsDueToday(bills) { unpaidBillsDueToday = bills || []; }
 // Paychecks typed in by hand ([{date, amount}]) that are added on their own date.
@@ -101,7 +108,7 @@ function buildForecast(settings, horizonDays, whatIfPurchases = []) {
       const isChargedToday = chargeDays.some((day) => day && dayOfMonthOn(date, day));
       if (!isChargedToday) continue;
       const card = settings.credit_cards[subscription.card];
-      scheduleCardPayment(dueDateForCharge(card, date), subscription.amount, card.display_name + " payment", true, card);
+      scheduleCardPayment(dueDateForCharge(card, date), knownAmountFor(subscription, date), card.display_name + " payment", true, card);
     }
     // Annual fees post once a year on their month and day.
     for (const fee of settings.annual_card_fees || []) {
@@ -147,7 +154,8 @@ function buildForecast(settings, horizonDays, whatIfPurchases = []) {
 
     for (const bill of settings.monthly_bills_paid_from_checking) {
       if (dayOfMonthOn(date, bill.day_of_month)) {
-        events.push({ label: bill.name, amount: -bill.amount, is_estimate: Boolean(bill.is_estimate) });
+        const knownAmount = (bill.known_amounts || {})[date.slice(0, 7)];
+        events.push({ label: bill.name, amount: -knownAmountFor(bill, date), is_estimate: Boolean(bill.is_estimate) && !(knownAmount > 0) });
       }
     }
 
@@ -202,4 +210,4 @@ function paydaysInMonth(paycheck, yearMonth) {
   return count;
 }
 
-if (typeof module !== "undefined") module.exports = { paydaysInMonth, setUnpaidBillsDueToday, setTypedPaychecks, setPaidEarlyDates, buildForecast, cardRoom, balanceOn, dueDateForCharge, isPaydayOn, paychecksPerYear };
+if (typeof module !== "undefined") module.exports = { knownAmountFor, paydaysInMonth, setUnpaidBillsDueToday, setTypedPaychecks, setPaidEarlyDates, buildForecast, cardRoom, balanceOn, dueDateForCharge, isPaydayOn, paychecksPerYear };

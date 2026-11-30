@@ -1,7 +1,7 @@
 // Swipe left on a row to reveal Delete. The Delete button presses the row's own remove control,
 // so every existing "are you sure" check still applies.
 
-const DELETE_CONTROLS = "[data-remove-todo], [data-remove-goal], [data-remove-entry], [data-remove-expected], [data-remove-benefit], [data-remove-overtime], [data-whatif-remove], [data-setup-remove-card], [data-setup-remove-bill], [data-setup-remove-subscription], [data-setup-remove-override], [data-setup-remove-othercard], [data-setup-remove-benefit], [data-setup-remove-rule], [data-remove-typed-pay], [data-remove-hsa-item], [data-remove-budget], [data-remove-pto], [data-remove-bill-item], [data-remove-points], [data-remove-other-points], [data-remove-other-card], [data-hide-review], [data-hide-tab], [data-dismiss-alert]";
+const DELETE_CONTROLS = "[data-remove-todo], [data-remove-goal], [data-remove-entry], [data-remove-expected], [data-remove-benefit], [data-remove-overtime], [data-whatif-remove], [data-setup-remove-card], [data-setup-remove-bill], [data-setup-remove-subscription], [data-setup-remove-override], [data-setup-remove-othercard], [data-setup-remove-benefit], [data-setup-remove-rule], [data-remove-typed-pay], [data-remove-hsa-item], [data-remove-budget], [data-remove-pto], [data-remove-bill-item], [data-remove-points], [data-remove-other-points], [data-remove-other-card], [data-hide-review], [data-hide-tab], [data-dismiss-alert], [data-remove-wish]";
 const SWIPE_REVEAL_PIXELS = 90;
 const SWIPE_TO_OPEN_PIXELS = 50;
 let swipeRow = null;
@@ -12,9 +12,9 @@ let swipeIsHorizontal = false;
 // The biggest block around the touch that holds exactly one remove control (so a whole task, not a whole list).
 function rowToSwipe(target) {
   let found = null;
-  for (let element = target.closest(".charge-row, .tile, .tile-row, .menu-swipe"); element; element = element.parentElement) {
+  for (let element = target.closest(".charge-row, .tile, .tile-row, .menu-swipe, .swipe-item"); element; element = element.parentElement) {
     if (element.querySelectorAll(DELETE_CONTROLS).length > 1 || element.matches(".no-swipe-parent")) break; // a tile marked no-swipe-parent is never swiped as a whole
-    if (element.querySelectorAll(DELETE_CONTROLS).length === 1 && element.matches(".charge-row, .tile, .tile-row, .menu-swipe")) found = element;
+    if (element.querySelectorAll(DELETE_CONTROLS).length === 1 && element.matches(".charge-row, .tile, .tile-row, .menu-swipe, .swipe-item")) found = element;
   }
   return found;
 }
@@ -87,7 +87,7 @@ let longPressStart = null;
 let longPressFired = false;
 
 document.addEventListener("touchstart", (event) => {
-  const row = event.target.closest("#page-spending .charge-row[data-charge-id], #page-bills .bill-tile[data-bill-source], #page-setup [data-setup-hold], #page-rewards [data-setup-hold], #page-credit [data-setup-hold], #page-spending [data-budget-hold], #page-todo [data-item-hold], #page-goals [data-item-hold], #page-hsa [data-item-hold], #page-pto [data-item-hold], #page-rewards [data-item-hold], #credit-score-tile [data-item-hold], #transfer-advice [data-item-hold]");
+  const row = event.target.closest("#page-spending .charge-row[data-charge-id], #page-bills .bill-tile[data-bill-source], #page-setup [data-setup-hold], #page-rewards [data-setup-hold], #page-credit [data-setup-hold], #page-spending [data-budget-hold], #page-todo [data-item-hold], #page-goals [data-item-hold], #page-hsa [data-item-hold], #page-pto [data-item-hold], #page-rewards [data-item-hold], #credit-score-tile [data-item-hold], #transfer-advice [data-item-hold], #page-budget [data-item-hold], #page-earnings [data-item-hold]");
   longPressFired = false;
   clearTimeout(longPressTimer);
   if (!row) return;

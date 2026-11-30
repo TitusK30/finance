@@ -1,5 +1,6 @@
-// Planner tools: small tiles under Can I buy it? and Overtime (Best day to buy, Price in work hours, Save up for it, Cut subscriptions). Each tile shows one live line from your data; tap it to open
-// the tool in a bottom sheet. The math is in planner-tools.js. Tiles can be moved or hidden with Customize Planner.
+// Planner tools, each a row on the tab it belongs to: Best day to buy (Cards), Price in work hours (Earnings), Save up for it (Budget),
+// Cut subscriptions (Bills), Time off + trip (Earnings > Time off). Each row shows one live line from your data; tap it to open
+// the tool in a bottom sheet. The math is in planner-tools.js.
 
 // ---- Shared bits for every tool sheet ----
 const plannerDollars = (amount) => (amount < 0 ? "-$" : "$") + Math.round(Math.abs(amount)).toLocaleString("en-US");
@@ -212,27 +213,23 @@ const timeOffTool = {
 };
 
 const PLANNER_TOOLS = [bestDayTool, workHoursTool, saveUpTool, cutSubscriptionsTool];
-const TOOLS_OPENED_ELSEWHERE = [timeOffTool]; // Time off + trip lives on the PTO tab
+const TOOLS_OPENED_ELSEWHERE = [timeOffTool]; // Time off + trip lives in the Time off section of Earnings
 
-// Tool tiles live in #planner-blocks next to the two big tools, each in its own wrapper, so Customize Planner can move or hide them.
-for (const tool of PLANNER_TOOLS) {
-  PLANNER_BLOCK_NAMES[tool.key] = tool.name;
-  PLANNER_BLOCK_LOOKS[tool.key] = [tool.icon, tool.color];
-  const wrapper = document.createElement("div");
-  wrapper.dataset.plannerBlock = tool.key;
-  wrapper.className = "planner-tile-slot";
-  document.getElementById("planner-blocks").appendChild(wrapper);
+// The Planner tab is gone: each tool is a row on the tab it belongs to (Cards, Earnings, Budget, Bills).
+const TOOL_HOMES = { bestday: "page-bestday", workhours: "earnings-workhours", saveup: "budget-saveup", cutsubs: "page-cutsubs" };
+
+// One tappable row: icon, name, a live line from your data, and a chevron. Tap it to open the tool's sheet.
+function toolRowHtml(tool, settings) {
+  let teaser = "";
+  try { teaser = tool.teaser(settings); } catch (error) { teaser = "Tap to open"; }
+  return `<button class="pto-plan-button tool-row-button" data-open-tool="${tool.key}" style="--tool-color:${tool.color}"><span class="planner-tile-icon">${tool.icon}</span><span><b>${tool.name}</b><em>${teaser}</em></span><span class="planner-tool-chevron">&#8250;</span></button>`;
 }
 
 function showPlannerTools(settings) {
-  // The Overtime card shows what one hour brings home, so no separate overtime tile is needed.
+  // The Overtime card shows what one hour brings home.
   const overtimeHour = (settings.overtime || {}).take_home_per_overtime_hour;
   document.querySelector("#overtime-tool .planner-tool-head em").textContent = overtimeHour ? `1 hr \u2248 ${plannerDollars(overtimeHour)} take-home \u00b7 add hours to see the pay land` : "Add hours and see the extra pay land";
-  for (const tool of PLANNER_TOOLS) {
-    let teaser = "";
-    try { teaser = tool.teaser(settings); } catch (error) { teaser = "Tap to open"; }
-    document.querySelector(`[data-planner-block="${tool.key}"]`).innerHTML = `<button class="planner-tile" data-open-tool="${tool.key}" style="--tool-color:${tool.color}"><span class="planner-tile-icon">${tool.icon}</span><b>${tool.name}</b><span class="planner-tile-teaser">${teaser}</span></button>`;
-  }
+  for (const tool of PLANNER_TOOLS) document.getElementById(TOOL_HOMES[tool.key]).innerHTML = toolRowHtml(tool, settings);
 }
 
 document.addEventListener("click", (event) => {

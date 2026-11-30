@@ -106,11 +106,17 @@ function billsStillToPay(billMatches, yearMonth) {
 
 const OUTLOOK_OPEN_KEY = "finance_outlook_open"; // remembers whether the Left to spend tile is open
 
+// Left to spend this month: on Home and at the top of the Budget tab (the same tile, kept in step).
 function showMonthOutlook(settings) {
-  const box = document.getElementById("month-outlook");
+  document.getElementById("month-outlook").innerHTML = monthOutlookHtml(settings);
+  const budgetLeft = document.getElementById("budget-left");
+  if (budgetLeft && budgetMonthOnScreen() === todayText().slice(0, 7)) budgetLeft.innerHTML = monthOutlookHtml(settings);
+}
+
+function monthOutlookHtml(settings) {
   const store = loadTransactionStore();
   const yearMonth = todayText().slice(0, 7);
-  if (spendingCharges(store).length === 0) { box.innerHTML = ""; return; }
+  if (spendingCharges(store).length === 0) return "";
   const billMatches = matchBills(settings, store, loadBillMarks(), todayText());
   // Everything else = non-bill spending, plus money sent out by Zelle, Venmo and transfers, minus money received that way.
   const transfers = transfersInMonth(store, yearMonth, settings, (charge) => Boolean(billMatches.billCharges[charge.transaction_id]));
@@ -140,7 +146,7 @@ function showMonthOutlook(settings) {
   const legend = (className, label, amount) => `<div class="outlook-legend-item"><span class="dot ${className}"></span><span class="outlook-legend-label">${label}</span><b>${money(amount)}</b><span class="outlook-legend-share">${shareOfEarned(amount)}</span></div>`;
   const isOpen = localStorage.getItem(OUTLOOK_OPEN_KEY) === "yes";
   // Tap the tile to open or close it. Closed, it shows just the number left and a thin version of the bar.
-  box.innerHTML = `<details class="tile outlook-tile ${left >= 0 ? "outlook-good" : "outlook-over"}"${isOpen ? " open" : ""}>
+  return `<details class="tile outlook-tile ${left >= 0 ? "outlook-good" : "outlook-over"}"${isOpen ? " open" : ""}>
     <summary><div class="outlook-head"><div><div class="small">Left to spend this month</div>
       <div class="huge-number ${left >= 0 ? "positive" : "negative"}">${moneyHtml(Math.round(left * 100) / 100)}</div></div><span class="outlook-chevron">&#8250;</span></div>
       <div class="outlook-mini">${segments}</div></summary>
@@ -160,8 +166,8 @@ function showMonthOutlook(settings) {
       ${savingAmount > 0 ? `<div class="tile-row outlook-save-row"><span>Set aside to save</span><b>&minus;${money(savingAmount)}</b></div>` : ""}
       <div class="tile-row outlook-total"><span>Left to spend (estimate)</span><b class="${left >= 0 ? "positive" : "negative"}">${money(left)}</b></div>
     </div></div></details>`;
-  box.querySelector("details").addEventListener("toggle", (event) => localStorage.setItem(OUTLOOK_OPEN_KEY, event.target.open ? "yes" : "no"));
 }
+document.addEventListener("toggle", (event) => { if (event.target.classList && event.target.classList.contains("outlook-tile")) localStorage.setItem(OUTLOOK_OPEN_KEY, event.target.open ? "yes" : "no"); }, true);
 
 // Save-this-month chips on the Left to spend tile: pick an amount and Left to spend adjusts; "Other" types any amount.
 function setSaveThisMonth(amount) {
@@ -280,20 +286,14 @@ function showHomeEarned(settings) {
 }
 
 // ---- Customize Spending: the order of the blocks and which are hidden live in settings.spending_layout.
-const SPENDING_BLOCK_NAMES = { hero: "Total spent", earned: "Earned this month", budgets: "Budgets", pending: "Pending", categories: "Categories",
+// Earned this month lives on Earnings (and Home); budgets and Left to spend live on Budget (and Home).
+const SPENDING_BLOCK_NAMES = { hero: "Total spent", pending: "Pending", categories: "Categories",
   bills: "Bills and subscriptions", transfers: "Transfers", savings: "Savings", recurring: "Looks recurring", questions: "Questions" }; // this order is the default Spending order
-const SPENDING_BLOCK_LOOKS = { hero: ["&#128184;", "#5aa2ff"], earned: ["&#128176;", "#34d399"], budgets: ["&#128203;", "#a78bfa"], pending: ["&#9203;", "#fbbf24"],
+const SPENDING_BLOCK_LOOKS = { hero: ["&#128184;", "#5aa2ff"], pending: ["&#9203;", "#fbbf24"],
   categories: ["&#128722;", "#fb923c"], bills: ["&#129534;", "#fbbf24"], transfers: ["&#128257;", "#5aa2ff"], savings: ["&#127974;", "#5aa2ff"], recurring: ["&#128260;", "#fbbf24"],
   questions: ["&#128172;", "#818cf8"] };
 function spendingLayoutOf(settings) {
-  const layout = blockLayoutOf(settings.spending_layout, SPENDING_BLOCK_NAMES);
-  // Earned this month came back to Spending: a saved order without it gets it right under Total spent.
-  const savedOrder = (settings.spending_layout || {}).order || [];
-  if (savedOrder.length && !savedOrder.includes("earned")) {
-    layout.order = layout.order.filter((key) => key !== "earned");
-    layout.order.splice(layout.order.indexOf("hero") + 1, 0, "earned");
-  }
-  return layout;
+  return blockLayoutOf(settings.spending_layout, SPENDING_BLOCK_NAMES);
 }
 document.addEventListener("click", (event) => {
   if (!event.target.closest("[data-customize-spending]")) return;
@@ -307,6 +307,10 @@ let spendingAnswers = {};
 const SPENDING_QUESTIONS = [
   ["earnedspent", "&#128181;", "How much have I earned compared to what I've spent?", "How much did I earn compared to what I spent in {M}?"],
   ["budgets", "&#127919;", "Am I on track with my budgets?", "How did I do on my budgets in {M}?"],
+  ["budgetday", "&#128197;", "How much can I spend a day and stay on budget?", "How much budget did I have left over in {M}?"],
+  ["budgetover", "&#128680;", "Which budgets are over, or heading over?", "Which budgets went over in {M}, and by how much?"],
+  ["budgetvslast", "&#128260;", "How are my budgets doing compared to last month?", "How did {M}'s budgets compare to {P}?"],
+  ["unbudgeted", "&#129517;", "How much am I spending outside my budgets?", "How much did I spend outside my budgets in {M}?"],
   ["cutback", "&#9986;&#65039;", "Where could I cut back this month?", "Where did I spend more than usual in {M}?"],
   ["eatingout", "&#127869;&#65039;", "How often am I eating out, and what does a visit cost?", "How often did I eat out in {M}, and what did a visit cost?"],
   ["pie", "&#129383;", "Where did my money go? (pie chart by category)", "Where did my money go in {M}? (pie chart by category)"],
@@ -332,7 +336,20 @@ function spendingQuestionsHtml({ settings, store, month, merchantRows, allCharge
   const daysSoFar = isCurrent ? Number(todayText().slice(8, 10)) : daysInShownMonth;
   const usualMonths = fullMonthsOfHistory(recentYearMonths(previousYearMonth(yearMonth), 3), earliestTransactionDate(store), null);
   const usualAverages = categoryMonthlyAverages(charges, usualMonths);
+  const budgetRowsShown = budgetRows(settings, month);
+  const budgetedCategories = new Set(budgetRowsShown.map((row) => row.category));
+  const unbudgetedTotal = month.categories.filter((entry) => !budgetedCategories.has(entry.category)).reduce((sum, entry) => sum + entry.total, 0);
+  const health = budgetHealth(budgetRowsShown, daysSoFar, daysInShownMonth, unbudgetedTotal, !isCurrent);
+  // Last month at the same point (cut at today's day while this month is still going), for the budgets you have now.
+  const previousMonth = previousYearMonth(yearMonth);
+  const sameDayLastMonth = `${previousMonth}-${String(daysSoFar).padStart(2, "0")}`;
+  const previousBreakdown = monthlyBreakdown(isCurrent ? charges.filter((charge) => charge.date <= sameDayLastMonth) : charges, previousMonth);
+  const previousSpent = Object.fromEntries(previousBreakdown.categories.map((entry) => [entry.category, entry.total]));
   spendingAnswers = {
+    budgetday: budgetRowsShown.length ? budgetDayAnswerHtml(health, isCurrent, monthLabel(yearMonth).split(" ")[0]) : "",
+    budgetover: budgetRowsShown.length ? budgetOverAnswerHtml(health, isCurrent) : "",
+    budgetvslast: budgetRowsShown.length && previousBreakdown.categories.length ? budgetVsLastAnswerHtml(budgetRowsShown, previousSpent, isCurrent, monthLabel(previousMonth).split(" ")[0]) : "",
+    unbudgeted: budgetRowsShown.length && month.categories.length ? unbudgetedAnswerHtml(health, month.categories.filter((entry) => !budgetedCategories.has(entry.category)), isCurrent) : "",
     budgets: budgetsAnswerHtml(budgetProjections(budgetRows(settings, month), daysSoFar, daysInShownMonth), isCurrent),
     cutback: usualMonths.length ? cutbackAnswerHtml(categoriesAboveUsual(month.categories, usualAverages, daysInShownMonth / daysSoFar), isCurrent, usualMonths.length) : "",
     eatingout: eatingOutAnswerHtml(visitStats(charges.filter((charge) => charge.date.startsWith(yearMonth) && categoryOf(charge) === "FOOD_AND_DRINK")), (usualAverages.find((entry) => entry.category === "FOOD_AND_DRINK") || {}).average, isCurrent, daysInShownMonth / daysSoFar),
@@ -404,6 +421,42 @@ function budgetsAnswerHtml(rows, isCurrent) {
       <div class="versus-track"><i style="width:${Math.min(100, Math.max(1.5, (row.spent / row.limit) * 100))}%"></i></div><div class="vs-row-foot"><span>${formatMoney(row.spent)} of ${formatMoney(row.limit)}</span>${isCurrent ? `<span>heading to ${formatMoney(row.projected)}</span>` : ""}</div></div>`;
   }).join("");
   return `<div class="answer-headline"><b>${onTrack} of ${rows.length}</b> budget${rows.length === 1 ? "" : "s"} ${isCurrent ? "on track at today's pace" : "stayed on budget"}.</div>${rowHtml}`;
+}
+
+// Budget questions (Spending > Ask). The budgets themselves live on the Budget tab.
+function budgetDayAnswerHtml(health, isCurrent, monthName) {
+  if (!isCurrent) {
+    return `<div class="versus-net ${health.leftTotal >= 0 ? "positive" : "negative"}">${health.leftTotal >= 0 ? "" : "&minus;"}${formatMoney(Math.abs(health.leftTotal))} <span>${health.leftTotal >= 0 ? "left over" : "over"} across your budgets in ${monthName}</span></div>
+      <div class="insight-stats"><div class="insight-stat"><span>Budgeted</span><b>${formatMoney(health.limitTotal)}</b></div><div class="insight-stat"><span>Spent</span><b>${formatMoney(health.spentTotal)}</b></div></div>`;
+  }
+  const rows = health.perDayByBudget.slice(0, 6).map((row) => `<div class="tile-row budget-day-row"><span><i class="budget-dot" style="--category-color:${CATEGORY_COLORS[row.category] || "#9ca3af"}"></i>${escapeHtml(row.name)}</span><b>${formatMoney(row.perDay)}<em>/day</em></b></div>`).join("");
+  return `<div class="versus-net ${health.perDay > 0 ? "positive" : "negative"}">${formatMoney(health.perDay)} <span>a day for the ${health.daysLeft} day${health.daysLeft === 1 ? "" : "s"} left</span></div>
+    <div class="answer-headline">${formatMoney(Math.max(0, health.leftTotal))} left of ${formatMoney(health.limitTotal)} budgeted.</div>${rows ? `<div class="budget-day-list">${rows}</div>` : ""}
+    <div class="small insight-foot">Spread evenly over the days left, today included.</div>`;
+}
+
+function budgetOverAnswerHtml(health, isCurrent) {
+  if (!health.overOrHeading.length) return `<div class="answer-headline">${isCurrent ? "None. Every budget is on pace to finish under its limit." : "None. Every budget finished under its limit."}</div>`;
+  return `<div class="answer-headline"><b>${health.overOrHeading.length}</b> budget${health.overOrHeading.length === 1 ? "" : "s"} ${isCurrent ? "over or heading over at today's pace" : "went over"}.</div>` +
+    health.overOrHeading.map((row) => `<div class="versus-row" style="--versus-color:#e88b8b"><div class="versus-label"><span>${escapeHtml(row.name)}</span>${trendPillHtml(1, row.overNow > 0 ? `${formatMoney(row.overNow)} over` : `heading ${formatMoney(row.overBy)} over`)}</div>
+      <div class="versus-track"><i style="width:${Math.min(100, Math.max(1.5, (row.spent / row.limit) * 100))}%"></i></div><div class="vs-row-foot"><span>${formatMoney(row.spent)} of ${formatMoney(row.limit)}</span>${isCurrent && row.overNow === 0 ? `<span>heading to ${formatMoney(row.projected)}</span>` : ""}</div></div>`).join("");
+}
+
+function budgetVsLastAnswerHtml(rows, previousSpent, isCurrent, previousName) {
+  const compared = rows.map((row) => ({ ...row, before: previousSpent[row.category] || 0 })).map((row) => ({ ...row, change: Math.round((row.spent - row.before) * 100) / 100 }))
+    .sort((first, second) => Math.abs(second.change) - Math.abs(first.change));
+  const lower = compared.filter((row) => row.change < 0).length;
+  return `<div class="answer-headline"><b>${lower} of ${compared.length}</b> budget${compared.length === 1 ? "" : "s"} ${isCurrent ? "spending less than" : "spent less than in"} ${previousName}${isCurrent ? " at this point" : ""}.</div>` +
+    compared.map((row) => `<div class="versus-row" style="--versus-color:${CATEGORY_COLORS[row.category] || "#8b9cf7"}"><div class="versus-label"><span>${escapeHtml(row.name)}</span>${trendPillHtml(row.change, `${row.change >= 0 ? "+" : "&minus;"}${formatMoney(Math.abs(row.change))}`)}</div>
+      <div class="vs-row-foot"><span>${previousName.slice(0, 3)} ${formatMoney(row.before)}</span><span>now ${formatMoney(row.spent)} of ${formatMoney(row.limit)}</span></div></div>`).join("");
+}
+
+function unbudgetedAnswerHtml(health, categories, isCurrent) {
+  if (!categories.length) return `<div class="answer-headline">Nothing: every category you spent in has a budget.</div>`;
+  const biggest = Math.max(1, ...categories.map((entry) => entry.total));
+  return `<div class="versus-net">${formatMoney(health.unbudgeted)} <span>${health.unbudgetedShare}% of your everyday spending${isCurrent ? " so far" : ""}</span></div>` +
+    categories.slice(0, 6).map((entry) => `<div class="versus-row" style="--versus-color:${CATEGORY_COLORS[entry.category] || "#8b9cf7"}"><div class="versus-label"><span>${escapeHtml(entry.name)}</span><b>${formatMoney(entry.total)}</b></div><div class="versus-track"><i style="width:${Math.max(1.5, (entry.total / biggest) * 100)}%"></i></div></div>`).join("") +
+    `<div class="small insight-foot">Give one a budget on the Budget tab to keep an eye on it.</div>`;
 }
 
 // Categories above what they usually cost (this month scaled up to a full month first).
@@ -568,7 +621,7 @@ function showSpendingPage(settings) {
       </div>
       ${stillToPayLine}${monthResultLine}</div>`;
   // Every block by its key; Customize Spending decides the order and which are shown.
-  const spendingBlocks = { hero: heroTile, earned: earnedTileHtml(settings, store, spendingMonthShown), budgets: budgetsTileHtml(settings, month), pending: pendingTile, categories: categoryRows,
+  const spendingBlocks = { hero: heroTile, pending: pendingTile, categories: categoryRows,
     bills: billsTile, transfers: transfersTile, savings: savingsTile, recurring: recurringTile,
     questions: spendingQuestionsHtml({ settings, store, month, merchantRows, allCharges, charges, billsTotal, transfersNetOut: transfers.totalOut - transfers.totalIn,
       spentTotal: everythingElseTotal + billsTotal, billsStillToPayTotal: stillToPay, savingsMoves, isBill }) };

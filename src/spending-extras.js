@@ -204,10 +204,10 @@ function paceTileHtml(allCharges, yearMonth) {
 // left; its bar fills in the category's color, a thin tick marks today and a faint outline shows where it lands by month end.
 // Under the cards: spending with no budget yet (tap to add one), then Plan and Add. Hold a card to edit, hold and drag to
 // move, swipe to delete.
-function budgetsTileHtml(settings, month) {
+function budgetsTileHtml(settings, month, yearMonth = budgetMonthOnScreen()) {
   const rows = budgetRows(settings, month);
-  const isCurrentMonth = spendingMonthShown === todayText().slice(0, 7);
-  const [year, monthNumber] = spendingMonthShown.split("-").map(Number);
+  const isCurrentMonth = yearMonth === todayText().slice(0, 7);
+  const [year, monthNumber] = yearMonth.split("-").map(Number);
   const daysInShownMonth = new Date(year, monthNumber, 0).getDate();
   const today = isCurrentMonth ? Number(todayText().slice(8, 10)) : daysInShownMonth;
   const daysLeftIncludingToday = daysInShownMonth - today + 1;
@@ -241,18 +241,18 @@ function budgetsTileHtml(settings, month) {
   const summary = rows.length ? `<div class="budget-summary">
       <div class="budget-ring" style="--ring-percent:${Math.min(100, usedPercent)};--ring-color:${totalLeft < 0 ? "#e88b8b" : usedPercent > monthPacePercent + 5 && isCurrentMonth ? "#e6b85c" : "#7fe3bb"}"><b>${usedPercent}%</b><small>used</small></div>
       <div class="budget-summary-text"><div class="budget-summary-left ${totalLeft < 0 ? "negative" : ""}">${wholeDollars(totalLeft)} <em>${totalLeft >= 0 ? "left" : "over"}</em></div>
-        <div class="small">${wholeDollars(totalSpent)} of ${wholeDollars(totalLimit)}${isCurrentMonth ? ` · ${daysLeftIncludingToday} day${daysLeftIncludingToday === 1 ? "" : "s"} left${totalLeft > 0 ? ` · about ${wholeDollars(totalLeft / daysLeftIncludingToday)} a day` : ""}` : ` in ${monthLabel(spendingMonthShown).split(" ")[0]}`}</div>
+        <div class="small">${wholeDollars(totalSpent)} of ${wholeDollars(totalLimit)}${isCurrentMonth ? ` · ${daysLeftIncludingToday} day${daysLeftIncludingToday === 1 ? "" : "s"} left${totalLeft > 0 ? ` · about ${wholeDollars(totalLeft / daysLeftIncludingToday)} a day` : ""}` : ` in ${monthLabel(yearMonth).split(" ")[0]}`}</div>
         <div class="budget-counts">${counts.ok ? `<span class="is-ok">${counts.ok} on track</span>` : ""}${counts.near ? `<span class="is-near">${counts.near} close</span>` : ""}${counts.over ? `<span class="is-over">${counts.over} over</span>` : ""}</div></div></div>` : "";
   // Spending this month in categories with no budget: tap one to give it a budget.
   const budgeted = new Set(rows.map((row) => row.category));
   const unbudgeted = month.categories.filter((entry) => !budgeted.has(entry.category) && entry.total > 0).sort((first, second) => second.total - first.total).slice(0, 6);
   const unbudgetedHtml = unbudgeted.length ? `<div class="budget-section-label">No budget yet</div><div class="budget-unset">${unbudgeted.map((entry) => `<button data-budget-for="${escapeHtml(entry.category)}" style="--category-color:${CATEGORY_COLORS[entry.category] || "#9ca3af"}"><i class="budget-dot"></i>${escapeHtml(entry.name)} <b>${wholeDollars(entry.total)}</b><span>+</span></button>`).join("")}</div>` : "";
   // Which set this month uses: its own plan, your usual budgets, or (before usual budgets were set) the last month's.
-  const source = budgetSourceForMonth(settings, spendingMonthShown);
-  const shownName = monthLabel(spendingMonthShown).split(" ")[0];
+  const source = budgetSourceForMonth(settings, yearMonth);
+  const shownName = monthLabel(yearMonth).split(" ")[0];
   const sourceButtons = [
-    source === "month" && settings.usual_budgets ? `<button data-budget-use-usual="${spendingMonthShown}">Use usual instead</button>` : "",
-    source !== "usual" && rows.length ? `<button data-budget-make-usual="${spendingMonthShown}">Make these my usual</button>` : "",
+    source === "month" && settings.usual_budgets ? `<button data-budget-use-usual="${yearMonth}">Use usual instead</button>` : "",
+    source !== "usual" && rows.length ? `<button data-budget-make-usual="${yearMonth}">Make these my usual</button>` : "",
   ].join("");
   const sourceLine = rows.length ? `<div class="budget-source"><span>${source === "month" ? `&#128197; ${shownName} plan, just this month` : source === "usual" ? "&#128257; Your usual budgets" : "&#128257; Same as last month"}</span>${sourceButtons}</div>` : "";
   const nextMonthKey = new Date(Date.UTC(year, monthNumber, 1)).toISOString().slice(0, 7);
@@ -260,10 +260,10 @@ function budgetsTileHtml(settings, month) {
   const note = !rows.length ? "None set yet" : counts.over ? `<span class="negative">${counts.over} over budget</span>` : `<span class="positive">All on track</span>`;
   const totals = rows.length ? `<span class="budget-amounts"><b>${wholeDollars(totalLeft)}</b> ${totalLeft >= 0 ? "left" : "over"}</span>` : "";
   const hint = rows.length ? `<div class="small budget-hint">Hold to change · hold and drag to move · swipe to delete${isCurrentMonth ? ". White tick = today, outline = where it lands." : "."}</div>` : "";
-  return `<details class="tile category-tile spending-accent budget-tile no-swipe-parent" style="--tile-accent:#8b9cf7"><summary><div class="tile-row"><b>Budgets</b>${totals}</div><div class="small">${note}</div></summary>
-    ${summary}${sourceLine}${cards}${nextMonthReady}${unbudgetedHtml}
-    <div class="budget-actions"><button class="budget-plan" data-plan-budgets="yes"><span class="budget-plan-icon">&#10024;</span><span><b>Plan my budgets</b><em>From pay and usual spending</em></span></button>
-    <button class="budget-add" data-add-budget="yes"><b>+</b><span>Add a budget</span></button></div>${hint}</details>`;
+  // On the Budget tab the budgets are a board that is always open; planning has its own block below it.
+  return `<div class="tile budget-tile budget-board no-swipe-parent">${rows.length ? "" : `<div class="budget-empty"><b>No budgets for ${monthLabel(yearMonth).split(" ")[0]} yet</b><span>Add one, or let Plan my budgets suggest them from your pay and usual spending.</span></div>`}
+    ${summary}${sourceLine}<div class="budget-cards">${cards}</div>${nextMonthReady}${unbudgetedHtml}
+    <button class="add-dashed budget-add-row" data-add-budget="yes">+ Add a budget</button>${hint}</div>`;
 }
 
 // How much went to one category in a month (bills left out, like the budget bars).
@@ -276,13 +276,13 @@ function categorySpentInMonth(settings, category, yearMonth) {
 // Where a budget change goes by default: a month with its own plan, or a past month, changes just that month;
 // otherwise it changes your usual budgets (used by every month without its own plan).
 function defaultBudgetScope(settings) {
-  const month = spendingMonthShown || todayText().slice(0, 7);
+  const month = budgetMonthOnScreen();
   return budgetSourceForMonth(settings, month) === "month" || month < todayText().slice(0, 7) ? "month" : "usual";
 }
 
 // Changes one budget: scope "usual" changes your usual budgets, "month" only the month on screen.
 function saveBudget(settings, category, limit, scope = defaultBudgetScope(settings)) {
-  const month = spendingMonthShown || todayText().slice(0, 7);
+  const month = budgetMonthOnScreen();
   const budgets = scope === "usual" && settings.usual_budgets ? { ...settings.usual_budgets.budgets } : budgetsForMonth(settings, month);
   if (limit > 0) budgets[category] = limit; else delete budgets[category];
   if (scope === "usual") setUsualBudgets(settings, budgets, month); else setBudgetsForMonth(settings, month, budgets);
@@ -293,7 +293,7 @@ function saveBudget(settings, category, limit, scope = defaultBudgetScope(settin
 // Bottom sheet to set or change a category's monthly budget, with last month's spending as a one-tap suggestion.
 function openBudgetSheet(category) {
   const settings = loadSettings();
-  const shownMonth = spendingMonthShown || todayText().slice(0, 7);
+  const shownMonth = budgetMonthOnScreen();
   const current = budgetsForMonth(settings, shownMonth)[category];
   const roundUpTo = (amount, step) => Math.ceil(amount / step) * step;
   // One-tap amounts: your usual (average of the last full months), last month, and this month so far.
@@ -378,7 +378,7 @@ function budgetPlannerData(settings, yearMonth) {
     // Card annual fees are planned from the Cards settings below, so they are not averaged in as "Bank fees".
     averages: categoryMonthlyAverages(charges, months).filter((entry) => entry.category !== "BANK_FEES"),
     autoPay: Math.round(isThisMonth ? earnedThisMonth + paydaysAhead(settings, store, yearMonth).amount : paydays * usualPayEach),
-    autoBills: Math.round(plannedBillsForMonth(settings)),
+    autoBills: Math.round(plannedBillsForMonth(settings, yearMonth)),
     scheduled: annualFeesInMonth(settings, yearMonth),
   };
 }
@@ -567,6 +567,7 @@ function showSpendingKeepingOpen(settings) {
   const openTiles = [...document.querySelectorAll("#spending-main details")].map((tile) => tile.open);
   showSpendingPage(settings);
   [...document.querySelectorAll("#spending-main details")].forEach((tile, position) => { tile.open = Boolean(openTiles[position]); });
+  showBudgetPage(settings); // budgets live on the Budget tab; Spending only shows each category's budget line
 }
 
 document.addEventListener("click", async (event) => {
@@ -599,7 +600,7 @@ document.addEventListener("click", async (event) => {
     return;
   }
   const settings = loadSettings();
-  const budgeted = Object.keys(budgetsForMonth(settings, spendingMonthShown));
+  const budgeted = Object.keys(budgetsForMonth(settings, budgetMonthOnScreen()));
   const choices = spendingCategoryChoices(settings).filter((category) => !budgeted.includes(category)).map((category) => ({ title: categoryDisplayName(category), detail: "", value: category, color: CATEGORY_COLORS[category] || "#9ca3af" }));
   const picked = await askChoice("Budget for which category?", choices, "category-picker");
   if (picked) openBudgetSheet(picked);

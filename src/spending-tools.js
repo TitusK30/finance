@@ -324,4 +324,37 @@ function monthReviewFacts(rows, comparison) {
   return { bestBudget: byUse[0] || null, worstBudget: byUse.length > 1 ? byUse[byUse.length - 1] : null, biggestUp: ups[0] || null, biggestDown: downs[0] || null };
 }
 
-if (typeof module !== "undefined") module.exports = { monthReviewFacts, budgetSourceForMonth, setUsualBudgets, budgetsForMonth, setBudgetsForMonth, categoryMonthlyAverages, suggestBudgets, budgetProjections, categoriesAboveUsual, visitStats, fullMonthsOfHistory, earliestTransactionDate, earnedVersusSpent, spendingByAccount, recentYearMonths, spendingPieSlices, weekdayTotals, biggestCharges, monthEndOutlook, SPENDING_PERIODS, emptySpendingFilter, spendingFilterIsOn, filterCharges, chargeTotals, dailyPace, budgetRows, merchantRuleText, chargesWithText, applyMerchantRule, recurringCandidates, payerForAccount, addRecurringToSettings };
+// ---- Earnings tab: from [{ yearMonth, total }] (full months), the average month, the best and smallest month,
+// and the total for one year ("YYYY").
+function earningsStats(months, year) {
+  const counted = months.filter((entry) => entry.total > 0);
+  if (!counted.length) return { average: 0, best: null, smallest: null, yearTotal: 0 };
+  const byTotal = [...counted].sort((first, second) => second.total - first.total);
+  return {
+    average: centsOf(counted.reduce((sum, entry) => sum + entry.total, 0) / counted.length),
+    best: byTotal[0], smallest: byTotal[byTotal.length - 1],
+    yearTotal: centsOf(counted.filter((entry) => entry.yearMonth.startsWith(year)).reduce((sum, entry) => sum + entry.total, 0)),
+  };
+}
+
+// ---- Budget questions: one look at every budget in a month. rows from budgetRows; daysSoFar of daysInMonth (equal for a
+// finished month, with isFinished true); unbudgeted = spending in categories with no budget. Returns totals, the safe amount a day for each budget
+// still going, and the budgets over (or heading over at today's pace), worst first.
+function budgetHealth(rows, daysSoFar, daysInMonth, unbudgeted = 0, isFinished = daysSoFar > daysInMonth) {
+  const daysLeft = Math.max(1, daysInMonth - daysSoFar + 1);
+  const projected = budgetProjections(rows, daysSoFar, daysInMonth);
+  const limitTotal = centsOf(rows.reduce((sum, row) => sum + row.limit, 0));
+  const spentTotal = centsOf(rows.reduce((sum, row) => sum + row.spent, 0));
+  return {
+    limitTotal, spentTotal, leftTotal: centsOf(limitTotal - spentTotal), daysLeft: isFinished ? 0 : daysLeft,
+    perDay: isFinished ? 0 : centsOf(Math.max(0, limitTotal - spentTotal) / daysLeft),
+    perDayByBudget: projected.filter((row) => row.left > 0).map((row) => ({ category: row.category, name: row.name, perDay: centsOf(row.left / daysLeft), left: row.left }))
+      .sort((first, second) => second.perDay - first.perDay),
+    overOrHeading: projected.map((row) => ({ ...row, overNow: centsOf(Math.max(0, row.spent - row.limit)) }))
+      .filter((row) => row.overNow > 0 || row.overBy > 0).sort((first, second) => (second.overNow || second.overBy) - (first.overNow || first.overBy)),
+    unbudgeted: centsOf(unbudgeted),
+    unbudgetedShare: spentTotal + unbudgeted > 0 ? Math.round((unbudgeted / (spentTotal + unbudgeted)) * 100) : 0,
+  };
+}
+
+if (typeof module !== "undefined") module.exports = { earningsStats, budgetHealth, monthReviewFacts, budgetSourceForMonth, setUsualBudgets, budgetsForMonth, setBudgetsForMonth, categoryMonthlyAverages, suggestBudgets, budgetProjections, categoriesAboveUsual, visitStats, fullMonthsOfHistory, earliestTransactionDate, earnedVersusSpent, spendingByAccount, recentYearMonths, spendingPieSlices, weekdayTotals, biggestCharges, monthEndOutlook, SPENDING_PERIODS, emptySpendingFilter, spendingFilterIsOn, filterCharges, chargeTotals, dailyPace, budgetRows, merchantRuleText, chargesWithText, applyMerchantRule, recurringCandidates, payerForAccount, addRecurringToSettings };

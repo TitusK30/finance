@@ -1,6 +1,6 @@
 // Tab bar, plus the Subscriptions, Rewards and HSA pages. Taps on dotted numbers edit them.
 
-const PAGE_NAMES = ["home", "planner", "bills", "cards", "spending", "car", "retire", "goals", "hsa", "pto", "todo", "setup", "settings"];
+const PAGE_NAMES = ["home", "spending", "budget", "earnings", "bills", "cards", "car", "retire", "goals", "hsa", "todo", "setup", "settings"];
 
 const DEFAULT_EXTRA_SETTINGS = {
   rewards: {},
@@ -111,7 +111,7 @@ function itemPassesBillsFilter(item, filter) {
 
 function filteredItemsForTab(settings, tabName) {
   const filter = loadBillsFilter();
-  return sortBillItems(monthlyItemsForTab(settings, tabName).filter((item) => itemPassesBillsFilter(item, filter)), filter.sort);
+  return sortBillItems(monthlyItemsForTab(settings, tabName, todayText().slice(0, 7)).filter((item) => itemPassesBillsFilter(item, filter)), filter.sort);
 }
 
 function billsFilterSummary(settings, filter) {
@@ -132,8 +132,10 @@ function showMonthlyItemsPage(settings, tabName, pageTitle) {
       const verb = item.paidFrom === "checking" ? "paid" : "charged";
       const whenText = item.refillsPerMonth ? `about ${item.refillsPerMonth}x a month, ${formatMoney(item.amountEach)} each` : `${verb} on the ${item.dayOfMonth}${ordinalEnding(item.dayOfMonth)}`;
       const amountText = `${formatMoney(item.monthlyAmount)} / month${item.isEstimate ? " (est.)" : ""}`;
+      const knownTags = Object.entries(item.knownAmounts || {}).filter(([month]) => month >= todayText().slice(0, 7)).sort()
+        .map(([month, known]) => `<span class="known-tag">${monthLabel(month).split(" ")[0].slice(0, 3)} ${formatMoney(known)} known</span>`).join("");
       return `<div class="tile bill-tile" data-bill-source="${item.source}" data-bill-index="${item.index}" style="--tile-accent:${payerColor(settings, item.paidFrom)}"><div class="tile-row"><b>${escapeHtml(item.name)}</b><b>${amountText}</b></div>
-        <div class="tile-row small"><span>${payerName(settings, item.paidFrom)}</span><span>${whenText}</span></div>
+        <div class="tile-row small"><span>${payerName(settings, item.paidFrom)}</span><span>${whenText}</span></div>${knownTags ? `<div class="known-tags">${knownTags}${item.knownAmount ? `<span class="small">usual ${formatMoney(item.usualAmount)}</span>` : ""}</div>` : ""}
         <button class="remove-link" data-remove-bill-item="${item.source}:${item.index}">remove</button></div>`;
     }).join("");
   const payerEntries = Object.entries(totalsByPayer).sort();
@@ -259,13 +261,31 @@ function creditMeterHtml(card, plan, target, cardKey) {
   const isOverGoal = plan.projectedStatement > plan.targetAmount;
   const goalPercentText = `${Math.round(target.percent * 10) / 10}%`;
   const overLine = isOverGoal ? `<div class="meter-over">${formatMoney(plan.payDownNeeded)} over goal \u00b7 pay it by ${shortMonthDay(plan.closeDate)}</div>` : "";
-  return `<div class="credit-meter${isOverGoal ? " is-over" : ""}" data-setup-hold="cardtarget:${cardKey}" style="--goal-at:${goalPosition}%">
+  // The bar folds away (tap the Goal chip on the tile to show it); the over-goal warning stays visible either way.
+  const meterIsOpen = openCreditMeters().includes(cardKey);
+  return `${meterIsOpen ? "" : overLine.replace("meter-over", "meter-over is-folded")}<div class="credit-meter${isOverGoal ? " is-over" : ""}" data-setup-hold="cardtarget:${cardKey}" style="--goal-at:${goalPosition}%"${meterIsOpen ? "" : " hidden"}>
       <div class="meter-track"><div class="meter-fill" style="width:${Math.max(fillPosition, 1.5)}%"></div>${isSqueezed ? `<i class="meter-break"></i>` : ""}<i class="meter-goal"></i><i class="meter-limit"></i></div>
       <div class="meter-legend">
         <span><em><i class="meter-key key-goal"></i>${target.isOwn ? "Your goal" : "Goal"} \u00b7 ${goalPercentText}</em><b>${wholeDollars(plan.targetAmount)}</b></span>
         <span><em><i class="meter-key key-limit"></i>Limit</em><b>${wholeDollars(card.credit_limit)}</b></span>
       </div>${overLine}</div>`;
 }
+
+// Which cards show their goal bar (tap the Goal chip). Saved on this phone only.
+const CREDIT_METERS_KEY = "finance_card_meters_open";
+function openCreditMeters() {
+  try { return JSON.parse(localStorage.getItem(CREDIT_METERS_KEY)) || []; } catch (error) { return []; }
+}
+document.addEventListener("click", (event) => {
+  const toggle = event.target.closest("[data-meter-toggle]");
+  if (!toggle) return;
+  const cardKey = toggle.dataset.meterToggle;
+  const open = openCreditMeters();
+  const isOpening = !open.includes(cardKey);
+  localStorage.setItem(CREDIT_METERS_KEY, JSON.stringify(isOpening ? [...open, cardKey] : open.filter((key) => key !== cardKey)));
+  showCreditPage(loadSettings());
+  showToast(isOpening ? "Goal bar shown. Hold it to change the goal." : "Goal bar hidden.");
+});
 
 // The order of the card tiles: settings.card_order first, then any card not in it yet.
 function cardOrderOf(settings) {
@@ -282,7 +302,7 @@ function showCreditPage(settings) {
     const estimateMark = plan.openBalanceIsGuess ? " est." : "";
     const cardColor = REWARD_COLORS[Math.max(0, Object.keys(settings.credit_cards).indexOf(cardKey)) % REWARD_COLORS.length];
     return `<div class="tile credit-tile" data-card-key="${cardKey}" style="--tile-accent:${cardColor}"><div class="tile-row"><b>${card.display_name}</b><b class="percent-badge ${isOverGoal ? "negative" : "positive"}">${plan.projectedPercent}%</b></div>
-      <div class="credit-subline">Closes ${shortMonthDay(plan.closeDate)} \u00b7 in ${plan.daysUntilClose} day${plan.daysUntilClose === 1 ? "" : "s"}</div>
+      <div class="credit-subline"><span>Closes ${shortMonthDay(plan.closeDate)} \u00b7 in ${plan.daysUntilClose} day${plan.daysUntilClose === 1 ? "" : "s"}</span><button class="meter-toggle${openCreditMeters().includes(cardKey) ? " is-open" : ""}" data-meter-toggle="${cardKey}" data-setup-hold="cardtarget:${cardKey}">Goal ${Math.round(target.percent * 10) / 10}%<i>&#8250;</i></button></div>
       ${creditMeterHtml(card, plan, target, cardKey)}
       ${closedAndOpenBlocks(card)}
       ${pendingDetailsHtml(settings, cardKey)}
@@ -293,10 +313,9 @@ function showCreditPage(settings) {
     `<div class="tile-row other-card-row" data-other-card-hold="${position}"><span class="mini-card"></span><span class="other-card-name">${escapeHtml(otherCard.name)}</span><span class="other-card-expiry">${expiryText(otherCard.expires, settings) || "no expiry"}</span><button class="remove-link" data-remove-other-card="${position}">remove</button></div>`).join("");
   const otherCardsTile = `<div class="tile other-cards-tile no-swipe-parent"><b>Other cards</b>${otherCardRows}
     <button class="add-other-card" data-setup-hold-button="newothercard:new">+ Add other card</button>
-    <div class="small benefit-hint">Tap and hold a card to change it, hold and drag to move it, swipe to delete.</div>
     <div class="other-fees"><span>Annual fees across all cards</span><b>${formatMoney(totalAnnualFees(settings))} / year</b></div></div>`;
   const noCardsYet = Object.keys(settings.credit_cards).length === 0 ? `<div class="tile small">No credit cards yet. Add them in Settings → Set up in the app.</div>` : "";
-  const holdHint = Object.keys(settings.credit_cards).length ? `<div class="small benefit-hint">Hold a card and drag to move it. Hold the bar to change the goal, or the bottom line to change expiry and fee.</div>` : "";
+  const holdHint = Object.keys(settings.credit_cards).length ? `<div class="small benefit-hint">Hold a card and drag to move it. Tap Goal for the bar, hold it to change the goal. Hold the bottom line for expiry and fee.</div>` : "";
   let playbookTile = "";
   try { playbookTile = cardPlaybookTileHtml(settings); } catch (error) { playbookTile = ""; }
   document.getElementById("page-credit").innerHTML = `<h2>Credit utilization</h2>${noCardsYet}${cardTiles}${holdHint}${otherCardsTile}`;
@@ -445,12 +464,12 @@ holdToDragList({
   },
 });
 
-// Budget cards on Spending: hold and let go edits the budget, hold and move reorders (saved as budget_order).
+// Budget cards on the Budget tab: hold and let go edits the budget, hold and move reorders (saved as budget_order).
 holdToDragList({
-  itemSelector: "#page-spending .budget-card",
+  itemSelector: "#page-budget .budget-card",
   onHoldWithoutMove: (card) => openBudgetSheet(card.dataset.budgetKey),
   onDrop: (fromIndex, toIndex) => {
-    const order = [...document.querySelectorAll("#page-spending .budget-tile > .budget-card")].map((card) => card.dataset.budgetKey);
+    const order = [...document.querySelectorAll("#page-budget .budget-cards > .budget-card")].map((card) => card.dataset.budgetKey);
     order.splice(toIndex, 0, order.splice(fromIndex, 1)[0]);
     const settings = loadSettings();
     settings.budget_order = order;
@@ -596,7 +615,7 @@ function showPtoPage(settings) {
       <button class="remove-link" data-remove-pto="${position}">remove</button></div>`;
   }).join("");
   document.getElementById("page-pto").innerHTML = `<h2>Work time off</h2><div data-page-block="buckets">${blocks || `<div class="tile small">Nothing listed. Add PTO, sick time, comp time or anything you track in hours.</div>`}
-    <button id="add-pto-button">Add item</button></div>
+    <button id="add-pto-button">+ Add time off</button></div>
     <button data-page-block="trip" class="pto-plan-button" data-open-tool="timeoff" style="--tool-color:#38bdf8"><span class="planner-tile-icon">&#127958;&#65039;</span><span><b>Plan time off + a trip</b><em>Hours left after the days off, and how to pay for the trip</em></span><span class="planner-tool-chevron">&#8250;</span></button>`;
 }
 
@@ -657,30 +676,6 @@ function showOvertimePlanner(settings) {
     ${dipComesFirstNote}</div>${rows}`;
 }
 
-// ---- Planner page: two folding tools (Can I buy it? and Overtime). Blocks can be moved or hidden with Customize Planner.
-const PLANNER_BLOCK_NAMES = { purchase: "Can I buy it?", overtime: "Overtime" };
-const PLANNER_BLOCK_LOOKS = { purchase: ["&#128161;", "#5aa2ff"], overtime: ["&#9201;", "#4ade80"] };
-
-function plannerLayoutOf(settings) {
-  return blockLayoutOf(settings.planner_layout, PLANNER_BLOCK_NAMES);
-}
-
-function applyPlannerLayout(settings) {
-  const container = document.getElementById("planner-blocks");
-  const layout = plannerLayoutOf(settings);
-  for (const key of layout.order) {
-    const wrapper = container.querySelector(`[data-planner-block="${key}"]`);
-    if (!wrapper) continue;
-    wrapper.hidden = layout.hidden.includes(key);
-    container.appendChild(wrapper);
-  }
-}
-
-document.addEventListener("click", (event) => {
-  if (!event.target.closest("[data-customize-planner]")) return;
-  openCustomizeSheet({ pageName: "Planner", layoutKey: "planner_layout", blockNames: PLANNER_BLOCK_NAMES, blockLooks: PLANNER_BLOCK_LOOKS, applyLayout: applyPlannerLayout });
-});
-
 // Quick hour chips under the overtime box.
 document.addEventListener("click", (event) => {
   const chip = event.target.closest("[data-overtime-quick]");
@@ -702,7 +697,7 @@ function showBillsTotal(settings) {
     <button id="bills-filter-button" class="filter-chip${filterOn ? " is-on" : ""}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>Filter</button></div>`;
   document.getElementById("bills-total").innerHTML = nothingAddedYet
     ? `<div class="tile"><div class="small">No bills or subscriptions yet. Add them in Settings → Set up in the app.</div></div>`
-    : `${filterRow}<div class="tile bills-total-tile"><div class="small">${filterOn ? "Matching your filter" : "All bills and subscriptions"}</div><div class="huge-number">${formatMoney(monthlyTotal)} / month</div></div>${billPriceChangesHtml(settings)}`;
+    : `${filterRow}<div class="tile bills-total-tile"><div class="small">${filterOn ? "Matching your filter" : "All bills and subscriptions"}</div><div class="huge-number">${formatMoney(monthlyTotal)} / month</div><div class="small bills-hint">Know a bill early? Hold it to set that month's exact amount.</div></div>${billPriceChangesHtml(settings)}`;
 }
 
 // ---- Price changes: a bill or subscription charged at a new price twice in a row (see priceChanges in bills.js).
@@ -807,7 +802,8 @@ function showExtraPages(settings) {
   showTrackingPages(settings);
   showOvertimePlanner(settings);
   showPlannerTools(settings);
-  applyPlannerLayout(settings);
+  showBudgetPage(settings);
+  showEarningsPage(settings);
 }
 
 function setValueAtPath(settings, path, newValue) {
@@ -923,12 +919,21 @@ function editBillItem(source, index) {
   const cover = document.createElement("div");
   cover.className = "date-cover category-picker filter-sheet bill-editor";
   const values = { name: original.name, amount: original.amount, days: (refillDays || [original.day_of_month]).join(", ") };
+  // Exact amounts you already know for a month (an electric bill you got early). Kept for this month and later only.
+  const thisMonth = todayText().slice(0, 7);
+  const knownAmounts = Object.fromEntries(Object.entries(original.known_amounts || {}).filter(([month]) => month >= thisMonth));
+  const knownMonths = [0, 1, 2].map((offset) => new Date(Date.UTC(Number(thisMonth.slice(0, 4)), Number(thisMonth.slice(5, 7)) - 1 + offset, 1)).toISOString().slice(0, 7));
+  let knownMonth = knownMonths.find((month) => knownAmounts[month]) || knownMonths[0];
   let errorText = "";
   const draw = () => {
     cover.innerHTML = `<div class="date-box"><div class="date-question">Edit ${escapeHtml(original.name)}</div>
       <div class="filter-label">Name</div><input id="edit-bill-name" value="${escapeHtml(values.name)}" autocomplete="off">
       <div class="filter-label">Amount ($)${refillDays ? ' <span class="small">(each charge)</span>' : ""}</div><input id="edit-bill-amount" inputmode="decimal" value="${values.amount}">
       <div class="filter-label">${refillDays ? "Days of the month" : "Day of the month"}${refillDays ? ' <span class="small">(like 5, 15, 25)</span>' : ""}</div><input id="edit-bill-days" inputmode="numeric" value="${escapeHtml(values.days)}">
+      ${refillDays ? "" : `<div class="filter-label">Exact amount for a month <span class="small">(when you already know the bill)</span></div>
+      <div class="known-months">${knownMonths.map((month) => `<button class="known-month${month === knownMonth ? " is-on" : ""}" data-known-month="${month}"><b>${monthLabel(month).split(" ")[0]}</b><span>${knownAmounts[month] ? formatMoney(knownAmounts[month]) : "usual"}</span></button>`).join("")}</div>
+      <div class="known-entry"><input id="edit-bill-known" inputmode="decimal" placeholder="Usual ${formatMoney(Number(values.amount) || 0)}" value="${knownAmounts[knownMonth] ?? ""}">${knownAmounts[knownMonth] ? `<button class="known-clear" data-known-clear>Use usual</button>` : ""}</div>
+      <div class="small known-note">Every total, forecast and card plan uses this for ${monthLabel(knownMonth).split(" ")[0]}. Leave it empty to use the usual amount.</div>`}
       <div class="filter-label">Paid from</div>
       <div class="choice-list">${payerKeys.map((key) => `<button class="choice-button${payer === key ? " is-current" : ""}" data-edit-payer="${key}" style="--dot:${payerColor(settings, key)}"><i class="choice-dot"></i><b>${escapeHtml(payerName(settings, key))}</b></button>`).join("")}</div>
       ${errorText ? `<div class="editor-error">${escapeHtml(errorText)}</div>` : ""}
@@ -936,11 +941,19 @@ function editBillItem(source, index) {
   };
   const readFields = () => {
     for (const [key, id] of [["name", "edit-bill-name"], ["amount", "edit-bill-amount"], ["days", "edit-bill-days"]]) { const input = cover.querySelector("#" + id); if (input) values[key] = input.value; }
+    const knownInput = cover.querySelector("#edit-bill-known");
+    if (knownInput) {
+      const knownValue = parseFloat(String(knownInput.value).replace(/[$,]/g, ""));
+      if (knownValue > 0) knownAmounts[knownMonth] = Math.round(knownValue * 100) / 100; else delete knownAmounts[knownMonth];
+    }
   };
   draw();
   cover.addEventListener("click", (event) => {
     const payerButton = event.target.closest("[data-edit-payer]");
     if (payerButton) { readFields(); payer = payerButton.dataset.editPayer; draw(); return; }
+    const knownMonthButton = event.target.closest("[data-known-month]");
+    if (knownMonthButton) { readFields(); knownMonth = knownMonthButton.dataset.knownMonth; draw(); return; }
+    if (event.target.closest("[data-known-clear]")) { readFields(); delete knownAmounts[knownMonth]; draw(); showToast(`${monthLabel(knownMonth).split(" ")[0]} goes back to the usual amount.`); return; }
     if (event.target.closest("[data-edit-save]")) {
       readFields();
       const name = values.name.trim();
@@ -949,10 +962,12 @@ function editBillItem(source, index) {
       const daysOk = days.length > 0 && days.every((day) => Number.isInteger(day) && day >= 1 && day <= 31) && (refillDays ? true : days.length === 1);
       errorText = !name ? "Give it a name." : !(amount > 0) ? "Amount needs to be more than 0." : !daysOk ? (refillDays ? "Days should be numbers from 1 to 31, like 5, 15, 25." : "Day should be one number from 1 to 31.") : "";
       if (errorText) { draw(); return; }
-      applyBillEdit(settings, source, index, { name, amount, days, payer });
+      applyBillEdit(settings, source, index, { name, amount, days, payer, knownAmounts: refillDays ? null : knownAmounts });
+      saveSettings(settings);
       cover.remove();
       showEverything();
-      showToast(`${name} updated.`);
+      const knownCount = Object.keys(knownAmounts).length;
+      showToast(knownCount && !refillDays ? `${name} saved, with ${knownCount === 1 ? "a known amount" : knownCount + " known amounts"}.` : `${name} saved.`);
       return;
     }
     if (event.target.closest("[data-edit-cancel]") || event.target === cover) cover.remove();
@@ -962,10 +977,11 @@ function editBillItem(source, index) {
 
 // Writes the edit into settings. Keeps the match words so renaming does not break matching, keeps expenses on the Expenses tab,
 // and moves the item between the checking bills and card subscriptions when "paid from" crosses over.
-function applyBillEdit(settings, source, index, { name, amount, days, payer }) {
+function applyBillEdit(settings, source, index, { name, amount, days, payer, knownAmounts }) {
   const sourceList = source === "bill" ? settings.monthly_bills_paid_from_checking : settings.subscriptions_charged_to_cards;
   const original = sourceList[index];
   const updated = { ...original, name, amount };
+  if (knownAmounts) { if (Object.keys(knownAmounts).length) updated.known_amounts = { ...knownAmounts }; else delete updated.known_amounts; }
   if (name !== original.name && !(original.charge_text_contains && original.charge_text_contains.length) && nameWords(original.name).length) updated.charge_text_contains = nameWords(original.name);
   if (EXPENSE_ITEM_NAMES.includes(original.name)) updated.is_expense = true;
   if (original.assumed_days_of_month) updated.assumed_days_of_month = days; else updated.day_of_month = days[0];

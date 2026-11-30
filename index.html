@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="apple-touch-icon" href="icon.png">
   <title>Finance OS</title>
-  <link rel="stylesheet" href="src/style.css?v=20261129a">
+  <link rel="stylesheet" href="src/style.css?v=20261130a">
   <script>
     // Theme first, so the page never flashes the wrong colors (themes.js keeps it in step after this).
     try {
@@ -28,7 +28,7 @@
     <div id="lock-pad"></div>
     <button id="lock-side-button" style="visibility:hidden"></button>
   </div>
-  <script src="src/lock.js?v=20261129a"></script>
+  <script src="src/lock.js?v=20261130a"></script>
   <header id="top-bar"><button id="menu-button" aria-label="Menu">&#9776;</button><h1 id="page-title">Finance OS</h1><button id="alerts-button" aria-label="Alerts"><span class="bell-glyph">&#128276;</span><span id="alerts-count" hidden></span></button><button id="apply-top-button" hidden>Apply</button><button id="refresh-top-button" aria-label="Refresh balances">&#8635;</button></header>
   <div id="pull-indicator" hidden></div>
   <div id="menu-overlay" hidden></div>
@@ -62,9 +62,13 @@
   </div>
   </div>
 
-  <div id="page-planner" hidden>
-  <div id="planner-blocks">
-  <div data-planner-block="purchase">
+  <div id="page-budget" hidden>
+  <div id="budget-top"></div>
+  <div id="budget-blocks">
+  <div data-page-block="left" id="budget-left"></div>
+  <div data-page-block="budgets" id="budget-list"></div>
+  <div data-page-block="plan" id="budget-plan"></div>
+  <div data-page-block="canbuy" class="budget-tool-block">
   <details id="what-if-tool" class="tile planner-tool" style="--tool-color:#5aa2ff">
     <summary class="planner-tool-head"><span class="planner-tool-icon">&#128161;</span><span><b>Can I buy it?</b><em>Add a purchase and see what checking does</em></span><span class="planner-tool-chevron">&#8250;</span></summary>
   <section id="what-if-form" class="planner-card">
@@ -81,7 +85,17 @@
   </details>
   <section id="what-if-result"></section>
   </div>
-  <div data-planner-block="overtime">
+  <div data-page-block="saveup" id="budget-saveup"></div>
+  <div data-page-block="wishlist" id="budget-wishlist"></div>
+  </div>
+  </div>
+  <div id="page-earnings" hidden>
+  <div id="earnings-blocks">
+  <div data-page-block="earned" id="earnings-earned"></div>
+  <div data-page-block="next" id="earnings-next"></div>
+  <div data-page-block="history" id="earnings-history"></div>
+  <div data-page-block="questions" id="earnings-questions"></div>
+  <div data-page-block="overtime" class="budget-tool-block">
   <details id="overtime-tool" class="tile planner-tool" style="--tool-color:#4ade80">
     <summary class="planner-tool-head"><span class="planner-tool-icon">&#9201;</span><span><b>Overtime</b><em>Add hours and see the extra pay land</em></span><span class="planner-tool-chevron">&#8250;</span></summary>
   <section id="overtime-form" class="planner-card">
@@ -95,22 +109,24 @@
   </details>
   <section id="overtime-result"></section>
   </div>
+  <div data-page-block="workhours" id="earnings-workhours"></div>
+  <div data-page-block="pto"><div id="page-pto"></div></div>
   </div>
-  <button class="customize-home" data-customize-planner>&#9881;&#65039; Customize Planner</button>
   </div>
   <div id="page-bills" hidden>
     <div id="bills-total"></div>
     <div id="page-subscriptions" data-page-block="subscriptions"></div>
     <div id="page-expenses" data-page-block="expenses"></div>
+    <div id="page-cutsubs" data-page-block="cutsubs"></div>
   </div>
   <div id="page-cards" hidden>
     <div id="page-credit" data-page-block="credit"></div>
     <div id="page-rewards" data-page-block="rewards"></div>
     <div id="page-playbook" data-page-block="playbook"></div>
+    <div id="page-bestday" data-page-block="bestday"></div>
   </div>
   <div id="page-setup" hidden></div>
   <div id="page-hsa" hidden></div>
-  <div id="page-pto" hidden></div>
   <div id="page-retire" hidden></div>
   <div id="page-settings" hidden>
     <h2>Data</h2>
@@ -188,44 +204,47 @@
   <nav id="side-menu">
     <button id="tab-home" class="active-tab" data-title="Home"><span class="menu-icon">🏠</span>Home</button>
     <button id="tab-spending" data-title="Spending"><span class="menu-icon">🛒</span>Spending</button>
+    <button id="tab-budget" data-title="Budget"><span class="menu-icon">📋</span>Budget</button>
+    <button id="tab-earnings" data-title="Earnings"><span class="menu-icon">💰</span>Earnings</button>
     <button id="tab-cards" data-title="Cards"><span class="menu-icon">💳</span>Cards</button>
     <button id="tab-bills" data-title="Bills"><span class="menu-icon">🧾</span>Bills</button>
     <button id="tab-car" data-title="Loans"><span class="menu-icon">🏦</span>Loans</button>
     <button id="tab-retire" data-title="Retirement"><span class="menu-icon">🌅</span>Retirement</button>
-    <button id="tab-todo" data-title="Tasks"><span class="menu-icon">✅</span>Tasks</button>
+    <button id="tab-todo" data-title="Calendar"><span class="menu-icon">📅</span>Calendar</button>
     <button id="tab-goals" data-title="Goals"><span class="menu-icon">🎯</span>Goals</button>
-    <button id="tab-planner" data-title="Planner"><span class="menu-icon">🧮</span>Planner</button>
     <button id="tab-hsa" data-title="HSA"><span class="menu-icon">🩺</span>HSA</button>
-    <button id="tab-pto" data-title="PTO"><span class="menu-icon">🌴</span>PTO</button>
     <button id="tab-setup" data-title="Set up" hidden></button>
     <button id="tab-settings" data-title="Settings"><span class="menu-icon">⚙️</span>Settings</button>
   </nav>
 
-  <script src="src/forecast.js?v=20261129a"></script>
-  <script src="src/summaries.js?v=20261129a"></script>
-  <script src="src/spending.js?v=20261129a"></script>
-  <script src="src/spending-tools.js?v=20261129a"></script>
-  <script src="src/plaid-sync.js?v=20261129a"></script>
-  <script src="src/loan.js?v=20261129a"></script>
-  <script src="src/planner-tools.js?v=20261129a"></script>
-  <script src="src/card-catalog.js?v=20261129a"></script>
-  <script src="src/alerts.js?v=20261129a"></script>
-  <script src="src/retirement.js?v=20261129a"></script>
-  <script src="src/bills.js?v=20261129a"></script>
-  <script src="src/spending-page.js?v=20261129a"></script>
-  <script src="src/spending-extras.js?v=20261129a"></script>
-  <script src="src/tracking.js?v=20261129a"></script>
-  <script src="src/tracking-pages.js?v=20261129a"></script>
-  <script src="src/extra-pages.js?v=20261129a"></script>
-  <script src="src/loans-page.js?v=20261129a"></script>
-  <script src="src/planner-page.js?v=20261129a"></script>
-  <script src="src/card-playbook-page.js?v=20261129a"></script>
-  <script src="src/retirement-page.js?v=20261129a"></script>
-  <script src="src/gestures.js?v=20261129a"></script>
-  <script src="src/setup-page.js?v=20261129a"></script>
-  <script src="src/menu-and-pages.js?v=20261129a"></script>
-  <script src="src/alerts-page.js?v=20261129a"></script>
-  <script src="src/themes.js?v=20261129a"></script>
-  <script src="src/app.js?v=20261129a"></script>
+  <script src="src/forecast.js?v=20261130a"></script>
+  <script src="src/summaries.js?v=20261130a"></script>
+  <script src="src/spending.js?v=20261130a"></script>
+  <script src="src/spending-tools.js?v=20261130a"></script>
+  <script src="src/plaid-sync.js?v=20261130a"></script>
+  <script src="src/loan.js?v=20261130a"></script>
+  <script src="src/planner-tools.js?v=20261130a"></script>
+  <script src="src/card-catalog.js?v=20261130a"></script>
+  <script src="src/alerts.js?v=20261130a"></script>
+  <script src="src/retirement.js?v=20261130a"></script>
+  <script src="src/bills.js?v=20261130a"></script>
+  <script src="src/spending-page.js?v=20261130a"></script>
+  <script src="src/spending-extras.js?v=20261130a"></script>
+  <script src="src/tracking.js?v=20261130a"></script>
+  <script src="src/tracking-pages.js?v=20261130a"></script>
+  <script src="src/extra-pages.js?v=20261130a"></script>
+  <script src="src/loans-page.js?v=20261130a"></script>
+  <script src="src/planner-page.js?v=20261130a"></script>
+  <script src="src/card-playbook-page.js?v=20261130a"></script>
+  <script src="src/retirement-page.js?v=20261130a"></script>
+  <script src="src/budget-page.js?v=20261130a"></script>
+  <script src="src/earnings-page.js?v=20261130a"></script>
+  <script src="src/calendar-page.js?v=20261130a"></script>
+  <script src="src/gestures.js?v=20261130a"></script>
+  <script src="src/setup-page.js?v=20261130a"></script>
+  <script src="src/menu-and-pages.js?v=20261130a"></script>
+  <script src="src/alerts-page.js?v=20261130a"></script>
+  <script src="src/themes.js?v=20261130a"></script>
+  <script src="src/app.js?v=20261130a"></script>
 </body>
 </html>

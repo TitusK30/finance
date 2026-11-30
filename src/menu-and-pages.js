@@ -15,9 +15,16 @@ function menuTabNames() {
   return Object.keys(MENU_DEFAULT_LABELS).filter((name) => !MENU_FIXED_TABS.includes(name));
 }
 
+// A tab that is new since you saved your order goes right after the tab it follows in the default menu (Budget after Spending).
 function menuOrderOf(settings) {
-  const saved = (settings.menu_order || []).filter((name) => menuTabNames().includes(name));
-  return [...saved, ...menuTabNames().filter((name) => !saved.includes(name))];
+  const order = (settings.menu_order || []).filter((name) => menuTabNames().includes(name));
+  const defaults = menuTabNames();
+  for (const name of defaults) {
+    if (order.includes(name)) continue;
+    const before = defaults.slice(0, defaults.indexOf(name)).reverse().find((earlier) => order.includes(earlier));
+    order.splice(before ? order.indexOf(before) + 1 : order.length, 0, name);
+  }
+  return order;
 }
 
 function menuLabelOf(settings, name) {
@@ -153,20 +160,23 @@ function openMenuCustomizer() {
 // ---- Customize at the bottom of every other page: show, hide and reorder its blocks (settings.page_layouts).
 // holder = the element whose [data-page-block] children are the blocks; page = where the Customize button goes.
 const PAGE_BLOCKS = {
-  cards: { holder: "page-cards", names: { credit: "Credit utilization", rewards: "Points and benefits", playbook: "Card playbook" },
-    looks: { credit: ["&#128179;", "#5aa2ff"], rewards: ["&#11088;", "#fbbf24"], playbook: ["&#127919;", "#a78bfa"] } },
-  bills: { holder: "page-bills", names: { subscriptions: "Subscriptions", expenses: "Expenses" },
-    looks: { subscriptions: ["&#128257;", "#a78bfa"], expenses: ["&#127968;", "#5aa2ff"] } },
+  cards: { holder: "page-cards", names: { credit: "Credit utilization", rewards: "Points and benefits", playbook: "Card playbook", bestday: "Best day to buy" },
+    looks: { credit: ["&#128179;", "#5aa2ff"], rewards: ["&#11088;", "#fbbf24"], playbook: ["&#127919;", "#a78bfa"], bestday: ["&#128197;", "#a78bfa"] } },
+  bills: { holder: "page-bills", names: { subscriptions: "Subscriptions", expenses: "Expenses", cutsubs: "Cut subscriptions" },
+    looks: { subscriptions: ["&#128257;", "#a78bfa"], expenses: ["&#127968;", "#5aa2ff"], cutsubs: ["&#9986;&#65039;", "#f87171"] } },
   car: { holder: "car-summary", page: "page-car", names: { owed: "Still owed", stats: "Payments, interest, loan-free date", loans: "Loans list", timeline: "Payoff timeline", plan: "Get debt-free sooner", soon: "Coming up" },
     looks: { owed: ["&#127974;", "#5aa2ff"], stats: ["&#128202;", "#4ade80"], loans: ["&#128203;", "#a78bfa"], timeline: ["&#128197;", "#38bdf8"], plan: ["&#127937;", "#7fe3bb"], soon: ["&#9200;", "#fbbf24"] } },
-  todo: { holder: "page-todo", names: { key: "Color key", list: "Tasks" }, looks: { key: ["&#127912;", "#fbbf24"], list: ["&#9989;", "#4ade80"] } },
+  todo: { holder: "page-todo", names: { calendar: "Calendar", key: "Color key", list: "Tasks" }, looks: { calendar: ["&#128197;", "#5aa2ff"], key: ["&#127912;", "#fbbf24"], list: ["&#9989;", "#4ade80"] } },
+  budget: { holder: "budget-blocks", page: "page-budget", names: { left: "Left to spend", budgets: "Budgets", plan: "Plan my budgets", canbuy: "Can I buy it?", saveup: "Save up for it", wishlist: "Wishlist" },
+    looks: { left: ["&#128176;", "#7fe3bb"], budgets: ["&#128203;", "#8b9cf7"], plan: ["&#10024;", "#a78bfa"], canbuy: ["&#128161;", "#5aa2ff"], saveup: ["&#128055;", "#2dd4bf"], wishlist: ["&#127873;", "#f472b6"] } },
+  earnings: { holder: "earnings-blocks", page: "page-earnings", names: { earned: "Earned this month", next: "Next paycheck", history: "Earnings history", questions: "Questions", overtime: "Overtime", workhours: "Price in work hours", pto: "Time off" },
+    looks: { earned: ["&#128176;", "#34d399"], next: ["&#128197;", "#5aa2ff"], history: ["&#128202;", "#7fe3bb"], questions: ["&#128172;", "#818cf8"], overtime: ["&#9201;", "#4ade80"], workhours: ["&#9203;", "#fbbf24"], pto: ["&#127796;", "#38bdf8"] } },
   goals: { holder: "page-goals", names: { goals: "Savings goals", money: "Money coming and going", bydate: "Finish by a date", setamount: "Save a set amount" },
     looks: { goals: ["&#127919;", "#4ade80"], money: ["&#128176;", "#fbbf24"], bydate: ["&#127937;", "#5aa2ff"], setamount: ["&#128184;", "#a78bfa"] } },
   hsa: { holder: "page-hsa", names: { balance: "Balance and numbers", projection: "Projected balance", money: "Money coming and going" },
     looks: { balance: ["&#129657;", "#ff6b6b"], projection: ["&#128200;", "#7fe3bb"], money: ["&#128176;", "#fbbf24"] } },
   retire: { holder: "page-retire", names: { now: "Balance and retirement amount", chart: "How it grows", plan: "Play with it", numbers: "Paycheck, year, growth", goal: "Your goal", details: "About you" },
     looks: { now: ["&#127749;", "#fb923c"], chart: ["&#128200;", "#7fe3bb"], plan: ["&#127898;&#65039;", "#a78bfa"], numbers: ["&#128176;", "#4ade80"], goal: ["&#127937;", "#fbbf24"], details: ["&#128100;", "#5aa2ff"] } },
-  pto: { holder: "page-pto", names: { buckets: "Time off buckets", trip: "Plan time off + a trip" }, looks: { buckets: ["&#127796;", "#4ade80"], trip: ["&#127958;&#65039;", "#38bdf8"] } },
 };
 
 function pageLayoutOf(settings, pageKey) {
@@ -227,13 +237,12 @@ for (const pageKey of Object.keys(PAGE_BLOCKS)) {
 // Settings > Menu and pages: pick the menu or a page to customize. Home, Spending and Planner use their own sheets.
 async function openMenuAndPages() {
   const settings = loadSettings();
-  const pages = [["menu", "Menu", "Move, rename, hide tabs"], ["home", "Home", ""], ["spending", "Spending", ""], ["planner", "Planner", ""], ...Object.keys(PAGE_BLOCKS).map((key) => [key, "", ""])]
+  const pages = [["menu", "Menu", "Move, rename, hide tabs"], ["home", "Home", ""], ["spending", "Spending", ""], ...Object.keys(PAGE_BLOCKS).map((key) => [key, "", ""])]
     .map(([key, title, detail]) => ({ key, title: key === "menu" ? title : menuLabelOf(settings, key).title, detail: detail || ((settings.hidden_tabs || []).includes(key) ? "Hidden from the menu" : "Blocks: show, hide, order") }));
   const key = await askChoice("Customize", pages.map((page) => ({ title: page.title, detail: page.detail, value: page.key, wide: true })), "category-picker");
   if (!key) return;
   if (key === "menu") openMenuCustomizer();
   else if (key === "home") openCustomizeHome();
   else if (key === "spending") openCustomizeSheet({ pageName: "Spending", layoutKey: "spending_layout", blockNames: SPENDING_BLOCK_NAMES, blockLooks: SPENDING_BLOCK_LOOKS, applyLayout: showSpendingPage });
-  else if (key === "planner") document.querySelector("[data-customize-planner]").click();
   else openPageCustomizer(key);
 }
