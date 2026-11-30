@@ -198,7 +198,7 @@ async function refreshEverything(env, wantsLiveBalances) {
 }
 
 // Plaid errors that only mean "this login has no transactions" (for example a retirement login).
-const LOGINS_WITHOUT_TRANSACTIONS = ["INVALID_PRODUCT", "PRODUCTS_NOT_SUPPORTED"];
+const LOGINS_WITHOUT_TRANSACTIONS = ["INVALID_PRODUCT", "PRODUCTS_NOT_SUPPORTED", "ADDITIONAL_CONSENT_REQUIRED"]; // logins that never shared transactions (for example a retirement account): not a problem
 
 function slimTransaction(transaction) {
   return {
