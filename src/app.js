@@ -49,6 +49,7 @@ function loadSettings() {
 function saveSettings(settings) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    if (typeof scheduleSyncPush === "function") scheduleSyncPush();
     return true;
   } catch (error) {
     if (typeof showToast === "function") showToast("Not saved: this phone's storage for the app is full.");
@@ -937,6 +938,68 @@ document.getElementById("live-balances-button").addEventListener("click", () => 
   showToast(alwaysLiveBalances() ? "Every refresh now asks your bank for live balances" : "Only the first refresh each day is live");
 });
 
+// ---- Share with a spouse: both phones use the same relay and app key, which keeps one shared copy of the typed settings ----
+// Each section (bills, cards, budgets...) carries a time; the newer change wins. Looks (theme, menu) stay per phone.
+const SYNC_ON_KEY = "finance_sync_on", SYNC_STATE_KEY = "finance_sync_state";
+const SYNC_PULL_EVERY_SECONDS = 20;
+let syncPushTimer = null, syncIsRunning = false, syncLastAttemptMs = 0;
+
+function syncIsOn() { return localStorage.getItem(SYNC_ON_KEY) === "yes" && Boolean(localStorage.getItem(RELAY_ADDRESS_KEY)); }
+function readSyncState() {
+  try { return JSON.parse(localStorage.getItem(SYNC_STATE_KEY)) || null; } catch (error) { return null; }
+}
+
+function scheduleSyncPush() {
+  if (!syncIsOn() || syncIsRunning) return;
+  clearTimeout(syncPushTimer);
+  syncPushTimer = setTimeout(() => syncWithSpouse(true), 2500);
+}
+
+async function syncWithSpouse(quiet) {
+  if (!syncIsOn() || syncIsRunning) return;
+  syncIsRunning = true;
+  syncLastAttemptMs = Date.now();
+  try {
+    const settings = loadSettings();
+    if (!settings) return;
+    const now = Date.now();
+    const savedState = readSyncState();
+    const remote = (await askRelayFor("/sync")).payload;
+    // A phone joining for the first time takes what the relay already has, so its blank start never wins.
+    const snapshot = savedState ? savedState.snapshot : (remote ? snapshotOfSections(settings) : {});
+    const stamps = stampChangedSections(settings, snapshot, savedState ? savedState.stamps : {}, now);
+    const merged = mergeSynced(settings, stamps, remote, now);
+    if (merged.phoneChanged) localStorage.setItem(STORAGE_KEY, JSON.stringify(merged.settings));
+    if (merged.relayNeedsUpdate || !remote) await askRelayFor("/sync", { method: "PUT", body: JSON.stringify({ settings: syncedPart(merged.settings), stamps: merged.stamps, saved_ms: now }) });
+    localStorage.setItem(SYNC_STATE_KEY, JSON.stringify({ snapshot: snapshotOfSections(merged.settings), stamps: merged.stamps, last_ms: now }));
+    if (merged.phoneChanged) { showEverything(); showToast("Updated from the other phone"); }
+    else if (!quiet) showToast("Already in sync");
+  } catch (error) {
+    if (!quiet) showToast(error.message || "Could not sync");
+  } finally {
+    syncIsRunning = false;
+    showSettingsSummary();
+  }
+}
+
+function showSyncLabel() {
+  const state = readSyncState();
+  document.getElementById("settings-sync-value").textContent = syncIsOn() ? (state ? `On · synced ${minutesAgoText((Date.now() - state.last_ms) / 60000)}` : "On · syncing...") : "Off · same relay and key on both phones";
+  document.getElementById("settings-sync-switch").classList.toggle("is-on", syncIsOn());
+  document.getElementById("sync-now-button").hidden = !syncIsOn();
+}
+document.getElementById("sync-button").addEventListener("click", () => {
+  if (!localStorage.getItem(RELAY_ADDRESS_KEY)) { showToast("Connect the relay first"); return; }
+  localStorage.setItem(SYNC_ON_KEY, syncIsOn() ? "no" : "yes");
+  showSyncLabel();
+  if (syncIsOn()) { showToast("Syncing..."); syncWithSpouse(false); } else showToast("Sync is off. Each phone keeps its own copy.");
+});
+document.getElementById("sync-now-button").addEventListener("click", () => { showToast("Syncing..."); syncWithSpouse(false); });
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && Date.now() - syncLastAttemptMs > SYNC_PULL_EVERY_SECONDS * 1000) syncWithSpouse(true);
+});
+syncWithSpouse(true);
+
 // The swipe's Remove presses this hidden control. Removing can't be undone without linking again, so it asks first.
 document.addEventListener("click", async (event) => {
   const control = event.target.closest("[data-remove-login]");
@@ -1001,6 +1064,7 @@ function showSettingsSummary() {
   setValue("settings-relay-value", relayAddress ? "Connected" : "Not connected · optional");
   for (const bankOnlyRow of document.querySelectorAll("#page-settings .needs-relay")) bankOnlyRow.hidden = !relayAddress; // refresh, logins and live balances wait for a relay
   showLiveBalancesLabel();
+  showSyncLabel();
   if (settings) {
     const essentials = setupEssentials(settings);
     const doneCount = essentials.filter((item) => item.done).length;

@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="apple-touch-icon" href="icon.png">
   <title>Finance OS</title>
-  <link rel="stylesheet" href="src/style.css?v=20261130r">
+  <link rel="stylesheet" href="src/style.css?v=20261130s">
   <script>
     // Theme first, so the page never flashes the wrong colors (themes.js keeps it in step after this).
     try {
@@ -28,7 +28,7 @@
     <div id="lock-pad"></div>
     <button id="lock-side-button" style="visibility:hidden"></button>
   </div>
-  <script src="src/lock.js?v=20261130r"></script>
+  <script src="src/lock.js?v=20261130s"></script>
   <header id="top-bar"><button id="menu-button" aria-label="Menu">&#9776;</button><h1 id="page-title">Finance OS</h1><button id="alerts-button" aria-label="Alerts"><span class="bell-glyph">&#128276;</span><span id="alerts-count" hidden></span></button><button id="apply-top-button" hidden>Apply</button><button id="refresh-top-button" aria-label="Refresh balances">&#8635;</button></header>
   <div id="pull-indicator" hidden></div>
   <div id="menu-overlay" hidden></div>
@@ -142,6 +142,8 @@
       <button class="setup-row needs-relay" data-setup-open="linkbank" style="--row-color:#5aa2ff"><span class="row-icon">&#127974;</span><span class="setup-row-text"><b>Link a bank</b><span>Add a bank, card or retirement login</span></span></button>
       <button class="setup-row needs-relay" id="linked-logins-button" style="--row-color:#2dd4bf"><span class="row-icon">&#128273;</span><span class="setup-row-text"><b>Linked logins</b><span>See them, swipe to remove one</span></span></button>
       <button class="setup-row needs-relay has-switch" id="live-balances-button" style="--row-color:#fbbf24"><span class="row-icon">&#9889;</span><span class="setup-row-text"><b id="live-balances-label">Live balances</b><span id="settings-live-value"></span></span><i class="settings-switch" id="settings-live-switch"></i></button>
+      <button class="setup-row needs-relay has-switch" id="sync-button" style="--row-color:#a78bfa"><span class="row-icon">&#128107;</span><span class="setup-row-text"><b>Share with my spouse</b><span id="settings-sync-value"></span></span><i class="settings-switch" id="settings-sync-switch"></i></button>
+      <button class="setup-row needs-relay" id="sync-now-button" style="--row-color:#a78bfa" hidden><span class="row-icon">&#128260;</span><span class="setup-row-text"><b>Sync now</b><span>Send and get the newest changes</span></span></button>
       <details class="setup-list needs-relay" data-setup-section="settingsbank" style="--row-color:#94a3b8"><summary class="setup-row is-list"><span class="row-icon">&#128295;</span><span class="setup-row-text"><b>More</b><span>Check accounts, undo a refresh</span></span></summary>
         <div class="setup-list-body">
           <button class="settings-sub-row" id="show-accounts-button"><span>&#128269;</span><b>Show linked accounts</b></button>
@@ -250,37 +252,37 @@
     <button id="tab-settings" data-title="Settings"><span class="menu-icon">⚙️</span>Settings</button>
   </nav>
 
-  <script src="src/data-safety.js?v=20261130r"></script>
-  <script src="src/reports.js?v=20261130r"></script>
-  <script src="src/forecast.js?v=20261130r"></script>
-  <script src="src/summaries.js?v=20261130r"></script>
-  <script src="src/spending.js?v=20261130r"></script>
-  <script src="src/spending-tools.js?v=20261130r"></script>
-  <script src="src/plaid-sync.js?v=20261130r"></script>
-  <script src="src/loan.js?v=20261130r"></script>
-  <script src="src/planner-tools.js?v=20261130r"></script>
-  <script src="src/card-catalog.js?v=20261130r"></script>
-  <script src="src/alerts.js?v=20261130r"></script>
-  <script src="src/retirement.js?v=20261130r"></script>
-  <script src="src/bills.js?v=20261130r"></script>
-  <script src="src/spending-page.js?v=20261130r"></script>
-  <script src="src/spending-extras.js?v=20261130r"></script>
-  <script src="src/tracking.js?v=20261130r"></script>
-  <script src="src/tracking-pages.js?v=20261130r"></script>
-  <script src="src/extra-pages.js?v=20261130r"></script>
-  <script src="src/loans-page.js?v=20261130r"></script>
-  <script src="src/planner-page.js?v=20261130r"></script>
-  <script src="src/card-playbook-page.js?v=20261130r"></script>
-  <script src="src/retirement-page.js?v=20261130r"></script>
-  <script src="src/budget-page.js?v=20261130r"></script>
-  <script src="src/earnings-page.js?v=20261130r"></script>
-  <script src="src/calendar-page.js?v=20261130r"></script>
-  <script src="src/reports-page.js?v=20261130r"></script>
-  <script src="src/gestures.js?v=20261130r"></script>
-  <script src="src/setup-page.js?v=20261130r"></script>
-  <script src="src/menu-and-pages.js?v=20261130r"></script>
-  <script src="src/alerts-page.js?v=20261130r"></script>
-  <script src="src/themes.js?v=20261130r"></script>
-  <script src="src/app.js?v=20261130r"></script>
+  <script src="src/data-safety.js?v=20261130s"></script>
+  <script src="src/reports.js?v=20261130s"></script>
+  <script src="src/forecast.js?v=20261130s"></script>
+  <script src="src/summaries.js?v=20261130s"></script>
+  <script src="src/spending.js?v=20261130s"></script>
+  <script src="src/spending-tools.js?v=20261130s"></script>
+  <script src="src/plaid-sync.js?v=20261130s"></script>
+  <script src="src/loan.js?v=20261130s"></script>
+  <script src="src/planner-tools.js?v=20261130s"></script>
+  <script src="src/card-catalog.js?v=20261130s"></script>
+  <script src="src/alerts.js?v=20261130s"></script>
+  <script src="src/retirement.js?v=20261130s"></script>
+  <script src="src/bills.js?v=20261130s"></script>
+  <script src="src/spending-page.js?v=20261130s"></script>
+  <script src="src/spending-extras.js?v=20261130s"></script>
+  <script src="src/tracking.js?v=20261130s"></script>
+  <script src="src/tracking-pages.js?v=20261130s"></script>
+  <script src="src/extra-pages.js?v=20261130s"></script>
+  <script src="src/loans-page.js?v=20261130s"></script>
+  <script src="src/planner-page.js?v=20261130s"></script>
+  <script src="src/card-playbook-page.js?v=20261130s"></script>
+  <script src="src/retirement-page.js?v=20261130s"></script>
+  <script src="src/budget-page.js?v=20261130s"></script>
+  <script src="src/earnings-page.js?v=20261130s"></script>
+  <script src="src/calendar-page.js?v=20261130s"></script>
+  <script src="src/reports-page.js?v=20261130s"></script>
+  <script src="src/gestures.js?v=20261130s"></script>
+  <script src="src/setup-page.js?v=20261130s"></script>
+  <script src="src/menu-and-pages.js?v=20261130s"></script>
+  <script src="src/alerts-page.js?v=20261130s"></script>
+  <script src="src/themes.js?v=20261130s"></script>
+  <script src="src/app.js?v=20261130s"></script>
 </body>
 </html>

@@ -160,11 +160,12 @@ Then on their phone:
 
 1. Open the app address in Safari and add it to the Home Screen.
 2. **Settings → Connect to relay** (or Set up → Bank link → Relay): one sheet for the relay address and the app key. Leave the key empty to make a new one: the app shows it once with a **Copy key** button to paste into Cloudflare as `APP_KEY`. The app then tests the connection and says what it found. Once connected, **Set up → Bank link → Link a bank** opens the relay's bank link page.
-3. Bring your set-up across: on **your** phone use **Settings → Back up everything**. This saves one JSON file with your set-up, spending history and layout (never the app key or PIN). Send it to them privately (AirDrop or the Files app, not email).
-4. On **their** phone use **Settings → Load settings file** and pick that file.
-5. Tap **↻**. Their balances, statements and spending fill in from the same banks.
+3. **Settings → Share with my spouse**: switch it on, on both phones. The first phone to switch on uploads its set-up; the second one takes it. No file to send. (Redeploy `relay/worker.mjs` once first: it gained a `/sync` route that stores the shared copy in your own Cloudflare storage, never bank tokens.)
+4. Tap **↻** on their phone. Their balances, statements and spending fill in from the same banks.
 
-Bank-fed numbers (balances, statements, spending) match on both phones. Things typed in (tasks, goals, credit scores, PTO, edits) stay on the phone where you typed them, and a change to bills or cards on one phone has to be repeated on the other (or send a fresh backup). Only share the app key with someone you would hand your bank statements to.
+How the sync works: every section of typed data (bills, cards, budgets, goals, wishlist, tasks and so on) carries a time. A phone sends its changes a few seconds after you save, and gets the other phone's changes when the app opens or comes back to the front (or tap **Sync now**). If you both changed the same section, the newer change wins. How the app looks (theme, menu order, page layouts, alerts) stays on each phone. **Back up everything** and **Load settings file** still work as a manual alternative.
+
+Only share the app key with someone you would hand your bank statements to.
 
 ---
 

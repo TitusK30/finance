@@ -60,4 +60,56 @@ function readTypedAmount(text, fieldName, allowNegative = false) {
   return { value };
 }
 
-if (typeof module !== "undefined") module.exports = { SETTINGS_VERSION, upgradeSettings, BACKUP_KIND, isBackedUpKey, fullBackupOf, entriesFromFullBackup, readTypedAmount };
+// ---- Household sync (two phones, one relay) ----
+// Each top-level setting is a "section" with a time stamp; when both phones changed the same section, the newer one wins.
+// How the app looks (theme, menu, page layouts, alerts) stays on each phone.
+const SYNC_LOCAL_ONLY = ["settings_version", "theme", "menu_order", "menu_labels", "hidden_tabs", "page_layouts", "home_layout", "spending_layout", "planner_layout", "notifications"];
+
+function syncedSections(settings) {
+  return Object.keys(settings || {}).filter((key) => !SYNC_LOCAL_ONLY.includes(key));
+}
+
+// snapshot: { section: json text } as it was at the last sync. Sections that changed since get the time now.
+function stampChangedSections(settings, snapshot, stamps, now) {
+  const updatedStamps = { ...stamps };
+  for (const section of syncedSections(settings)) {
+    if (snapshot[section] !== JSON.stringify(settings[section])) updatedStamps[section] = now;
+  }
+  return updatedStamps;
+}
+
+function snapshotOfSections(settings) {
+  return Object.fromEntries(syncedSections(settings).map((section) => [section, JSON.stringify(settings[section])]));
+}
+
+// remote: { settings, stamps } or null. Returns the merged settings and stamps, and whether this phone or the relay needs the update.
+function mergeSynced(localSettings, localStamps, remote, now) {
+  const mergedSettings = { ...localSettings };
+  const mergedStamps = { ...localStamps };
+  const remoteSettings = (remote && remote.settings) || {};
+  const remoteStamps = (remote && remote.stamps) || {};
+  let phoneChanged = false, relayNeedsUpdate = false;
+  const sections = new Set([...syncedSections(localSettings), ...syncedSections(remoteSettings)]);
+  for (const section of sections) {
+    const hasLocal = section in localSettings, hasRemote = section in remoteSettings;
+    const localStamp = localStamps[section] || 0, remoteStamp = remoteStamps[section] || 0;
+    if (hasLocal && hasRemote && JSON.stringify(localSettings[section]) === JSON.stringify(remoteSettings[section])) {
+      mergedStamps[section] = Math.max(localStamp, remoteStamp);
+    } else if (hasRemote && (!hasLocal || remoteStamp > localStamp)) {
+      mergedSettings[section] = remoteSettings[section];
+      mergedStamps[section] = remoteStamp;
+      phoneChanged = true;
+    } else {
+      mergedStamps[section] = localStamp || now; // something only this phone has counts as new
+      relayNeedsUpdate = true;
+    }
+  }
+  return { settings: mergedSettings, stamps: mergedStamps, phoneChanged, relayNeedsUpdate };
+}
+
+// What goes up to the relay: only the synced sections.
+function syncedPart(settings) {
+  return Object.fromEntries(syncedSections(settings).map((section) => [section, settings[section]]));
+}
+
+if (typeof module !== "undefined") module.exports = { SYNC_LOCAL_ONLY, syncedSections, stampChangedSections, snapshotOfSections, mergeSynced, syncedPart, SETTINGS_VERSION, upgradeSettings, BACKUP_KIND, isBackedUpKey, fullBackupOf, entriesFromFullBackup, readTypedAmount };

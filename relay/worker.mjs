@@ -314,6 +314,19 @@ export default {
         return jsonReply({ plaid_env: env.PLAID_ENV, client_id_length: clientId.length, secret_length: secret.length, client_id_has_space: clientId !== clientId.trim(), secret_has_space: secret !== secret.trim() });
       }
       if (path === "/refresh" && request.method === "GET") return jsonReply(await refreshEverything(env, new URL(request.url).searchParams.get("live") === "1"));
+      // Household sync: one shared copy of the typed settings (never bank tokens). The app merges; the relay only stores.
+      if (path === "/sync" && request.method === "GET") {
+        const storedText = await env.TOKENS.get("sync:household");
+        return jsonReply({ payload: storedText ? JSON.parse(storedText) : null });
+      }
+      if (path === "/sync" && request.method === "PUT") {
+        const bodyText = await request.text();
+        if (bodyText.length > 5000000) return jsonReply({ error: "too big" }, 413);
+        const { settings, stamps, saved_ms } = JSON.parse(bodyText);
+        if (!settings || typeof settings !== "object") return jsonReply({ error: "no settings" }, 400);
+        await env.TOKENS.put("sync:household", JSON.stringify({ settings, stamps: stamps || {}, saved_ms: Number(saved_ms) || Date.now() }));
+        return jsonReply({ ok: true });
+      }
       if (path === "/logins" && request.method === "GET") return jsonReply(await linkedLogins(env));
       if (path === "/remove" && request.method === "POST") {
         const { item_id } = await request.json();
