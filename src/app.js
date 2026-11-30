@@ -87,7 +87,7 @@ function showBalances(settings) {
     <div class="tile balance-tile balance-checking"><div class="small">Checking</div><div class="big-number">${moneyHtml(checking_balance)}</div>${change("checking")}</div>
     <div class="tile balance-tile balance-savings"><div class="small">Savings</div><div class="big-number">${settings.account_masks && settings.account_masks.savings ? moneyHtml(savings_balance) : editableNumber("starting_balances.savings_balance", "Savings balance", savings_balance, true)}</div>${change("savings")}</div>
     <div class="tile balance-tile balance-retirement"><div class="small">Retirement</div><div class="big-number">${settings.retirement.linked ? moneyHtml(settings.retirement.balance) : editableNumber("retirement.balance", "Retirement balance", settings.retirement.balance, true)}</div>${change("retirement")}</div>
-    <div class="tile balance-tile balance-networth"><div class="small">Net worth</div><div class="big-number">${moneyHtml(netWorth(settings))}</div>${change("networth")}</div></div>
+    <div class="tile balance-tile balance-networth" data-open-networth role="button"><div class="small">Net worth &#8250;</div><div class="big-number">${moneyHtml(netWorth(settings))}</div>${change("networth")}</div></div>
     <div class="small balance-change-note">${previous ? `\u25b2\u25bc change ${sinceText}` : "\u25b2\u25bc change arrows start tomorrow, once there is a day to compare with"}</div>`;
 }
 
@@ -506,6 +506,8 @@ function showEverything() {
   setMerchantRules(settings && settings.merchant_rules);
   setSavingsAccountWords(settings && settings.transfers_ignore_text);
   setTransactionCategories(settings && settings.transaction_categories);
+  setChargeSplits(settings && settings.charge_splits);
+  setChargeNotes(settings && settings.charge_notes);
   document.getElementById("setup").hidden = Boolean(settings);
   document.getElementById("home-content").hidden = !settings || !basicsAreSet(settings);
   if (!settings) { document.getElementById("start-here").hidden = true; return; }
@@ -547,7 +549,7 @@ document.getElementById("settings-file-input").addEventListener("change", async 
   if (!incomingSettings.credit_cards) { showDataNote("That file is not a settings file."); return; }
   // Keep what you typed into the Rewards and HSA pages if the file doesn't have it.
   const previousSettings = loadSettings();
-  for (const sectionName of ["rewards", "card_benefits", "hsa", "retirement", "credit_utilization", "overtime", "pto", "car_loan", "loans", "todo_items", "savings_goals", "net_worth_history", "credit_scores", "annual_card_fees", "card_expirations", "other_cards", "account_masks", "card_masks", "hidden_tabs", "expected_money", "transfers_ignore_text", "merchant_rules", "transaction_categories", "category_budgets", "other_points", "home_layout", "spending_layout", "card_order", "points_order", "budget_order", "budget_plan", "monthly_budgets", "usual_budgets", "card_products", "card_point_values", "card_playbook_pins", "card_playbook_amounts", "card_playbook_balance", "card_playbook_manual", "wishlist", "theme", "transfer_advice_days", "menu_order", "menu_labels", "page_layouts", "notifications", "save_this_month", "planner_layout", "optional_monthly_variable_spending_allowance"]) {
+  for (const sectionName of ["rewards", "card_benefits", "hsa", "retirement", "credit_utilization", "overtime", "pto", "car_loan", "loans", "todo_items", "savings_goals", "net_worth_history", "credit_scores", "annual_card_fees", "card_expirations", "other_cards", "account_masks", "card_masks", "hidden_tabs", "expected_money", "transfers_ignore_text", "merchant_rules", "transaction_categories", "category_budgets", "other_points", "home_layout", "spending_layout", "card_order", "points_order", "budget_order", "budget_plan", "monthly_budgets", "usual_budgets", "card_products", "card_point_values", "card_playbook_pins", "card_playbook_amounts", "card_playbook_balance", "card_playbook_manual", "wishlist", "theme", "transfer_advice_days", "menu_order", "menu_labels", "page_layouts", "notifications", "save_this_month", "charge_splits", "charge_notes", "manual_assets", "planner_layout", "optional_monthly_variable_spending_allowance"]) {
     if (!incomingSettings[sectionName] && previousSettings) incomingSettings[sectionName] = previousSettings[sectionName];
   }
   keepBankAndTypedData(incomingSettings, previousSettings);
@@ -818,6 +820,7 @@ async function refreshFromBankOnce(quiet) {
   if (result.changed.length > 0) result.settings.net_worth_history = addEntryForDate(result.settings.net_worth_history, { date: todayText(), net_worth: netWorth(result.settings) });
   saveSettings(result.settings);
   localStorage.setItem(LAST_REFRESH_KEY, String(Date.now()));
+  if (Array.isArray(refresh.holdings)) saveHoldings(refresh.holdings, todayText());
   const problems = [...(refresh.problems || []), ...transactionProblems].map((problem) => `${problem.login}: ${problem.error}`);
   say(`Updated ${result.changed.length} items at ${new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}.`
     + (result.skipped.length ? " Skipped: " + result.skipped.join(", ") + "." : "")

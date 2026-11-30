@@ -1,6 +1,6 @@
 // Spending tools: search and filter, the daily pace line, budgets, merchant rules from one charge, and the recurring-charge detector.
 // Pure math. It never touches the page or the network.
-if (typeof require !== "undefined" && typeof categoryOf === "undefined") { var { categoryOf, merchantName, plainMerchantText, previousYearMonth, categoryDisplayName, monthlyBreakdown } = require("./spending.js"); }
+if (typeof require !== "undefined" && typeof categoryOf === "undefined") { var { categoryOf, merchantName, plainMerchantText, previousYearMonth, categoryDisplayName, monthlyBreakdown, chargeNoteOf } = require("./spending.js"); }
 
 const SPENDING_PERIODS = [["shown", "Month shown"], ["this", "This month"], ["last", "Last month"], ["all", "All history"]];
 
@@ -29,7 +29,8 @@ function filterCharges(charges, filter, shownMonth, todayDate) {
     if (filter.pendingOnly && !charge.pending) return false;
     if (filter.minAmount != null && charge.amount < filter.minAmount) return false;
     if (filter.maxAmount != null && charge.amount > filter.maxAmount) return false;
-    const haystack = plainMerchantText(charge) + " " + categoryDisplayName(category).toLowerCase();
+    const { note, tags } = chargeNoteOf(charge);
+    const haystack = plainMerchantText(charge) + " " + categoryDisplayName(category).toLowerCase() + " " + plainMerchantText({ name: note + " " + tags.join(" ") });
     return words.every((word) => haystack.includes(word));
   });
 }

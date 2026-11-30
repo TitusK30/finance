@@ -49,8 +49,11 @@ function cardNameForAccount(settings, store, accountId) {
 
 function chargeRowHtml(settings, store, charge, markButton = "") {
   const pendingTag = charge.pending ? ` <span class="pending-tag">pending</span>` : "";
+  const splitTag = charge.is_split_part ? ` <span class="pending-tag split-tag">split</span>` : "";
   const cardName = cardNameForAccount(settings, store, charge.account_id);
-  return openRowHtml(dateBadgeHtml(charge.date), escapeHtml(merchantName(charge)), escapeHtml(cardName) + pendingTag, formatMoney(charge.amount) + markButton, ` class="open-row charge-row" data-charge-id="${charge.transaction_id}"`);
+  const { note, tags } = chargeNoteOf(charge);
+  const noteLine = note || tags.length ? `<span class="charge-note">&#128221; ${escapeHtml([note, ...tags.map((tag) => "#" + tag)].filter(Boolean).join(" "))}</span>` : "";
+  return openRowHtml(dateBadgeHtml(charge.date), escapeHtml(merchantName(charge)), escapeHtml(cardName) + pendingTag + splitTag + noteLine, formatMoney(charge.amount) + markButton, ` class="open-row charge-row" data-charge-id="${charge.transaction_id}"`);
 }
 
 // A small rounded badge: short month on top, the day number under it.
@@ -630,6 +633,7 @@ function showSpendingPage(settings) {
     <div class="tile-row month-nav">${monthButton("‹", olderMonth)}<b>${monthLabel(spendingMonthShown)}</b>${monthButton("›", newerMonth)}</div>
     ${spendingToolbarHtml()}<div id="spending-results" hidden></div>
     <div id="spending-main">${layout.order.filter((key) => !layout.hidden.includes(key)).map((key) => spendingBlocks[key]).join("")}
+    <button class="pto-plan-button tool-row-button" data-open-reports style="--tool-color:#5aa2ff"><span class="planner-tile-icon">&#128202;</span><span><b>Reports and export</b><em>Any dates, a year in review, a spreadsheet</em></span><span class="planner-tool-chevron">&#8250;</span></button>
     <button class="customize-home" data-customize-spending>&#9881;&#65039; Customize Spending</button></div>`;
   refreshSpendingResults(settings);
 }
@@ -710,11 +714,18 @@ async function chooseCategoryForCharge(transactionId) {
   choices.splice(otherPosition, 1);
   choices.push({ title: "New category\u2026", detail: "Type a name", value: "__new__", wide: true });
   if (overrides[transactionId]) choices.push({ title: "Back to automatic", detail: "Use the keyword rules again", value: "__auto__", wide: true });
+  const hasNote = chargeNoteOf(charge).note || chargeNoteOf(charge).tags.length;
+  choices.unshift({ title: hasNote ? "\u{1F4DD} Edit note and tags" : "\u{1F4DD} Add a note or tags", detail: "", value: "__note__", wide: true });
+  if (charge.amount > 0) choices.unshift({ title: "\u2702\uFE0F Split across categories", detail: "Part groceries, part household", value: "__split__", wide: true });
+  if ((settings.charge_splits || {})[transactionId]) choices.unshift({ title: "Undo split", detail: "Back to one category", value: "__unsplit__", wide: true });
   // "Mark as bill" lives in this sheet (hold a charge); a charge you marked by hand offers "Not a bill" instead.
   const isMarkedBill = loadBillMarks().includes(billMarkKey(charge));
   const billAction = isMarkedBill ? { label: "&#10005; Not a bill", value: "__unmark_bill__" } : { label: "&#129534; Mark as bill", value: "__mark_bill__" };
   const picked = await askChoice(`${merchantName(charge)} \u00b7 ${formatMoney(charge.amount)}`, choices, "category-picker", billAction);
   if (!picked) return;
+  if (picked === "__split__") { splitCharge(transactionId); return; }
+  if (picked === "__unsplit__") { undoSplit(transactionId); return; }
+  if (picked === "__note__") { editChargeNote(transactionId); return; }
   if (picked === "__mark_bill__" || picked === "__unmark_bill__") {
     const key = billMarkKey(charge);
     const marks = loadBillMarks().filter((existing) => existing !== key);

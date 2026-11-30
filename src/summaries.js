@@ -209,11 +209,19 @@ function cardUtilizationPlan(settings, cardKey, targetPercent) {
 }
 
 // Everything you have minus what you owe on cards. Unset balances count as zero.
+// Things you own or owe that no bank sends (a house, a car's value, crypto, money owed to family): settings.manual_assets.
+function manualAssetsTotals(manualAssets) {
+  const valid = (manualAssets || []).filter((item) => item && Number.isFinite(item.value) && item.value >= 0);
+  const owned = roundMoney(valid.filter((item) => item.kind !== "debt").reduce((sum, item) => sum + item.value, 0));
+  const owed = roundMoney(valid.filter((item) => item.kind === "debt").reduce((sum, item) => sum + item.value, 0));
+  return { owned, owed, net: roundMoney(owned - owed) };
+}
+
 function netWorth(settings) {
-  const owedOnCards = Object.values(settings.credit_cards).reduce((sum, card) => sum + card.current_balance, 0);
+  const owedOnCards = Object.values(settings.credit_cards).reduce((sum, card) => sum + (card.current_balance || 0), 0);
   return roundMoney(
     settings.starting_balances.checking_balance + settings.starting_balances.savings_balance +
-    (settings.retirement.balance || 0) + (settings.hsa.balance || 0) - owedOnCards);
+    (settings.retirement.balance || 0) + (settings.hsa.balance || 0) - owedOnCards + manualAssetsTotals(settings.manual_assets).net);
 }
 
 // ---- Overtime planner ----
@@ -301,5 +309,5 @@ function totalAnnualFees(settings) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { annualFeesInMonth, plannedBillsForMonth, sortBillItems, cardTargetFor, cardTargetFromText, cardChargesBetween, daysUntilNextDayOfMonth, monthlyAmountOfSubscription, monthlyItemsForTab, totalsForItems, benefitRemaining, hsaMonthlyContribution, hsaMonthsUntilBillPaidOff, hsaBalanceAfterMonths, hsaExpectedBetween, nextStatementCloseDate, cardUtilizationPlan, netWorth, paydayForWorkDate, lowestBalanceFrom, settingsWithOvertime, nextYearlyDate, cardExpiryStatus, nextAnnualFeeFor, totalAnnualFees };
+  module.exports = { annualFeesInMonth, plannedBillsForMonth, sortBillItems, cardTargetFor, cardTargetFromText, cardChargesBetween, daysUntilNextDayOfMonth, monthlyAmountOfSubscription, monthlyItemsForTab, totalsForItems, benefitRemaining, hsaMonthlyContribution, hsaMonthsUntilBillPaidOff, hsaBalanceAfterMonths, hsaExpectedBetween, nextStatementCloseDate, cardUtilizationPlan, netWorth, manualAssetsTotals, paydayForWorkDate, lowestBalanceFrom, settingsWithOvertime, nextYearlyDate, cardExpiryStatus, nextAnnualFeeFor, totalAnnualFees };
 }

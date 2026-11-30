@@ -1756,6 +1756,59 @@ html[data-mode="light"] .category-picker, html[data-mode="light"] #menu-overlay 
 html[data-mode="light"] #toast { box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18), inset 4px 0 0 var(--good); }
 
 /* Classic: a plain business look. Same layout and buttons; system business font, squarer corners, flatter, calmer. */
+/* ---- Holdings (Retirement), Reports and export, Net worth, charge notes and splits ---- */
+.holdings-tile { display: flex; flex-direction: column; gap: 10px; --tile-accent: #5aa2ff; }
+.holdings-tile.is-empty { gap: 6px; }
+.holdings-total { font-size: 30px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.holdings-gain { display: flex; align-items: center; gap: 8px; min-height: 22px; }
+.holdings-stack { height: 10px; margin-top: 2px; }
+.holdings-list, .holdings-more { display: flex; flex-direction: column; }
+.holding-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 11px 0; border-top: 1px solid rgb(var(--ink) / 0.06); }
+.holding-name { display: flex; flex-direction: column; min-width: 0; }
+.holding-name b { font-size: 15px; }
+.holding-name span { color: var(--muted-text); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.holding-name small { color: var(--muted-text); font-size: 12px; margin-top: 2px; }
+.holding-value { display: flex; flex-direction: column; align-items: flex-end; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.holding-value em { font-style: normal; font-size: 12px; font-weight: 600; }
+.is-gain { color: var(--good); }
+.is-loss { color: var(--bad); }
+.holdings-more summary { list-style: none; cursor: pointer; padding: 10px 0 2px; color: var(--accent); font-weight: 600; font-size: 14px; }
+.holdings-more summary::-webkit-details-marker { display: none; }
+.holdings-asof { opacity: 0.8; }
+
+.tool-section-title { margin: 18px 2px 8px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted-text); }
+.tool-section-title .small { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.report-dates { margin-top: 10px; }
+.report-pair { display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; font-size: 14px; color: var(--muted-text); }
+.report-pair b { color: var(--main-text); font-variant-numeric: tabular-nums; }
+.report-pair .is-gain b { color: var(--good); }
+.report-pair .is-loss b { color: var(--bad); }
+.report-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 9px 2px; }
+.report-row span { font-size: 14px; }
+.report-row em { font-style: normal; color: var(--muted-text); font-size: 12px; margin-left: 4px; }
+.report-row b { font-variant-numeric: tabular-nums; font-size: 14px; }
+.report-row i { grid-column: 1 / -1; display: block; height: 6px; border-radius: 999px; opacity: 0.85; transform-origin: left center; animation: budget-grow 0.6s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.report-more { background: none; border: none; color: var(--accent); font-weight: 600; font-size: 14px; padding: 8px 2px; }
+.report-months { display: flex; align-items: flex-end; gap: 6px; height: 96px; padding: 0 2px; }
+.report-month { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 4px; }
+.report-month i { display: block; width: 100%; max-width: 26px; border-radius: 6px 6px 3px 3px; background: color-mix(in srgb, var(--tool-color) 70%, transparent); transform-origin: bottom center; animation: report-rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.report-month span { font-size: 10px; color: var(--muted-text); }
+.report-download { margin-top: 18px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+
+.networth-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 2px; border-top: 1px solid rgb(var(--ink) / 0.06); background: var(--sheet-background); }
+.networth-row span { display: flex; flex-direction: column; font-size: 15px; }
+.networth-row.is-yours span { flex-direction: row; align-items: center; gap: 8px; flex-wrap: wrap; }
+.networth-row small { color: var(--muted-text); font-size: 12px; width: 100%; }
+.networth-row.is-yours small { padding-left: 16px; margin-top: -4px; }
+.networth-row b { font-variant-numeric: tabular-nums; }
+.networth-row .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.balance-networth[data-open-networth] { cursor: pointer; }
+.balance-networth[data-open-networth]:active { transform: scale(0.98); }
+
+.charge-note { display: block; margin-top: 2px; font-size: 12px; color: var(--muted-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.split-tag { color: var(--c-c4b5fd, #c4b5fd); }
+@keyframes report-rise { from { transform: scaleY(0); } }
+
 html[data-style="classic"] { --accent: #3b6fd8; }
 html[data-mode="light"][data-style="classic"] { --accent: #1f4fb8; --page-background: #f4f5f7; }
 html[data-style="classic"] body, html[data-style="classic"] :is(button, input, select, textarea) { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; letter-spacing: 0; }

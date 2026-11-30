@@ -78,6 +78,40 @@ function setTransactionCategories(overrides) {
   transactionCategoryOverrides = overrides || {};
 }
 
+// Split charges: { transaction_id: [{ category, amount }] }. Each part moves that much to another category;
+// whatever is left stays in the charge's own category, so the parts always add up to the charge.
+let chargeSplits = {};
+function setChargeSplits(splits) {
+  chargeSplits = splits || {};
+}
+
+function chargeParts(charge) {
+  const ownCategory = categoryOf(charge);
+  const typedParts = ((charge.transaction_id && chargeSplits[charge.transaction_id]) || []).filter((part) => part && part.category && part.amount > 0);
+  if (!typedParts.length || !(charge.amount > 0)) return [{ category: ownCategory, amount: charge.amount }];
+  const movedTotal = roundCents(typedParts.reduce((sum, part) => sum + part.amount, 0));
+  if (movedTotal > charge.amount) return [{ category: ownCategory, amount: charge.amount }]; // charge changed under the split: ignore it
+  const parts = typedParts.map((part) => ({ category: part.category, amount: roundCents(part.amount) }));
+  const leftOver = roundCents(charge.amount - movedTotal);
+  return leftOver > 0 ? [{ category: ownCategory, amount: leftOver }, ...parts] : parts;
+}
+
+// Notes and tags you add to a charge: { transaction_id: { note, tags: [] } }.
+let chargeNotes = {};
+function setChargeNotes(notes) {
+  chargeNotes = notes || {};
+}
+
+function chargeNoteOf(charge) {
+  const entry = (charge && charge.transaction_id && chargeNotes[charge.transaction_id]) || {};
+  return { note: String(entry.note || ""), tags: Array.isArray(entry.tags) ? entry.tags.map(String) : [] };
+}
+
+// "trip, Work,  #gifts" -> ["trip", "work", "gifts"]
+function tagsFromText(text) {
+  return [...new Set(String(text || "").split(/[,]+/).map((tag) => tag.replace(/#/g, "").trim().toLowerCase()).filter(Boolean))].slice(0, 8);
+}
+
 // The name shown for a category: built-in ones have a nice name, a category you typed shows as you typed it.
 function categoryDisplayName(category) {
   return CATEGORY_NAMES[category] || category;
@@ -268,10 +302,12 @@ function monthlyBreakdown(charges, yearMonth) {
   const inMonth = charges.filter((charge) => charge.date.startsWith(yearMonth));
   const byCategory = {};
   for (const charge of inMonth) {
-    const category = categoryOf(charge);
-    byCategory[category] = byCategory[category] || { category, name: categoryDisplayName(category), total: 0, charges: [] };
-    byCategory[category].total = roundCents(byCategory[category].total + charge.amount);
-    byCategory[category].charges.push(charge);
+    const parts = chargeParts(charge);
+    for (const { category, amount } of parts) {
+      byCategory[category] = byCategory[category] || { category, name: categoryDisplayName(category), total: 0, charges: [] };
+      byCategory[category].total = roundCents(byCategory[category].total + amount);
+      byCategory[category].charges.push(parts.length > 1 ? { ...charge, amount, is_split_part: true } : charge);
+    }
   }
   const categories = Object.values(byCategory).filter((entry) => entry.total > 0).sort((first, second) => second.total - first.total);
   const total = roundCents(categories.reduce((sum, entry) => sum + entry.total, 0));
@@ -334,4 +370,4 @@ function pendingAmountOnCard(card) {
   return roundCents(card.balances_by_statement.reduce((sum, statement) => sum + (statement.pending_amount || 0), 0));
 }
 
-if (typeof module !== "undefined") module.exports = { setSavingsAccountWords, isCardPayment, isSavingsMove, isMoneyMovedNotSpent, savingsMovesInMonth, plainMerchantText, setTransactionCategories, categoryDisplayName, spendingCategoryChoices, expectedPaychecks, paydayDepositMatches, paidEarlyPaydays, setMerchantRules, mergeHistoryBackup, transfersInMonth, earnedInMonth, usualPayDeposit, categoryOf, pendingAmountOnCard, emptyTransactionStore, applyTransactionChanges, spendingCharges, monthsWithSpending, monthlyBreakdown, monthComparison, previousYearMonth, pendingCharges, pendingTotalsByAccount, accountIdForCard, pendingChargesForCard, merchantName, CATEGORY_NAMES };
+if (typeof module !== "undefined") module.exports = { setChargeSplits, chargeParts, setChargeNotes, chargeNoteOf, tagsFromText, setSavingsAccountWords, isCardPayment, isSavingsMove, isMoneyMovedNotSpent, savingsMovesInMonth, plainMerchantText, setTransactionCategories, categoryDisplayName, spendingCategoryChoices, expectedPaychecks, paydayDepositMatches, paidEarlyPaydays, setMerchantRules, mergeHistoryBackup, transfersInMonth, earnedInMonth, usualPayDeposit, categoryOf, pendingAmountOnCard, emptyTransactionStore, applyTransactionChanges, spendingCharges, monthsWithSpending, monthlyBreakdown, monthComparison, previousYearMonth, pendingCharges, pendingTotalsByAccount, accountIdForCard, pendingChargesForCard, merchantName, CATEGORY_NAMES };

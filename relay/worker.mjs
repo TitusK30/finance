@@ -167,14 +167,44 @@ async function cardDetailsByAccount(env, accessToken) {
   }
 }
 
+// What each investment account holds. Only asked for logins that already have investment accounts, so a bank login
+// is never signed up for Plaid's Investments product (that would add a monthly fee). Any error just means "no holdings".
+async function holdingsFor(env, accessToken, itemAccounts, login) {
+  if (!itemAccounts.some((account) => account.type === "investment")) return [];
+  try {
+    const reply = await callPlaid(env, "/investments/holdings/get", { access_token: accessToken });
+    const securities = Object.fromEntries((reply.securities || []).map((security) => [security.security_id, security]));
+    const accountNames = Object.fromEntries((reply.accounts || []).map((account) => [account.account_id, account.name]));
+    return (reply.holdings || []).map((holding) => {
+      const security = securities[holding.security_id] || {};
+      return {
+        login,
+        account_id: holding.account_id,
+        account: accountNames[holding.account_id] || login,
+        name: security.name || security.ticker_symbol || "Holding",
+        ticker: security.ticker_symbol || "",
+        type: security.is_cash_equivalent ? "cash" : (security.type || ""),
+        quantity: holding.quantity,
+        price: holding.institution_price,
+        value: holding.institution_value,
+        cost_basis: holding.cost_basis,
+      };
+    });
+  } catch (error) {
+    return [];
+  }
+}
+
 async function refreshEverything(env, wantsLiveBalances) {
   const stored = await env.TOKENS.list({ prefix: "item:" });
   const accounts = [];
+  const holdings = [];
   const problems = [];
   for (const entry of stored.keys) {
     const item = JSON.parse(await env.TOKENS.get(entry.name));
     try {
       const [itemAccounts, cardDetails] = await Promise.all([accountsWithBalances(env, item.access_token, wantsLiveBalances), cardDetailsByAccount(env, item.access_token)]);
+      holdings.push(...(await holdingsFor(env, item.access_token, itemAccounts, item.label)));
       for (const account of itemAccounts) {
         accounts.push({
           login: item.label,
@@ -194,7 +224,7 @@ async function refreshEverything(env, wantsLiveBalances) {
       problems.push({ login: item.label, error: error.message });
     }
   }
-  return { as_of: new Date().toISOString(), accounts, problems };
+  return { as_of: new Date().toISOString(), accounts, holdings, problems };
 }
 
 // Plaid errors that only mean "this login has no transactions" (for example a retirement login).
