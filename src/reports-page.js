@@ -4,8 +4,25 @@
 // ---- Holdings, kept on this phone after each refresh ----
 const HOLDINGS_KEY = "finance_os_holdings";
 
-function saveHoldings(holdings, asOfDate) {
-  try { localStorage.setItem(HOLDINGS_KEY, JSON.stringify({ as_of: asOfDate, holdings })); } catch (error) { /* storage full: keep the last ones */ }
+// holdings is undefined when the relay is older than the app (it never sends them).
+function saveHoldings(holdings, asOfDate, problems) {
+  const relayIsOld = !Array.isArray(holdings);
+  try { localStorage.setItem(HOLDINGS_KEY, JSON.stringify({ as_of: asOfDate, holdings: relayIsOld ? [] : holdings, problems: problems || [], relay_is_old: relayIsOld })); } catch (error) { /* storage full: keep the last ones */ }
+}
+
+// A plain reason for an empty holdings tile.
+function holdingsEmptyReason(saved) {
+  if (saved.relay_is_old) return "Your relay is older than the app. Paste the newest relay/worker.mjs into Cloudflare, Deploy, then refresh.";
+  const problem = (saved.problems || [])[0];
+  if (!problem) return saved.as_of ? "No investment accounts came through. Link a retirement or brokerage login (choose Retirement / investments), then refresh." : "Refresh to load what your retirement and brokerage accounts hold.";
+  const reasons = {
+    ADDITIONAL_CONSENT_REQUIRED: "hasn't allowed sharing holdings yet. Link it again with Retirement / investments to allow it.",
+    PRODUCTS_NOT_SUPPORTED: "doesn't share holdings through Plaid. Its balance still updates.",
+    INVALID_PRODUCT: "was linked without investments. Link it again with Retirement / investments.",
+    ITEM_LOGIN_REQUIRED: "needs you to sign in again. Link it again to fix it.",
+    PRODUCT_NOT_READY: "is still getting ready at Plaid. Try a refresh in a few minutes.",
+  };
+  return `${escapeHtml(problem.login)} ${reasons[problem.error] || `could not send holdings (${escapeHtml(problem.error)}).`}`;
 }
 
 function loadHoldings() {
@@ -29,7 +46,7 @@ function holdingsBlockHtml() {
   const saved = loadHoldings();
   const summary = holdingsSummary(saved.holdings);
   if (!summary.holdings.length) {
-    return `<div class="tile holdings-tile is-empty"><div class="hero-label">What you own</div><div class="small">Link a retirement or brokerage login (choose Retirement / investments) and refresh to see each fund and stock here.</div></div>`;
+    return `<div class="tile holdings-tile is-empty"><div class="hero-label">What you own</div><div class="small">${holdingsEmptyReason(saved)}</div></div>`;
   }
   const bar = summary.kinds.map((kind) => `<i style="flex:${kind.value};background:${kind.color}"></i>`).join("");
   const legend = summary.kinds.map((kind) => `<span><i class="dot" style="background:${kind.color}"></i>${kind.label} ${kind.share}%</span>`).join("");

@@ -820,7 +820,7 @@ async function refreshFromBankOnce(quiet) {
   if (result.changed.length > 0) result.settings.net_worth_history = addEntryForDate(result.settings.net_worth_history, { date: todayText(), net_worth: netWorth(result.settings) });
   saveSettings(result.settings);
   localStorage.setItem(LAST_REFRESH_KEY, String(Date.now()));
-  if (Array.isArray(refresh.holdings)) saveHoldings(refresh.holdings, todayText());
+  saveHoldings(refresh.holdings, todayText(), refresh.holdings_problems);
   const problems = [...(refresh.problems || []), ...transactionProblems].map((problem) => `${problem.login}: ${problem.error}`);
   say(`Updated ${result.changed.length} items at ${new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}.`
     + (result.skipped.length ? " Skipped: " + result.skipped.join(", ") + "." : "")
