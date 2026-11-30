@@ -2109,3 +2109,6 @@ html[data-style="classic"] :is(.retire-badge) { width: 10px; height: 10px; borde
 .ot-row-right { text-align: right; }
 .ot-row .ot-plus { color: #4ade80; font-weight: 600; }
 .ot-row .ot-short { color: #e6b85c; }
+.answer-lead { margin: 0 2px 10px; opacity: 0.75; }
+.overtime-sheet-body #overtime-form { margin: 0; padding: 0; background: none; border: 0; }
+.overtime-sheet-body #overtime-result:not(:empty) { margin-top: 12px; }

@@ -28,7 +28,7 @@ function showEarningsPage(settings) {
   const months = hasBank ? earningsByMonth(settings, store) : [];
   document.getElementById("earnings-history").innerHTML = months.length > 1 ? earningsHistoryHtml(months, yearMonth) : "";
   document.getElementById("earnings-overtime-worked").innerHTML = hasBank ? overtimeWorkedHtml(settings, paycheckPicture(settings, store)) : "";
-  document.getElementById("earnings-questions").innerHTML = hasBank ? earningsQuestionsHtml(settings, store, months) : "";
+  document.getElementById("earnings-questions").innerHTML = earningsQuestionsHtml(settings, store, months, hasBank);
 }
 
 // ---- Paychecks and overtime. Only your employer's paychecks count here (not interest or refunds): see payrollPaychecks.
@@ -161,6 +161,37 @@ function payPill(isGood, text) {
 
 // ---- Questions about your pay: tap a bubble for the answer in a bottom sheet.
 let earningsAnswers = {};
+// Two tools open from the same list: Overtime (add hours, see the pay land) and Price in work hours.
+const EARNINGS_TOOLS = [
+  ["overtime", "&#9201;", "What if I work overtime?"],
+  ["workhours", "&#9203;", "How many work hours does a purchase cost?"],
+];
+
+// Overtime opens in a sheet like the answers: the form (from #overtime-home) moves into it and goes back when it closes.
+function openOvertimeSheet() {
+  const form = document.getElementById("overtime-form");
+  const result = document.getElementById("overtime-result");
+  const home = document.getElementById("overtime-home");
+  const overtimeHour = (loadSettings().overtime || {}).take_home_per_overtime_hour;
+  const cover = document.createElement("div");
+  cover.className = "date-cover category-picker answer-sheet";
+  cover.innerHTML = `<div class="date-box"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:#4ade80">&#9201;</span><span>What if I work overtime?</span></div>
+    <div class="small answer-lead">${overtimeHour ? `1 overtime hr \u2248 ${formatMoney(overtimeHour)} take-home. ` : ""}Pick the day and hours to see the pay land in your forecast.</div>
+    <div class="answer-body overtime-sheet-body"></div><div class="choice-list filter-actions"><button class="choice-button is-wide" data-answer-close><b>Done</b></button></div></div>`;
+  cover.querySelector(".overtime-sheet-body").append(form, result);
+  const putBack = () => { if (!home.contains(form)) home.querySelector("#overtime-tool").appendChild(form); if (!home.contains(result)) home.appendChild(result); };
+  cover.addEventListener("click", (event) => { if (event.target === cover || event.target.closest("[data-answer-close]")) { putBack(); cover.remove(); } });
+  new MutationObserver((changes, watcher) => { if (!cover.isConnected) { putBack(); watcher.disconnect(); } }).observe(document.body, { childList: true, subtree: true });
+  document.getElementById("page-earnings").appendChild(cover);
+}
+
+document.addEventListener("click", (event) => {
+  const toolBubble = event.target.closest("[data-earnings-tool]");
+  if (!toolBubble) return;
+  if (toolBubble.dataset.earningsTool === "overtime") openOvertimeSheet();
+  else openPlannerToolSheet(workHoursTool, loadSettings());
+});
+
 // Removed by request (do not bring back): "How much of my pay goes to bills?" and "What is an hour of my time worth?".
 const EARNINGS_QUESTIONS = [
   ["year", "&#128176;", "How much have I earned this year?"],
@@ -170,7 +201,9 @@ const EARNINGS_QUESTIONS = [
   ["extra", "&#127881;", "Which months bring an extra paycheck?"],
 ];
 
-function earningsQuestionsHtml(settings, store, months) {
+function earningsQuestionsHtml(settings, store, months, hasBank = true) {
+  const toolBubbles = EARNINGS_TOOLS.map(([key, icon, text]) => `<button class="question-bubble" data-earnings-tool="${key}"><span class="question-icon">${icon}</span><span>${text}</span></button>`).join("");
+  if (!hasBank) return `<div class="tile questions-tile"><div class="hero-label">Ask about your pay</div><div class="question-list">${toolBubbles}</div></div>`;
   const thisMonth = todayText().slice(0, 7);
   const thisYear = thisMonth.slice(0, 4);
   const fullMonths = months.filter((entry) => entry.yearMonth !== thisMonth);
@@ -230,7 +263,7 @@ function earningsQuestionsHtml(settings, store, months) {
       <div class="small insight-foot">From your usual take-home pay over a 40-hour week.</div>` : "",
   };
   const bubbles = EARNINGS_QUESTIONS.filter(([key]) => earningsAnswers[key]).map(([key, icon, text]) => `<button class="question-bubble" data-earnings-question="${key}"><span class="question-icon">${icon}</span><span>${text}</span></button>`).join("");
-  return bubbles ? `<div class="tile questions-tile"><div class="hero-label">Ask about your pay</div><div class="question-list">${bubbles}</div></div>` : "";
+  return `<div class="tile questions-tile"><div class="hero-label">Ask about your pay</div><div class="question-list">${bubbles}${toolBubbles}</div></div>`;
 }
 
 document.addEventListener("click", (event) => {
