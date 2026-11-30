@@ -101,6 +101,8 @@ Tap **↻** (or open the app after 30 minutes away).
 - **Automatic:** on opening or returning to the app, it refreshes quietly if the last refresh was over 30 minutes ago. It never shows errors and keeps your old numbers if it cannot connect.
 - **Manual (↻):** shows progress and errors, and asks which account is which if it cannot tell. Your answer is remembered by the account's last 4 digits.
 - **Undo last refresh** is in Settings. A web app cannot refresh while closed; that is an iPhone limit.
+- **Live balances once a day:** the first refresh of each day asks the bank for a live balance; later refreshes use the balances Plaid keeps updated with your transactions. On a paid Plaid plan a live balance is billed per request, so this keeps that cost to one per login per day.
+- **Settings → Linked bank logins** lists each login you linked. Swipe one to remove it: the relay calls Plaid's `/item/remove`, which is the only thing that stops a login's monthly fee on a paid plan, and deletes the stored link. Link it again any time from the `/link` page.
 - **Settings → Show linked accounts** lists what each bank sent (name, type, subtype, last 4 digits), which helps when an account does not land where you expect.
 - Everything else (the forecast, chart, card countdowns, Cards, Goals) is calculated from those numbers, so it all updates together.
 - **Pull down** on Home also refreshes.
@@ -244,6 +246,8 @@ Category names for rules: `FOOD_AND_DRINK`, `GROCERIES`, `AMAZON`, `TOLLS`, `GEN
 | App shows the old layout after an update | Settings → Update app, then close and reopen it |
 
 ### Updating your copy
+
+When the relay changes (`relay/worker.mjs`), open your Worker in Cloudflare, paste the new file over the old code and tap **Deploy**. Your secrets and saved bank links stay. Until you do, new Settings rows that need the relay say the relay is older than the app.
 
 If you change the code, `index.html` loads scripts as `src/x.js?v=VERSION`. Change `VERSION` every time you publish, or the phone keeps old files. After publishing, wait a few minutes, open the app, then **Settings → Update app**. To pull in newer versions from the original repo, use **Sync fork** on your copy's GitHub page.
 

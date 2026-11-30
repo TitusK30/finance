@@ -113,13 +113,41 @@ function linkTokenRequest(kind, relayAddress) {
   return { ...base, products: ["transactions"], required_if_supported_products: ["liabilities"] };
 }
 
-async function accountsWithBalances(env, accessToken) {
+// Cached balances (/accounts/get) cost nothing extra; Plaid updates them along with transactions.
+// A live balance (/accounts/balance/get) is billed per call in production, so the app asks for it at most once a day.
+async function accountsWithBalances(env, accessToken, wantsLiveBalances) {
+  if (!wantsLiveBalances) return (await callPlaid(env, "/accounts/get", { access_token: accessToken })).accounts;
   const oldestAcceptable = new Date(Date.now() - FRESH_ENOUGH_DAYS * 86400000).toISOString();
   try {
     return (await callPlaid(env, "/accounts/balance/get", { access_token: accessToken, options: { min_last_updated_datetime: oldestAcceptable } })).accounts;
   } catch (error) {
     return (await callPlaid(env, "/accounts/get", { access_token: accessToken })).accounts; // cached balances
   }
+}
+
+// Lists linked logins by name only, never their access tokens.
+async function linkedLogins(env) {
+  const stored = await env.TOKENS.list({ prefix: "item:" });
+  const logins = [];
+  for (const entry of stored.keys) {
+    const item = JSON.parse(await env.TOKENS.get(entry.name));
+    logins.push({ item_id: entry.name.slice("item:".length), label: item.label });
+  }
+  return { logins };
+}
+
+// Removing a login at Plaid is the only thing that stops its monthly fee. Then the stored link is deleted here too.
+async function removeLogin(env, itemId) {
+  const storedText = await env.TOKENS.get("item:" + itemId);
+  if (!storedText) return { removed: false, error: "LOGIN_NOT_FOUND" };
+  const item = JSON.parse(storedText);
+  try {
+    await callPlaid(env, "/item/remove", { access_token: item.access_token });
+  } catch (error) {
+    if (error.message !== "ITEM_NOT_FOUND") throw error; // already gone at Plaid: still clean up here
+  }
+  await env.TOKENS.delete("item:" + itemId);
+  return { removed: true, label: item.label };
 }
 
 async function cardDetailsByAccount(env, accessToken) {
@@ -139,14 +167,14 @@ async function cardDetailsByAccount(env, accessToken) {
   }
 }
 
-async function refreshEverything(env) {
+async function refreshEverything(env, wantsLiveBalances) {
   const stored = await env.TOKENS.list({ prefix: "item:" });
   const accounts = [];
   const problems = [];
   for (const entry of stored.keys) {
     const item = JSON.parse(await env.TOKENS.get(entry.name));
     try {
-      const [itemAccounts, cardDetails] = await Promise.all([accountsWithBalances(env, item.access_token), cardDetailsByAccount(env, item.access_token)]);
+      const [itemAccounts, cardDetails] = await Promise.all([accountsWithBalances(env, item.access_token, wantsLiveBalances), cardDetailsByAccount(env, item.access_token)]);
       for (const account of itemAccounts) {
         accounts.push({
           login: item.label,
@@ -253,7 +281,12 @@ export default {
         const secret = env.PLAID_SECRET || "";
         return jsonReply({ plaid_env: env.PLAID_ENV, client_id_length: clientId.length, secret_length: secret.length, client_id_has_space: clientId !== clientId.trim(), secret_has_space: secret !== secret.trim() });
       }
-      if (path === "/refresh" && request.method === "GET") return jsonReply(await refreshEverything(env));
+      if (path === "/refresh" && request.method === "GET") return jsonReply(await refreshEverything(env, new URL(request.url).searchParams.get("live") === "1"));
+      if (path === "/logins" && request.method === "GET") return jsonReply(await linkedLogins(env));
+      if (path === "/remove" && request.method === "POST") {
+        const { item_id } = await request.json();
+        return jsonReply(await removeLogin(env, String(item_id || "")));
+      }
       if (path === "/transactions" && request.method === "POST") {
         const { cursors } = await request.json();
         return jsonReply(await allTransactionChanges(env, cursors || {}));

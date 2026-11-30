@@ -1698,6 +1698,9 @@ html.sheet-open, html.sheet-open body { overscroll-behavior: none; }
 .alerts-hint { margin: 4px 4px 10px; }
 .alerts-sheet .alerts-clear { width: 100%; margin: 0; padding: 12px; border-radius: 14px; background: transparent; border: 1px dashed var(--bar-track); color: var(--muted-text); font-weight: 600; }
 .notify-row { cursor: pointer; }
+.logins-sheet .login-row { display: grid; grid-template-columns: 40px 1fr; align-items: center; gap: 12px; margin: 0 0 8px; padding: 12px 14px; box-shadow: none; background-image: none; border: 1px solid var(--bar-track); border-left: 3px solid #4ade80; -webkit-user-select: none; user-select: none; }
+.login-icon { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; font-size: 19px; background: color-mix(in srgb, #4ade80 18%, transparent); }
+.logins-sheet .logins-body { min-height: 60px; }
 .notification-center .customize-row { grid-template-columns: 40px 1fr auto; }
 .notify-note { margin: 10px 4px 0; }
 #side-menu #menu-tabs .swipe-delete { position: absolute; left: 100%; top: 0; bottom: 0; display: grid; place-items: center; width: 90px; margin: 0; padding: 0; border-radius: 0 16px 16px 0; background: #64748b; color: #fff; font-size: 15px; font-weight: 600; animation: none; transform: none; }

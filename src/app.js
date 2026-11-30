@@ -650,6 +650,7 @@ const RELAY_ADDRESS_KEY = "finance_relay_address";
 const RELAY_APP_KEY_KEY = "finance_relay_key";
 const BEFORE_REFRESH_KEY = "finance_os_before_refresh";
 const LAST_REFRESH_KEY = "finance_last_refresh_ms";
+const LAST_LIVE_BALANCE_DAY_KEY = "finance_last_live_balance_day"; // live balances are billed per call, so only the first refresh of a day asks for them
 const AUTO_REFRESH_AFTER_MINUTES = 30;
 
 // Makes a long random app key for people setting up their own relay.
@@ -689,10 +690,12 @@ async function refreshFromBank(quiet = false) {
   if (!relayAddress || !relayAppKey) { if (!quiet) say("Bank linking is optional. To turn it on, connect to the relay in Settings (the README has the steps)."); return; }
   if (!quiet) say("Refreshing...");
   let refresh;
+  const wantsLiveBalances = localStorage.getItem(LAST_LIVE_BALANCE_DAY_KEY) !== todayText();
   try {
-    const response = await fetch(relayAddress.replace(/\/$/, "") + "/refresh", { headers: { "x-finance-key": relayAppKey } });
+    const response = await fetch(relayAddress.replace(/\/$/, "") + "/refresh" + (wantsLiveBalances ? "?live=1" : ""), { headers: { "x-finance-key": relayAppKey } });
     refresh = await response.json();
     if (!response.ok) throw new Error(refresh.error);
+    if (wantsLiveBalances) localStorage.setItem(LAST_LIVE_BALANCE_DAY_KEY, todayText());
   } catch (error) { if (!quiet) say("Refresh failed: " + error.message); return; }
 
   // Transactions come in a second call. If it fails, balances still refresh and pending falls back to the bank's available credit.
@@ -755,6 +758,62 @@ document.getElementById("show-accounts-button").addEventListener("click", async 
     note.style.whiteSpace = "pre-wrap";
   } catch (error) { note.textContent = "Could not reach the relay."; }
 });
+// ---- Linked bank logins: swipe one away to remove it at Plaid (that is what stops its monthly fee) ----
+async function askRelayFor(path, options = {}) {
+  const address = localStorage.getItem(RELAY_ADDRESS_KEY), appKey = localStorage.getItem(RELAY_APP_KEY_KEY);
+  if (!address || !appKey) throw new Error("Connect to the relay first.");
+  const response = await fetch(address.replace(/\/$/, "") + path, { ...options, headers: { "x-finance-key": appKey, "Content-Type": "application/json" } });
+  const reply = await response.json().catch(() => ({}));
+  if (response.status === 404) throw new Error("Your relay is older than this app. Paste the new relay/worker.mjs into Cloudflare and deploy.");
+  if (!response.ok) throw new Error(reply.error || "Relay said no (" + response.status + ")");
+  return reply;
+}
+
+function linkedLoginsBodyHtml(logins) {
+  if (!logins.length) return `<div class="alerts-empty"><span>&#127974;</span><b>No bank logins linked</b><em>Link one from your relay address plus /link in Safari.</em></div>`;
+  return logins.map((login) => `<div class="tile login-row swipe-item"><span class="login-icon">&#127974;</span><b>${escapeHtml(login.label)}</b>
+      <span data-remove-login="${escapeHtml(login.item_id)}" data-login-label="${escapeHtml(login.label)}" data-swipe-label="Remove" hidden></span></div>`).join("")
+    + `<div class="small alerts-hint">Swipe a login to remove it. Each linked login can cost a monthly fee once Plaid is on a paid plan; removing it stops that fee.</div>`;
+}
+
+async function openLinkedLogins() {
+  const cover = document.createElement("div");
+  cover.className = "date-cover category-picker filter-sheet logins-sheet";
+  cover.innerHTML = `<div class="date-box"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:#4ade80">&#128279;</span><span>Linked bank logins</span></div>
+    <div class="logins-body small">Asking the relay...</div></div>`;
+  cover.addEventListener("click", (event) => { if (event.target === cover) cover.remove(); });
+  document.body.appendChild(cover);
+  try {
+    const { logins } = await askRelayFor("/logins");
+    cover.querySelector(".logins-body").innerHTML = linkedLoginsBodyHtml(logins);
+  } catch (error) {
+    cover.querySelector(".logins-body").textContent = error.message;
+  }
+}
+
+document.getElementById("linked-logins-button").addEventListener("click", openLinkedLogins);
+
+// The swipe's Remove presses this hidden control. Removing can't be undone without linking again, so it asks first.
+document.addEventListener("click", async (event) => {
+  const control = event.target.closest("[data-remove-login]");
+  if (!control) return;
+  event.stopPropagation();
+  const label = control.dataset.loginLabel;
+  const answer = await askChoice(`Remove ${label}?`, [
+    { title: "Remove", detail: "Stops its bank data and its monthly fee. You can link it again later.", value: "remove" },
+    { title: "Keep", detail: "Leave it linked.", value: "keep" },
+  ]);
+  if (answer !== "remove") { closeSwipedRows(); return; }
+  try {
+    await askRelayFor("/remove", { method: "POST", body: JSON.stringify({ item_id: control.dataset.removeLogin }) });
+    showToast(`${label} removed.`);
+    const openSheet = document.querySelector(".logins-sheet");
+    if (openSheet) openSheet.querySelector(".logins-body").innerHTML = linkedLoginsBodyHtml((await askRelayFor("/logins")).logins);
+  } catch (error) {
+    showToast("Could not remove: " + error.message);
+  }
+}, true);
+
 document.getElementById("refresh-button").addEventListener("click", () => refreshFromBank());
 document.getElementById("refresh-top-button").addEventListener("click", () => refreshFromBank());
 document.getElementById("undo-refresh-button").addEventListener("click", () => {
