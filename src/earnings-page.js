@@ -161,14 +161,13 @@ function payPill(isGood, text) {
 
 // ---- Questions about your pay: tap a bubble for the answer in a bottom sheet.
 let earningsAnswers = {};
+// Removed by request (do not bring back): "How much of my pay goes to bills?" and "What is an hour of my time worth?".
 const EARNINGS_QUESTIONS = [
   ["year", "&#128176;", "How much have I earned this year?"],
   ["paycheck", "&#129534;", "What does a typical paycheck look like?"],
   ["overtime", "&#9201;", "How much overtime do I work each month?"],
   ["usual", "&#9878;&#65039;", "Is this month's pay normal for me?"],
-  ["bills", "&#127968;", "How much of my pay goes to bills?"],
   ["extra", "&#127881;", "Which months bring an extra paycheck?"],
-  ["hour", "&#9203;", "What is an hour of my time worth?"],
 ];
 
 function earningsQuestionsHtml(settings, store, months) {
