@@ -809,8 +809,16 @@ function openSetupItemSheet(editor, afterSave) {
     if (chip) { readTypedBoxes(); typedValues[chip.dataset.sheetChip] = chip.dataset.chipValue; draw(); return; }
     if (event.target.closest("[data-setup-sheet-save]")) {
       readTypedBoxes();
-      const values = Object.fromEntries(editor.fields.map((field) => [field.id, field.isMoney ? parseFloat(String(typedValues[field.id]).replace(/[$,]/g, "")) : typedValues[field.id]]));
-      errorText = editor.save(values) || "";
+      const values = {};
+      errorText = "";
+      for (const field of editor.fields) {
+        if (!field.isMoney) { values[field.id] = typedValues[field.id]; continue; }
+        const shortName = String(field.label).replace(/\s*\(.*\)\s*$/, "");
+        const typed = readTypedAmount(typedValues[field.id], shortName, field.allowNegative);
+        if (typed.error && !errorText) errorText = typed.error;
+        values[field.id] = typed.value;
+      }
+      if (!errorText) errorText = editor.save(values) || "";
       if (errorText) { draw(); return; }
       cover.remove();
       afterSave();

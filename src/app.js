@@ -35,7 +35,9 @@ function loadSettings() {
   const savedText = localStorage.getItem(STORAGE_KEY);
   if (!savedText) return null;
   try {
-    return addMissingExtraSettings(JSON.parse(savedText));
+    const upgrade = upgradeSettings(JSON.parse(savedText));
+    if (upgrade.changed) localStorage.setItem(STORAGE_KEY, JSON.stringify(upgrade.settings));
+    return addMissingExtraSettings(upgrade.settings);
   } catch (error) {
     // Unreadable (for example cut short by a full phone): keep a copy, then start like a fresh phone instead of a blank screen.
     try { localStorage.setItem(DAMAGED_SETTINGS_KEY, savedText); } catch (copyError) { /* nothing more to do */ }
@@ -537,7 +539,12 @@ function showEverything() {
 document.getElementById("settings-file-input").addEventListener("change", async (event) => {
   const chosenFile = event.target.files[0];
   if (!chosenFile) return;
-  const incomingSettings = JSON.parse(await chosenFile.text());
+  event.target.value = "";
+  let incomingSettings = null;
+  try { incomingSettings = JSON.parse(await chosenFile.text()); } catch (error) { incomingSettings = null; }
+  if (!incomingSettings || typeof incomingSettings !== "object") { showDataNote("That file is not a settings file."); return; }
+  if (incomingSettings.kind === BACKUP_KIND) { restoreFullBackup(incomingSettings); return; }
+  if (!incomingSettings.credit_cards) { showDataNote("That file is not a settings file."); return; }
   // Keep what you typed into the Rewards and HSA pages if the file doesn't have it.
   const previousSettings = loadSettings();
   for (const sectionName of ["rewards", "card_benefits", "hsa", "retirement", "credit_utilization", "overtime", "pto", "car_loan", "loans", "todo_items", "savings_goals", "net_worth_history", "credit_scores", "annual_card_fees", "card_expirations", "other_cards", "account_masks", "card_masks", "hidden_tabs", "expected_money", "transfers_ignore_text", "merchant_rules", "transaction_categories", "category_budgets", "other_points", "home_layout", "spending_layout", "card_order", "points_order", "budget_order", "budget_plan", "monthly_budgets", "usual_budgets", "card_products", "card_point_values", "card_playbook_pins", "card_playbook_amounts", "card_playbook_balance", "card_playbook_manual", "wishlist", "theme", "transfer_advice_days", "menu_order", "menu_labels", "page_layouts", "notifications", "save_this_month", "planner_layout", "optional_monthly_variable_spending_allowance"]) {
@@ -603,14 +610,59 @@ document.getElementById("update-app-button").addEventListener("click", () => {
   location.href = location.pathname + "?fresh=" + Date.now();
 });
 
+// One file with everything this phone keeps for the app: settings, spending history, marks and layout choices.
+// The relay's app key and the PIN are never in it, so the file is safe to keep in Files or iCloud.
 document.getElementById("export-backup-button").addEventListener("click", () => {
-  const savedText = localStorage.getItem(STORAGE_KEY);
-  if (!savedText) { showDataNote("Nothing to back up yet."); return; }
+  if (!localStorage.getItem(STORAGE_KEY)) { showDataNote("Nothing to back up yet."); return; }
+  const storedEntries = {};
+  for (let position = 0; position < localStorage.length; position++) {
+    const key = localStorage.key(position);
+    storedEntries[key] = localStorage.getItem(key);
+  }
+  const backup = fullBackupOf(storedEntries, todayText());
   const downloadLink = document.createElement("a");
-  downloadLink.href = URL.createObjectURL(new Blob([savedText], { type: "application/json" }));
+  downloadLink.href = URL.createObjectURL(new Blob([JSON.stringify(backup)], { type: "application/json" }));
   downloadLink.download = `finance_backup_${todayText()}.json`;
   downloadLink.click();
-  showDataNote("Backup saved to a file.");
+  showDataNote(`Backed up everything (${Object.keys(backup.entries).length} parts) to a file.`);
+});
+
+// Replaces everything on this phone with the backup, after asking. The relay key and PIN stay as they are.
+async function restoreFullBackup(backup) {
+  const entries = entriesFromFullBackup(backup);
+  if (!entries) { showDataNote("That file is not a full backup. For an older backup file, use Load settings file."); return; }
+  const answer = await askChoice(`Restore the backup from ${backup.saved_on || "that file"}?`, [
+    { title: "Restore", detail: "Replaces everything on this phone with the backup.", value: "restore" },
+    { title: "Cancel", detail: "Keep this phone as it is.", value: "cancel" },
+  ]);
+  if (answer !== "restore") { showToast("Nothing changed."); return; }
+  const entriesNow = {};
+  for (let position = 0; position < localStorage.length; position++) {
+    const key = localStorage.key(position);
+    if (isBackedUpKey(key)) entriesNow[key] = localStorage.getItem(key);
+  }
+  const replaceAllWith = (newEntries) => {
+    for (const key of Object.keys(entriesNow)) localStorage.removeItem(key);
+    for (const [key, text] of Object.entries(newEntries)) localStorage.setItem(key, text);
+  };
+  try {
+    replaceAllWith(entries);
+  } catch (error) {
+    try { replaceAllWith(entriesNow); } catch (putBackError) { /* the phone is out of room either way */ }
+    showDataNote("Restore stopped: this phone's storage for the app is full. Nothing changed.");
+    return;
+  }
+  showEverything();
+  showDataNote(`Restored the backup from ${backup.saved_on || "that file"}.`);
+}
+
+document.getElementById("full-backup-file-input").addEventListener("change", async (event) => {
+  const file = event.target.files[0];
+  event.target.value = "";
+  if (!file) return;
+  let backup = null;
+  try { backup = JSON.parse(await file.text()); } catch (error) { backup = null; }
+  restoreFullBackup(backup);
 });
 
 // Spending history (every saved charge, plus the bills you marked by hand) in one file you can keep. Settings have their own backup above.

@@ -127,7 +127,7 @@ Menu: **Home**, **Spending**, **Budget**, **Earnings**, **Cards**, **Bills**, **
 | **Calendar** | A month grid that marks paydays (green), bills and subscriptions (amber, with any exact amounts you typed), card payments and annual fees (purple) and tasks (blue, red when overdue), with the month's pay and bills under the title. Tap a day to see everything on it; tap a bill there to change it or set its exact amount; swipe the grid sideways (or use the arrows) to change months; **Today** jumps back. **+ Add task** adds one on the day you picked. Below: the color key with counts and every task (tick it off, tap its date, hold to edit, swipe to delete; finished tasks fold into **Done**) |
 | **HSA** | Hold the name chip to rename it; the projection switch is **Usual only** or **Plus my list**; money you expect to put in or pay out on a date, with the balance after each |
 | **Set up** | Every setting, in sections (Basics, Paycheck, Cards, Bills and more) |
-| **Settings** | Load a settings file, export a backup, back up and restore spending history, update the app, refresh, connect to the relay, show linked accounts, undo the last refresh, PIN |
+| **Settings** | Load a settings file, back up and restore everything, back up and restore spending history, update the app, refresh, connect to the relay, show linked accounts, undo the last refresh, PIN |
 
 ### How the numbers work
 
@@ -159,7 +159,7 @@ Then on their phone:
 
 1. Open the app address in Safari and add it to the Home Screen.
 2. **Settings → Connect to relay**: enter the relay address and the app key. The app tests the connection.
-3. Bring your set-up across: on **your** phone use **Settings → Export backup**. This saves a JSON file. Send it to them privately (AirDrop or the Files app, not email).
+3. Bring your set-up across: on **your** phone use **Settings → Back up everything**. This saves one JSON file with your set-up, spending history and layout (never the app key or PIN). Send it to them privately (AirDrop or the Files app, not email).
 4. On **their** phone use **Settings → Load settings file** and pick that file.
 5. Tap **↻**. Their balances, statements and spending fill in from the same banks.
 
@@ -175,7 +175,7 @@ You never have to use the in-app Set up. If you would rather fill in one file on
 2. Send it to your phone privately (AirDrop or the Files app, not email).
 3. In the app: **Settings → Load settings file**.
 
-The same button loads a backup made with **Export backup**, which is how you move your set-up between phones. Loading a file only changes what it contains. It never wipes balances, statements, tasks, goals or tab choices already on the phone. Dates are `YYYY-MM-DD`; card expiry is `YYYY-MM`. Never commit `finance_settings.json` to GitHub; the included `.gitignore` leaves it out.
+**Settings → Restore everything** loads a file made with **Back up everything** and replaces what is on the phone (it asks first). Load settings file also accepts it, and still loads older backup files. Loading a file only changes what it contains. It never wipes balances, statements, tasks, goals or tab choices already on the phone. Dates are `YYYY-MM-DD`; card expiry is `YYYY-MM`. Never commit `finance_settings.json` to GitHub; the included `.gitignore` leaves it out.
 
 <details>
 <summary><b>Every field the settings file can hold</b></summary>
@@ -221,7 +221,7 @@ Category names for rules: `FOOD_AND_DRINK`, `GROCERIES`, `AMAZON`, `TOLLS`, `GEN
 - The relay rejects any request without the right key and allows browser calls only from your own site.
 - Read-only Plaid products cannot move money.
 - Turn on two-factor sign-in for GitHub, Cloudflare and Plaid. Plaid's setting is on its personal page, `dashboard.plaid.com/personal/security`, not in the team settings.
-- The PIN keeps casual snoopers out; it is not encryption. **Export backup** now and then, because iOS can clear a web app's storage.
+- The PIN keeps casual snoopers out; it is not encryption. **Back up everything** now and then, because iOS can clear a web app's storage.
 - Before every push of your own changes: search the code for your name, banks, cards, amounts and addresses, and confirm `finance_settings.json` is not staged.
 
 ---
