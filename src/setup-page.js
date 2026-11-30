@@ -1,8 +1,13 @@
-// In-app set-up: an alternative to loading a settings file. The file method works exactly as before.
-// Everything here edits the same settings the file would have filled in.
+// Set up: one calm hub where every setting lives, plus the guided first run.
+// Every item opens in a bottom sheet and saves the moment you tap Save (there is no Apply button), so Set up, the tabs
+// and the guided set-up all edit the same settings. Lists delete by swipe; tap or hold a row to edit it.
+// Anything in the app can open one of these sheets with data-setup-open="key" (for example "addcard" on an empty Cards tab).
 
 const SETUP_WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-let cardBeingEdited = null; // key of the card whose form is open for changes
+const PAY_FREQUENCIES = [["weekly", "Every week"], ["biweekly", "Every 2 weeks"], ["semimonthly", "Twice a month"], ["monthly", "Once a month"]];
+const DAY_CHOICES = Array.from({ length: 31 }, (unused, index) => [String(index + 1), String(index + 1)]);
+const MONTH_CHOICES = Array.from({ length: 12 }, (unused, index) => [String(index + 1), new Date(2000, index, 1).toLocaleString("en-US", { month: "long" })]);
+const SETUP_DONE_KEY = "finance_os_setup_done";
 
 function blankSettings() {
   return {
@@ -16,162 +21,85 @@ function blankSettings() {
   };
 }
 
-function cardKeyFromName(name) {
-  return name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "card";
+// Settings to edit; a phone with none yet gets a blank set first, so every sheet works from the first tap.
+function setupSettings() {
+  if (!loadSettings()) saveSettings(blankSettings());
+  return loadSettings();
 }
 
-function inputNumber(id) {
-  const value = parseFloat(document.getElementById(id).value);
-  return Number.isNaN(value) ? null : value;
+function cardKeyFromName(name, settings) {
+  const base = name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "card";
+  let cardKey = base;
+  for (let number = 2; settings && settings.credit_cards[cardKey]; number++) cardKey = `${base}_${number}`;
+  return cardKey;
 }
 
-function inputText(id) {
-  return document.getElementById(id).value.trim();
+function plural(count, word) {
+  return `${count} ${word}${count === 1 ? "" : "s"}`;
 }
 
-function setupField(id, label, type = "text", value = "", extra = "") {
-  const inputMode = type === "number" ? ' inputmode="decimal" step="any"' : "";
-  return `<label class="small setup-label">${label}<input id="${id}" type="${type}"${inputMode} value="${escapeHtml(value ?? "")}" ${extra}></label>`;
+function saveAndRefresh(settings, message = "Saved.") {
+  saveSettings(settings);
+  showEverything();
+  showToast(message);
 }
 
-function setupSelect(id, label, options, selected) {
-  return `<label class="small setup-label">${label}<select id="${id}">${options.map(([value, text]) => `<option value="${escapeHtml(value)}"${value === selected ? " selected" : ""}>${escapeHtml(text)}</option>`).join("")}</select></label>`;
+function wordsFromText(text) {
+  return String(text || "").split(",").map((word) => word.trim()).filter(Boolean);
 }
 
-const dayOptions = Array.from({ length: 31 }, (unused, index) => [String(index + 1), String(index + 1)]);
-
-function textHintsFromInput(id) {
-  const words = inputText(id).split(",").map((word) => word.trim()).filter(Boolean);
-  return words.length ? words : undefined;
-}
-
-function basicsSectionHtml(settings) {
-  return `${setupField("setup-floor", "Lowest checking balance you want to stay above ($)", "number", settings.minimum_checking_floor)}
-    ${setupField("setup-checking", "Checking balance ($, optional). A bank link fills this in each refresh.", "number", settings.starting_balances.checking_balance)}
-    ${setupField("setup-savings", "Savings balance ($, optional). A bank link fills it in if the linked bank has a savings account.", "number", settings.starting_balances.savings_balance)}
-    ${setupField("setup-retirement", "Retirement balance ($, optional). Shows on Home; a bank link fills it in for you.", "number", (settings.retirement || {}).balance)}
-    ${setupField("setup-allowance", "Everyday spending per month ($, optional). The forecast takes it out of checking in weekly pieces.", "number", settings.optional_monthly_variable_spending_allowance)}`;
+function hasRelay() {
+  return Boolean(localStorage.getItem("finance_relay_address"));
 }
 
 // ---- Pay schedule ----
 
-const PAY_FREQUENCIES = [["weekly", "Every week"], ["biweekly", "Every 2 weeks"], ["semimonthly", "Twice a month"], ["monthly", "Once a month"]];
-
-// The same boxes serve Set up (prefix "setup") and the guided first run (prefix "wizard"); only the ones for the chosen frequency show.
-function payScheduleFieldsHtml(paycheck, prefix) {
-  const frequency = paycheck.frequency || "weekly";
-  const [firstDay, secondDay] = paycheck.semimonthly_days || [1, 15];
-  const section = (kinds, html) => `<div data-pay-for="${kinds}"${kinds.split(" ").includes(frequency) ? "" : " hidden"}>${html}</div>`;
-  return `<div class="pay-schedule">${setupSelect(`${prefix}-frequency`, "How often are you paid?", PAY_FREQUENCIES, frequency)}
-    ${section("weekly biweekly", setupSelect(`${prefix}-weekday`, "Payday", SETUP_WEEKDAYS.map((day) => [day, day]), paycheck.pay_weekday))}
-    ${section("biweekly", setupField(`${prefix}-biweekly-start`, "A recent payday (so I know which weeks you are paid)", "date", paycheck.biweekly_start_date))}
-    ${section("semimonthly", setupSelect(`${prefix}-day-1`, "First payday of the month", dayOptions, String(firstDay)) + setupSelect(`${prefix}-day-2`, "Second payday of the month", dayOptions, String(secondDay)))}
-    ${section("monthly", setupSelect(`${prefix}-month-day`, "Paid on day", dayOptions, String(paycheck.month_day || 1)))}</div>`;
-}
-
-// Reads those boxes into the paycheck settings. Returns "invalid" (after telling the person why) or nothing.
-function readPaySchedule(prefix, paycheck, say = alert) {
-  const frequency = document.getElementById(`${prefix}-frequency`).value;
-  const weekday = document.getElementById(`${prefix}-weekday`).value;
-  const recentPayday = inputText(`${prefix}-biweekly-start`);
-  if (frequency === "biweekly") {
-    if (!recentPayday) { say("Pick a recent payday so I know which weeks you are paid."); return "invalid"; }
-    if (new Date(recentPayday + "T00:00:00Z").getUTCDay() !== WEEKDAY_NUMBERS[weekday]) { say(`That date is not a ${weekday}. Pick a recent ${weekday} you were paid.`); return "invalid"; }
-  }
-  const firstDay = Number(document.getElementById(`${prefix}-day-1`).value);
-  const secondDay = Number(document.getElementById(`${prefix}-day-2`).value);
-  if (frequency === "semimonthly" && firstDay === secondDay) { say("Pick two different paydays."); return "invalid"; }
-  paycheck.frequency = frequency;
-  paycheck.pay_weekday = weekday;
-  paycheck.biweekly_start_date = recentPayday || undefined;
-  paycheck.semimonthly_days = [firstDay, secondDay].sort((a, b) => a - b);
-  paycheck.month_day = Number(document.getElementById(`${prefix}-month-day`).value);
-}
-
 function payScheduleText(paycheck) {
   const frequency = paycheck.frequency || "weekly";
-  if (frequency === "weekly") return paycheck.pay_weekday;
+  if (frequency === "weekly") return `every ${paycheck.pay_weekday}`;
   if (frequency === "biweekly") return `every other ${paycheck.pay_weekday}`;
-  if (frequency === "semimonthly") return `${(paycheck.semimonthly_days || [1, 15]).join(" & ")} of the month`;
+  if (frequency === "semimonthly") return `the ${(paycheck.semimonthly_days || [1, 15]).join(" & ")}`;
   return `day ${paycheck.month_day || 1} of the month`;
 }
 
-document.addEventListener("change", (event) => {
-  if (!event.target.id || !event.target.id.endsWith("-frequency")) return;
-  const schedule = event.target.closest(".pay-schedule");
-  if (!schedule) return;
-  for (const part of schedule.querySelectorAll("[data-pay-for]")) part.hidden = !part.dataset.payFor.split(" ").includes(event.target.value);
-});
-
-function paycheckSectionHtml(settings) {
-  const overrides = Object.entries(settings.paycheck.one_time_amount_overrides || {}).sort(([a], [b]) => (a < b ? -1 : 1));
-  const rows = overrides.map(([date, amount]) => `<div class="tile-row small charge-row" data-setup-hold="override:${date}"><span>${formatDate(date)}</span>
-      <span>${formatMoney(amount)}<br><button class="mark-button" data-setup-remove-override="${date}">remove</button></span></div>`).join("");
-  return `${setupField("setup-takehome", "Take-home pay per paycheck ($)", "number", settings.paycheck.usual_take_home_amount)}
-    ${payScheduleFieldsHtml(settings.paycheck, "setup")}
-    <b class="setup-subtitle setup-heading">One-time paycheck amounts</b>
-    <div class="small">For a bonus or a short check. That payday uses this amount instead of the usual one.</div>
-    ${rows}
-    ${setupAddBox("Add a one-time amount", `${setupField("setup-override-date", "Payday", "date")}${setupField("setup-override-amount", "Amount that day ($)", "number")}<button id="setup-add-override">Add amount</button>`)}`;
+// Checks and writes the schedule picked in a sheet or the guided set-up. Returns an error message, or nothing.
+function applyPaySchedule(paycheck, picked) {
+  const frequency = picked.frequency || "weekly";
+  if (frequency === "biweekly") {
+    if (!picked.recentPayday) return "Pick a recent payday so the app knows which weeks you are paid.";
+    if (new Date(picked.recentPayday + "T00:00:00Z").getUTCDay() !== WEEKDAY_NUMBERS[picked.weekday]) return `That date is not a ${picked.weekday}. Pick a recent ${picked.weekday} you were paid.`;
+  }
+  const firstDay = Number(picked.firstDay || 1), secondDay = Number(picked.secondDay || 15);
+  if (frequency === "semimonthly" && firstDay === secondDay) return "Pick two different paydays.";
+  paycheck.frequency = frequency;
+  paycheck.pay_weekday = picked.weekday || paycheck.pay_weekday || "Friday";
+  paycheck.biweekly_start_date = picked.recentPayday || undefined;
+  paycheck.semimonthly_days = [firstDay, secondDay].sort((first, second) => first - second);
+  paycheck.month_day = Number(picked.monthDay || 1);
 }
 
-function spendingTabSectionHtml(settings) {
-  const ruleRows = (settings.merchant_rules || []).map((rule, position) => `<div class="tile-row small charge-row" data-setup-hold="rule:${position}"><span>${escapeHtml(rule.text)}<br><span class="charge-card">${escapeHtml(CATEGORY_NAMES[rule.category] || rule.category)}</span></span>
-      <span><button class="mark-button" data-setup-remove-rule="${position}">remove</button></span></div>`).join("");
-  const ruleForm = `${setupField("setup-rule-text", "Charge contains (a store or word)")}
-    ${setupSelect("setup-rule-category", "Count it as", Object.entries(CATEGORY_NAMES).map(([key, name]) => [key, name]), "GROCERIES")}
-    <button id="setup-add-rule">Add rule</button>`;
-  return `${setupField("setup-deposit-text", "Words in your bank's paycheck deposit (optional, separate with commas). Paychecks that say payroll or direct deposit are found on their own.", "text", ((settings.paycheck || {}).deposit_text_contains || []).join(", "))}
-    ${setupField("setup-ignore-text", "Your savings account's name as it shows on bank charges, like your savings bank (optional, words separated with commas). These moves leave Spending and show in its Savings block.", "text", (settings.transfers_ignore_text || []).join(", "))}
-    <b class="setup-subtitle setup-heading">Your own category rules</b>
-    <div class="small">When a charge contains a word, it goes in the category you pick. Your rules win over the built-in ones.</div>
-    ${ruleRows}
-    ${setupAddBox("Add a rule", ruleForm)}`;
+function payScheduleFields(paycheck) {
+  const [firstDay, secondDay] = paycheck.semimonthly_days || [1, 15];
+  const isWeekly = (values) => ["weekly", "biweekly"].includes(values.frequency);
+  return [
+    { id: "frequency", label: "How often", chips: PAY_FREQUENCIES.map(([value, name]) => [value, name, "#4ade80"]), value: paycheck.frequency || "weekly" },
+    { id: "weekday", label: "Payday", chips: SETUP_WEEKDAYS.map((day) => [day, day.slice(0, 3), "#4ade80"]), columns: 4, value: paycheck.pay_weekday || "Friday", showIf: isWeekly },
+    { id: "recentPayday", label: "A recent payday", type: "date", hint: "So the app knows which weeks are paydays.", value: paycheck.biweekly_start_date || "", showIf: (values) => values.frequency === "biweekly" },
+    { id: "firstDay", label: "First payday", options: DAY_CHOICES, value: String(firstDay), showIf: (values) => values.frequency === "semimonthly" },
+    { id: "secondDay", label: "Second payday", options: DAY_CHOICES, value: String(secondDay), showIf: (values) => values.frequency === "semimonthly" },
+    { id: "monthDay", label: "Paid on day", options: DAY_CHOICES, value: String(paycheck.month_day || 1), showIf: (values) => values.frequency === "monthly" },
+  ];
 }
 
-function moreCardsSectionHtml(settings) {
-  const cardEntries = Object.entries(settings.credit_cards);
-  const otherRows = settings.other_cards.map((otherCard, position) => `<div class="tile-row small charge-row" data-setup-hold="othercard:${position}"><span>${escapeHtml(otherCard.name)}<br><span class="charge-card">${otherCard.expires ? "expires " + otherCard.expires : "no expiry"}</span></span>
-      <span><button class="mark-button" data-setup-remove-othercard="${position}">remove</button></span></div>`).join("");
-  const benefitRows = settings.card_benefits.map((benefit, position) => `<div class="tile-row small charge-row" data-setup-hold="benefit:${position}"><span>${escapeHtml(benefit.name)}<br><span class="charge-card">${escapeHtml(benefitCardName(settings, benefit))}</span></span>
-      <span>${formatMoney(benefit.used || 0)} of ${formatMoney(benefit.total)}<br><button class="mark-button" data-setup-remove-benefit="${position}">remove</button></span></div>`).join("");
-  const benefitForm = `${setupSelect("setup-benefit-card", "Card", [...cardEntries.map(([cardKey, card]) => [cardKey, card.display_name]), [OTHER_BENEFIT_CARD, "Other"]], cardEntries.length ? cardEntries[0][0] : OTHER_BENEFIT_CARD)}
-       ${setupField("setup-benefit-name", "Benefit (for example: Airline fee credit)")}
-       ${setupField("setup-benefit-total", "Total credit ($)", "number")}
-       ${setupField("setup-benefit-used", "Already used ($, optional)", "number")}
-       <button id="setup-add-benefit">Add benefit</button>`;
-  return `${setupField("setup-util-target", "Credit utilization goal (% of each limit to report)", "number", settings.credit_utilization.target_percent)}
-    <b class="setup-subtitle setup-heading">Other cards</b>
-    <div class="small">Cards you only want to track the expiry of.</div>
-    ${otherRows}
-    ${setupAddBox("Add another card", `${setupField("setup-other-name", "Card name")}${setupField("setup-other-expiry", "Expires (month, optional)", "month")}<button id="setup-add-other">Add card</button>`)}
-    <b class="setup-subtitle setup-heading">Card benefits</b>
-    ${benefitRows}
-    ${setupAddBox("Add a benefit", benefitForm)}`;
-}
-
-function hsaSectionHtml(settings) {
-  const hsa = settings.hsa || {};
-  return `${setupField("setup-hsa-provider", "HSA provider name (optional)", "text", hsa.provider)}
-    ${setupField("setup-hsa-balance", "Balance ($)", "number", hsa.balance)}
-    ${setupField("setup-hsa-weekly", "Put in each week ($)", "number", hsa.weekly_contribution)}
-    ${setupField("setup-hsa-bill-payment", "Medical bill payment each month ($)", "number", hsa.monthly_bill_payment)}
-    ${setupField("setup-hsa-bill-left", "Medical bill still owed ($)", "number", hsa.medical_bill_remaining)}`;
-}
-
-function ptoSectionHtml(settings) {
-  const buckets = ptoBucketsOf(settings.pto);
-  const fields = buckets.map((bucket, position) => setupField(`setup-pto-${position}`, `${escapeHtml(bucket.name)} (hours)`, "number", bucket.hours)).join("");
-  return `${fields || '<div class="small">Nothing listed.</div>'}<div class="small">Add, rename or delete these on the PTO tab.</div>`;
-}
+// ---- Card statements typed by hand (a bank link fills these in on its own) ----
 
 function closedAmountOf(card) {
-  const closed = card ? card.balances_by_statement.find((statement) => !statement.still_accumulating) : null;
+  const closed = card && card.balances_by_statement ? card.balances_by_statement.find((statement) => !statement.still_accumulating) : null;
   return closed ? closed.amount : "";
 }
 
 function openAmountOf(card) {
-  const open = card ? card.balances_by_statement.find((statement) => statement.still_accumulating) : null;
+  const open = card && card.balances_by_statement ? card.balances_by_statement.find((statement) => statement.still_accumulating) : null;
   return open ? open.amount : "";
 }
 
@@ -193,97 +121,8 @@ function statementsFromTypedAmounts(card, closedAmount, openAmount, todayDateTex
   return statements;
 }
 
-function cardFormFieldsHtml(settings) {
-  const editing = cardBeingEdited ? settings.credit_cards[cardBeingEdited] : null;
-  const expiry = editing ? settings.card_expirations[cardBeingEdited] || "" : "";
-  const fee = editing ? settings.annual_card_fees.find((entry) => entry.card === cardBeingEdited) : null;
-  const ownGoal = editing ? cardTargetFor(settings, cardBeingEdited) : null;
-  const ownGoalText = ownGoal && ownGoal.isOwn ? (ownGoal.kind === "dollars" ? "$" + ownGoal.value : ownGoal.value + "%") : "";
-  return `${setupField("setup-card-name", "Card name (for example: Visa Rewards)", "text", editing ? editing.display_name : "")}
-    ${setupField("setup-card-limit", "Credit limit ($)", "number", editing ? editing.credit_limit : "")}
-    ${setupSelect("setup-card-close", "Statement closes on day", dayOptions, editing ? String(editing.statement_close_day) : "1")}
-    ${setupSelect("setup-card-due", "Payment is due on day", dayOptions, editing ? String(editing.payment_due_day) : "1")}
-    <label class="small setup-label"><input id="setup-card-next-month" type="checkbox"${!editing || editing.payment_due_in_following_month ? " checked" : ""}> The due date falls in the month after the statement closes</label>
-    ${setupField("setup-card-closed", "Owed on the last closed statement ($, optional)", "number", closedAmountOf(editing))}
-    ${setupField("setup-card-open", "Owed so far on the open statement ($, optional)", "number", openAmountOf(editing))}
-    ${setupField("setup-card-program", "Rewards program (optional, for example: Chase points)", "text", editing && settings.rewards[cardBeingEdited] ? settings.rewards[cardBeingEdited].program : "")}
-    ${setupField("setup-card-points", "Points balance (optional)", "number", editing && settings.rewards[cardBeingEdited] ? settings.rewards[cardBeingEdited].points_balance : "")}
-    ${setupField("setup-card-goal", "Utilization goal for this card (optional: 9% or $500; empty uses the main goal)", "text", ownGoalText)}
-    ${setupField("setup-card-expiry", "Card expires (month)", "month", expiry)}
-    ${setupField("setup-card-fee", "Annual fee ($, leave empty if none)", "number", fee ? fee.amount : "")}
-    ${setupSelect("setup-card-fee-month", "Annual fee is charged in month", Array.from({ length: 12 }, (unused, index) => [String(index + 1), new Date(2000, index, 1).toLocaleString("en-US", { month: "long" })]), fee ? String(fee.month) : "1")}`;
-}
+// ---- Menu tabs you can hide. Home, Settings and Set up always stay. ----
 
-function cardsSectionHtml(settings) {
-  const editing = cardBeingEdited ? settings.credit_cards[cardBeingEdited] : null;
-  const rows = Object.entries(settings.credit_cards).map(([cardKey, card]) => `<div class="tile-row small charge-row" data-setup-hold="card:${cardKey}">
-      <span>${escapeHtml(card.display_name)}<br><span class="charge-card">${formatMoney(card.credit_limit)} limit · closes day ${card.statement_close_day} · due day ${card.payment_due_day}</span></span>
-      <span><button class="mark-button" data-setup-edit-card="${cardKey}">edit</button><br><button class="mark-button" data-setup-remove-card="${cardKey}">remove</button></span></div>`).join("");
-  return `${rows || '<div class="small">No cards yet.</div>'}
-    ${setupAddBox(editing ? "Change this card" : "Add a card", `${cardFormFieldsHtml(settings)}
-    <button id="setup-save-card">${editing ? "Save changes" : "Add card"}</button>${editing ? '<button id="setup-cancel-card" class="small-button">Cancel</button>' : ""}`)}`;
-}
-
-function billsSectionHtml(settings) {
-  const rows = settings.monthly_bills_paid_from_checking.map((bill, position) => `<div class="tile-row small charge-row" data-setup-hold="bill:${position}">
-      <span>${escapeHtml(bill.name)}<br><span class="charge-card">day ${bill.day_of_month}${bill.amount_changes_every_month ? " · amount changes" : ""}</span></span>
-      <span>${formatMoney(bill.amount)}<br><button class="mark-button" data-setup-remove-bill="${position}">remove</button></span></div>`).join("");
-  return `${rows || '<div class="small">None yet.</div>'}
-    ${setupAddBox("Add a bill", `${billFormFieldsHtml()}<button id="setup-add-bill">Add bill</button>`)}`;
-}
-
-function billFormFieldsHtml() {
-  return `${setupField("setup-bill-name", "Name (for example: Rent)")}
-    ${setupField("setup-bill-amount", "Amount ($)", "number")}
-    ${setupSelect("setup-bill-day", "Due on day", dayOptions, "1")}
-    <label class="small setup-label"><input id="setup-bill-varies" type="checkbox"> The amount is different every month (like electricity)</label>
-    ${setupField("setup-bill-text", "Text on the bank statement, if different from the name (optional, separate with commas)")}`;
-}
-
-function subFormFieldsHtml(settings) {
-  const cardOptions = Object.entries(settings.credit_cards).map(([cardKey, card]) => [cardKey, card.display_name]);
-  return `${setupField("setup-sub-name", "Name (for example: Netflix)")}
-    ${setupField("setup-sub-amount", "Amount ($)", "number")}
-    ${setupSelect("setup-sub-day", "Charged on day", dayOptions, "1")}
-    ${setupSelect("setup-sub-card", "Charged to card", cardOptions, cardOptions[0][0])}
-    ${setupField("setup-sub-text", "Text on the card statement, if different from the name (optional, separate with commas)")}`;
-}
-
-function subscriptionsSectionHtml(settings) {
-  const rows = settings.subscriptions_charged_to_cards.map((subscription, position) => `<div class="tile-row small charge-row" data-setup-hold="sub:${position}">
-      <span>${escapeHtml(subscription.name)}<br><span class="charge-card">${escapeHtml((settings.credit_cards[subscription.card] || {}).display_name || "")} · day ${subscription.day_of_month || (subscription.assumed_days_of_month || []).join("/")}</span></span>
-      <span>${formatMoney(subscription.amount)}<br><button class="mark-button" data-setup-remove-subscription="${position}">remove</button></span></div>`).join("");
-  const form = Object.keys(settings.credit_cards).length ? `${subFormFieldsHtml(settings)}<button id="setup-add-subscription">Add subscription</button>` : '<div class="small">Add a card first.</div>';
-  return `${rows || '<div class="small">None yet.</div>'}${setupAddBox("Add a subscription", form)}`;
-}
-
-// The wizard's first-loan boxes (name, type, amount, rate, payment, first date). Loans are managed on the Loans tab.
-function loanWizardFieldsHtml() {
-  return `${setupSelect("setup-loan-kind", "Type of loan", Object.entries(LOAN_KINDS).map(([kind, [label]]) => [kind, label]), "car")}
-    ${setupField("setup-loan-name", "Name (optional)")}
-    ${setupField("setup-loan-amount", "Amount borrowed ($)", "number")}
-    ${setupField("setup-loan-rate", "Yearly interest rate (%)", "number")}
-    ${setupField("setup-loan-payment", "Monthly payment ($)", "number")}
-    ${setupField("setup-loan-first", "First payment date", "date")}`;
-}
-
-// Set up lists your loans; adding, changing and removing happen on the Loans tab.
-function loanSectionHtml(settings) {
-  const rows = loansOf(settings).map((loan) => `<div class="tile-row small charge-row"><span>${escapeHtml(loan.name)}<br><span class="charge-card">${formatMoney(loan.payment)} a month \u00b7 ${loan.annual_rate_percent}%</span></span></div>`).join("");
-  return `${rows || '<div class="small">No loans yet.</div>'}<button id="setup-open-loans" class="small-button">Add or change loans on the Loans tab</button>`;
-}
-
-function overtimeSectionHtml(settings) {
-  const overtime = settings.overtime;
-  const rates = takeHomeRatesOf(settings);
-  return `<div class="small">Your take-home hour comes from your regular paycheck after every deduction and tax: regular check / regular hours.${rates.perHour ? ` Now <b>${formatMoney(rates.perHour)}</b> an hour, <b>${formatMoney(rates.perOvertimeHour)}</b> an overtime hour.` : " Add your take-home pay first."}</div>
-    ${setupField("setup-ot-hours", "Regular hours a week", "number", overtime.regular_hours_per_week ?? 40)}
-    ${setupField("setup-ot-multiplier", "Overtime pays this many times an hour (1.5 = time and a half)", "number", overtime.multiplier ?? 1.5)}
-    ${setupField("setup-ot-gross", "Hourly rate before tax ($, optional, for retirement)", "number", overtime.gross_hourly_rate)}
-    ${setupField("setup-ot-days", "Paid this many days after the pay period ends", "number", overtime.paid_days_after_period_ends)}`;
-}
-
-// Menu tabs you can hide. Home, Settings and Set up always stay.
 const ALWAYS_SHOWN_TABS = ["home", "settings", "setup"];
 
 function hideableTabs() {
@@ -294,443 +133,140 @@ function applyHiddenTabs(settings) {
   applyMenu(settings); // menu-and-pages.js: order, names, and hidden tabs moved to the Hidden list
 }
 
-function menuTabsSectionHtml(settings) {
-  const rows = hideableTabs().map((name) => {
-    const tabButton = document.getElementById("tab-" + name);
-    return `<label class="small setup-label"><input type="checkbox" data-setup-tab="${name}"${settings.hidden_tabs.includes(name) ? "" : " checked"}> ${tabButton.dataset.title}</label>`;
-  }).join("");
-  return `<div class="small">Untick any tab you do not use, then tap Apply to take it out of the menu. Tick it again and Apply whenever you want it back.</div>${rows}`;
+// ---- The basics a forecast needs. Drives the ring on Set up and the Finish setting up card on Home. ----
+
+function setupEssentials(settings) {
+  return [
+    { key: "paycheck", icon: "&#128181;", title: "Your paycheck", done: settings.paycheck.usual_take_home_amount > 0 },
+    { key: "balances", icon: "&#127974;", title: "Checking balance", done: settings.starting_balances.checking_balance > 0 || hasRelay() },
+    { key: "addcard", icon: "&#128179;", title: "A credit card", done: Object.keys(settings.credit_cards).length > 0 },
+    { key: "addbill:checking", icon: "&#129534;", title: "A bill or subscription", done: settings.monthly_bills_paid_from_checking.length + settings.subscriptions_charged_to_cards.length > 0 },
+    { key: "relay", icon: "&#128279;", title: "Bank link (optional)", done: hasRelay() },
+  ];
 }
 
-// ---- Collapsible sections (the normal view) ----
-
-const SETUP_ICONS = { basics: ["&#127974;", "#5aa2ff"], paycheck: ["&#128181;", "#4ade80"], overtime: ["&#9201;&#65039;", "#f87171"], cards: ["&#128179;", "#a78bfa"], morecards: ["&#127873;", "#f472b6"],
-  bills: ["&#129534;", "#fbbf24"], subscriptions: ["&#128257;", "#2dd4bf"], spendingtab: ["&#128722;", "#fb923c"], loan: ["&#128663;", "#94a3b8"], hsa: ["&#129658;", "#ff6b6b"], pto: ["&#127796;", "#86efac"], tabs: ["&#129517;", "#8c909b"] };
-
-// A tinted box around a small "add something" form, so it is obvious where to type.
-function setupAddBox(title, bodyHtml) {
-  return `<div class="setup-add"><b class="setup-subtitle">${title}</b>${bodyHtml}</div>`;
+function progressRingHtml(doneCount, totalCount) {
+  const percent = Math.round((doneCount / totalCount) * 100);
+  return `<div class="setup-ring" style="--ring:${percent}%"><b>${doneCount}</b><span>of ${totalCount}</span></div>`;
 }
 
-const openSetupSections = new Set();
+// ---- Editors: each key opens one sheet (or an existing tool). Used by Set up, the guided set-up, empty tabs and holds. ----
 
-function setupSection(id, title, summary, bodyHtml) {
-  const [icon, color] = SETUP_ICONS[id] || ["&#9881;&#65039;", "#5aa2ff"];
-  return `<details class="tile setup-section" data-setup-section="${id}" style="--section-color:${color}"${openSetupSections.has(id) ? " open" : ""}>
-    <summary><span class="section-icon">${icon}</span><span class="section-text"><b>${title}</b><span class="small">${summary}</span></span></summary><div class="setup-body">${bodyHtml}</div></details>`;
-}
-
-function plural(count, word) {
-  return `${count} ${word}${count === 1 ? "" : "s"}`;
-}
-
-function showSetupPage(settings) {
-  applyHiddenTabs(settings);
-  const page = document.getElementById("page-setup");
-  if (wizardActive) return showWizard(settings, page);
-  const bills = settings.monthly_bills_paid_from_checking.length;
-  const subscriptions = settings.subscriptions_charged_to_cards.length;
-  const loans = loansOf(settings);
-  const overtimeRate = takeHomeRatesOf(settings).perOvertimeHour;
-  const tabsHidden = settings.hidden_tabs.length;
-  page.innerHTML = `<h2>Set up</h2>
-    <div class="small">Tap a section to open it. Boxes save with Apply (top right) or Save changes at the bottom. Add buttons save right away.</div>
-    <button id="wizard-start-button" class="small-button">Start the guided set-up</button>
-    ${setupSection("basics", "Basics", `Floor ${formatMoney(settings.minimum_checking_floor)}`, basicsSectionHtml(settings))}
-    ${setupSection("paycheck", "Paycheck", `${formatMoney(settings.paycheck.usual_take_home_amount)} · ${payScheduleText(settings.paycheck)}`, paycheckSectionHtml(settings))}
-    ${setupSection("overtime", "Overtime", overtimeRate ? `${formatMoney(overtimeRate)} an overtime hour` : "Not set", overtimeSectionHtml(settings))}
-    ${setupSection("cards", "Credit cards", plural(Object.keys(settings.credit_cards).length, "card"), cardsSectionHtml(settings))}
-    ${setupSection("morecards", "Card extras", `${plural(settings.card_benefits.length, "benefit")} · ${plural(settings.other_cards.length, "other card")}`, moreCardsSectionHtml(settings))}
-    ${setupSection("bills", "Bills", plural(bills, "bill"), billsSectionHtml(settings))}
-    ${setupSection("subscriptions", "Subscriptions", plural(subscriptions, "subscription"), subscriptionsSectionHtml(settings))}
-    ${setupSection("spendingtab", "Spending tab", "Paycheck match · ignored transfers", spendingTabSectionHtml(settings))}
-    ${setupSection("loan", "Loans", loans.length ? `${loans.length} loan${loans.length === 1 ? "" : "s"}` : "None", loanSectionHtml(settings))}
-    ${setupSection("hsa", "HSA", settings.hsa && settings.hsa.provider ? escapeHtml(settings.hsa.provider) : "Not set", hsaSectionHtml(settings))}
-    ${setupSection("pto", "Time off", "PTO, comp time, holiday", ptoSectionHtml(settings))}
-    ${setupSection("tabs", "Menu tabs", tabsHidden ? `${tabsHidden} hidden` : "All shown", menuTabsSectionHtml(settings))}
-    <button id="apply-bottom-button" class="apply-bottom">Save changes</button>`;
-}
-
-// A details element does not bubble its toggle, so listen on the way down.
-document.addEventListener("toggle", (event) => {
-  const section = event.target.dataset && event.target.dataset.setupSection;
-  if (!section) return;
-  if (event.target.open) openSetupSections.add(section);
-  else openSetupSections.delete(section);
-}, true);
-
-// ---- Guided first run: one question per screen ----
-
-const SETUP_DONE_KEY = "finance_os_setup_done";
-let wizardActive = false;
-let wizardStep = 0;
-let wizardAskingAgain = false; // after saving a card, bill or subscription: "add another?"
-
-const WIZARD_STEPS = [
-  { icon: "&#128075;", title: "Let's set up your app", intro: true, button: "Let's go",
-    hint: "About five minutes, one question at a time. Skip anything you don't have. Everything can be changed later in Settings → Set up in the app, and nothing leaves your phone." },
-  { icon: "&#128181;", title: "How often are you paid?", fields: (s) => payScheduleFieldsHtml(s.paycheck, "wizard"), save: (s) => readPaySchedule("wizard", s.paycheck) },
-  { icon: "&#128176;", title: "How much is each paycheck, after tax?", fields: (s) => setupField("wizard-takehome", "Take-home pay ($)", "number", s.paycheck.usual_take_home_amount || ""), save: (s) => { s.paycheck.usual_take_home_amount = inputNumber("wizard-takehome") ?? 0; } },
-  { icon: "&#127974;", title: "What is in checking right now?", hint: "A bank link fills this in for you later. Type it now if you like.", fields: (s) => setupField("wizard-checking", "Checking balance ($)", "number", s.starting_balances.checking_balance || ""), save: (s) => { s.starting_balances.checking_balance = inputNumber("wizard-checking") ?? 0; s.starting_balances.as_of_date = todayText(); } },
-  { icon: "&#128055;", title: "How much is in savings?", hint: "Optional. Leave it empty if you don't keep a savings balance here.", fields: (s) => setupField("wizard-savings", "Savings balance ($)", "number", s.starting_balances.savings_balance || ""), save: (s) => { s.starting_balances.savings_balance = inputNumber("wizard-savings") ?? 0; } },
-  { icon: "&#128735;&#65039;", title: "What is the lowest checking balance you want to stay above?", hint: "The app warns you before checking drops below this.", fields: (s) => setupField("wizard-floor", "Lowest balance ($)", "number", s.minimum_checking_floor), save: (s) => { s.minimum_checking_floor = inputNumber("wizard-floor") ?? 500; } },
-  { icon: "&#128179;", title: "Add a credit card", hint: "What you owe on it helps the forecast plan the payments. Leave the name empty to skip. You can add more.", repeat: "card", fields: (s) => cardFormFieldsHtml(s), save: (s) => saveCardFromForm(s) },
-  { icon: "&#129534;", title: "Add a monthly bill paid from checking", hint: "Rent, car payment, power. Leave the name empty to skip.", repeat: "bill", fields: () => billFormFieldsHtml(), save: (s) => saveBillFromForm(s) },
-  { icon: "&#128257;", title: "Add a subscription charged to a card", hint: "Netflix, a gym, anything that bills a card each month. Leave the name empty to skip.", repeat: "subscription", needsCard: true, fields: (s) => subFormFieldsHtml(s), save: (s) => saveSubscriptionFromForm(s) },
-  { icon: "&#128663;", title: "Do you have a loan?", hint: "A car loan, mortgage or any other. Optional; leave it empty to skip. You can add more on the Loans tab.", fields: () => loanWizardFieldsHtml(), save: (s) => readLoanBoxes(s) },
-  { icon: "&#9201;&#65039;", title: "Do you work overtime?", hint: "Your take-home hour and overtime hour are worked out from your regular paycheck. Just check the hours and the overtime number.", fields: (s) => overtimeSectionHtml(s), save: (s) => readOvertimeBoxes(s) },
-  { icon: "&#128722;", title: "About how much do you spend each month on everyday things?", hint: "Optional. Groceries, gas, going out. The forecast takes it out of checking in weekly pieces so the low point is realistic.", fields: (s) => setupField("wizard-allowance", "Everyday spending per month ($)", "number", s.optional_monthly_variable_spending_allowance ?? ""), save: (s) => { s.optional_monthly_variable_spending_allowance = inputNumber("wizard-allowance"); } },
-  { icon: "&#128200;", title: "What is in your retirement account?", hint: "Optional. A bank link fills this in for you later.", fields: (s) => setupField("wizard-retirement", "Retirement balance ($)", "number", (s.retirement || {}).balance ?? ""), save: (s) => { s.retirement = { ...(s.retirement || {}), balance: inputNumber("wizard-retirement") }; } },
-  { icon: "&#129658;", title: "Do you have an HSA?", hint: "Optional. Leave it empty to skip.", fields: (s) => hsaSectionHtml(s), save: (s) => readHsaBoxes(s) },
-  { icon: "&#127796;", title: "How much time off do you have?", hint: "Optional. Hours of PTO, comp time and holiday time.", fields: (s) => ptoSectionHtml(s), save: (s) => readPtoBoxes(s) },
-  { icon: "&#129517;", title: "Which tabs do you want in the menu?", hint: "Untick anything you will not use. You can bring it back any time in Set up.", fields: (s) => hideableTabs().map((name) => `<label class="small setup-label"><input type="checkbox" data-setup-tab="${name}"${s.hidden_tabs.includes(name) ? "" : " checked"}> ${document.getElementById("tab-" + name).dataset.title}</label>`).join(""), save: (s) => readHiddenTabs(s) },
-  { icon: "&#128279;", title: "Link your bank (optional)", info: true, button: "Got it",
-    hint: "A free bank link fills in balances, card statements and your spending on its own. It needs a small free relay, and the README walks through it step by step. You can do this any time in Settings. The app works fine without it." },
-];
-
-function wizardSummaryHtml(settings) {
-  const facts = [["&#128179;", plural(Object.keys(settings.credit_cards).length, "card")], ["&#129534;", plural(settings.monthly_bills_paid_from_checking.length, "bill")], ["&#128257;", plural(settings.subscriptions_charged_to_cards.length, "subscription")]];
-  return `<div class="wizard-facts">${facts.map(([icon, text]) => `<div><span>${icon}</span><b>${text}</b></div>`).join("")}</div>`;
-}
-
-function showWizard(settings, page) {
-  const lastStep = WIZARD_STEPS.length;
-  const step = WIZARD_STEPS[wizardStep];
-  const percent = Math.round((wizardStep / lastStep) * 100);
-  const progress = `<div class="wizard-progress"><div class="progress"><div class="progress-fill" style="width:${percent}%"></div></div><div class="small">${wizardStep >= lastStep ? "All done" : `Step ${wizardStep + 1} of ${lastStep}`}</div></div>`;
-  const card = (icon, title, hint, body, buttons) => `${progress}<div class="wizard-card"><div class="wizard-icon">${icon}</div><h2>${title}</h2>${hint ? `<div class="wizard-hint">${hint}</div>` : ""}${body}</div>${buttons}`;
-  if (wizardStep >= lastStep) {
-    page.innerHTML = card("&#127881;", "You are set up", "Everything can be changed later in Settings → Set up in the app.", wizardSummaryHtml(settings),
-      `<div class="wizard-buttons"><button id="wizard-back-button" class="small-button">Back</button><button id="wizard-finish-button">Go to Home</button></div>`);
-    return;
-  }
-  if (wizardAskingAgain) {
-    page.innerHTML = card("&#9989;", "Saved", `Add another ${step.repeat}?`, "",
-      `<div class="wizard-buttons"><button id="wizard-again-button" class="small-button">Add another</button><button id="wizard-continue-button">Continue</button></div>`);
-    return;
-  }
-  const body = step.needsCard && Object.keys(settings.credit_cards).length === 0
-    ? '<div class="small">You have not added a card yet, so there is nothing to charge it to. Tap Skip to move on.</div>'
-    : step.fields ? `<div class="wizard-body">${step.fields(settings)}</div>` : "";
-  const nextLabel = step.button || (step.repeat ? "Save and continue" : "Next");
-  const canSkip = !step.intro && !step.info;
-  page.innerHTML = card(step.icon, step.title, step.hint, body,
-    `<div class="wizard-buttons"><button id="wizard-back-button" class="small-button"${wizardStep === 0 ? " disabled" : ""}>Back</button><button id="wizard-next-button">${nextLabel}</button></div>
-    ${canSkip ? '<button id="wizard-skip-button" class="mark-button">Skip this step</button>' : ""}
-    <button id="wizard-exit-button" class="mark-button">Skip the guide and show everything</button>`);
-}
-
-function wizardNext(settings) {
-  const step = WIZARD_STEPS[wizardStep];
-  if (step.needsCard && Object.keys(settings.credit_cards).length === 0) { wizardStep += 1; return showEverything(); }
-  const result = step.save ? step.save(settings) : undefined;
-  if (result === "invalid") return;
-  saveSettings(settings);
-  if (result === "saved") wizardAskingAgain = true;
-  else wizardStep += 1;
-  showEverything();
-}
-
-function finishWizard() {
-  wizardActive = false;
-  localStorage.setItem(SETUP_DONE_KEY, "yes");
-  showEverything();
-  showPage("home");
-}
-
-// ---- Saving one card, bill or subscription from its form. Returns "saved", "blank" or "invalid". ----
-
-function saveCardFromForm(settings) {
-  const name = inputText("setup-card-name");
-  const limit = inputNumber("setup-card-limit");
-  if (!name && limit == null) return "blank";
-  if (!name || limit == null) { alert("Give the card a name and a credit limit."); return "invalid"; }
-  const typedGoal = cardTargetFromText(inputText("setup-card-goal"));
-  if (typedGoal && typedGoal.error) { alert(typedGoal.error); return "invalid"; }
-  const cardKey = cardBeingEdited || cardKeyFromName(name);
-  const previous = settings.credit_cards[cardKey] || {};
-  settings.credit_cards[cardKey] = {
-    display_name: name,
-    credit_limit: limit,
-    current_balance: previous.current_balance ?? 0,
-    balances_by_statement: previous.balances_by_statement || [],
-    statement_close_day: Number(document.getElementById("setup-card-close").value),
-    payment_due_day: Number(document.getElementById("setup-card-due").value),
-    payment_due_in_following_month: document.getElementById("setup-card-next-month").checked,
-  };
-  const closedTyped = inputNumber("setup-card-closed") || 0;
-  const openTyped = inputNumber("setup-card-open") || 0;
-  const amountsChanged = closedTyped !== (closedAmountOf(previous.balances_by_statement ? previous : null) || 0) || openTyped !== (openAmountOf(previous.balances_by_statement ? previous : null) || 0);
-  if (amountsChanged) {
-    settings.credit_cards[cardKey].balances_by_statement = statementsFromTypedAmounts(settings.credit_cards[cardKey], closedTyped, openTyped, todayText());
-    settings.credit_cards[cardKey].current_balance = Math.round((closedTyped + openTyped) * 100) / 100;
-  }
-  settings.rewards = settings.rewards || {};
-  const previousReward = settings.rewards[cardKey] || {};
-  settings.rewards[cardKey] = { program: inputText("setup-card-program") || previousReward.program || "Points", points_balance: inputNumber("setup-card-points") ?? previousReward.points_balance ?? null };
-  const expiry = inputText("setup-card-expiry");
-  if (expiry) settings.card_expirations[cardKey] = expiry;
-  else delete settings.card_expirations[cardKey];
-  const previousFee = settings.annual_card_fees.find((entry) => entry.card === cardKey);
-  settings.annual_card_fees = settings.annual_card_fees.filter((entry) => entry.card !== cardKey);
-  const fee = inputNumber("setup-card-fee");
-  const feeMonth = Number(document.getElementById("setup-card-fee-month").value);
-  if (fee) settings.annual_card_fees.push({ card: cardKey, amount: fee, month: feeMonth, day: previousFee && previousFee.month === feeMonth ? previousFee.day || 1 : 1 });
-  settings.credit_utilization = settings.credit_utilization || {};
-  const perCardGoals = { ...(settings.credit_utilization.per_card || {}) };
-  if (typedGoal) perCardGoals[cardKey] = typedGoal;
-  else delete perCardGoals[cardKey];
-  settings.credit_utilization.per_card = perCardGoals;
-  cardBeingEdited = null;
-  return "saved";
-}
-
-function saveBillFromForm(settings) {
-  const name = inputText("setup-bill-name");
-  const amount = inputNumber("setup-bill-amount");
-  if (!name && amount == null) return "blank";
-  if (!name || amount == null) { alert("Give the bill a name and an amount."); return "invalid"; }
-  const varies = document.getElementById("setup-bill-varies").checked;
-  settings.monthly_bills_paid_from_checking.push({
-    name, amount, day_of_month: Number(document.getElementById("setup-bill-day").value),
-    ...(varies ? { is_estimate: true, amount_changes_every_month: true } : {}),
-    ...(textHintsFromInput("setup-bill-text") ? { charge_text_contains: textHintsFromInput("setup-bill-text") } : {}),
-  });
-  return "saved";
-}
-
-function saveSubscriptionFromForm(settings) {
-  const name = inputText("setup-sub-name");
-  const amount = inputNumber("setup-sub-amount");
-  if (!name && amount == null) return "blank";
-  if (!name || amount == null) { alert("Give the subscription a name and an amount."); return "invalid"; }
-  settings.subscriptions_charged_to_cards.push({
-    name, amount, card: document.getElementById("setup-sub-card").value, day_of_month: Number(document.getElementById("setup-sub-day").value),
-    ...(textHintsFromInput("setup-sub-text") ? { charge_text_contains: textHintsFromInput("setup-sub-text") } : {}),
-  });
-  return "saved";
-}
-
-function saveAndRefresh(settings) {
-  saveSettings(settings);
-  showEverything();
-  showToast("Saved.");
-}
-
-// Opens Set up. A first-timer (no cards, bills or subscriptions yet) gets the guided version.
-function openSetupPage() {
-  if (!loadSettings()) saveSettings(blankSettings());
-  const settings = loadSettings();
-  const nothingAddedYet = Object.keys(settings.credit_cards).length + settings.monthly_bills_paid_from_checking.length + settings.subscriptions_charged_to_cards.length === 0;
-  wizardActive = nothingAddedYet && localStorage.getItem(SETUP_DONE_KEY) !== "yes";
-  wizardStep = 0;
-  wizardAskingAgain = false;
-  showEverything();
-  showPage("setup");
-  document.getElementById("apply-top-button").hidden = wizardActive;
-}
-
-function readHsaBoxes(settings) {
-  settings.hsa = { ...(settings.hsa || {}), provider: inputText("setup-hsa-provider"), balance: inputNumber("setup-hsa-balance"), weekly_contribution: inputNumber("setup-hsa-weekly"),
-    monthly_bill_payment: inputNumber("setup-hsa-bill-payment"), medical_bill_remaining: inputNumber("setup-hsa-bill-left") };
-}
-
-function readPtoBoxes(settings) {
-  const buckets = ptoBucketsOf(settings.pto);
-  settings.pto = { buckets: buckets.map((bucket, position) => document.getElementById(`setup-pto-${position}`) ? { ...bucket, hours: inputNumber(`setup-pto-${position}`) } : bucket) };
-}
-
-function readOvertimeBoxes(settings) {
-  const hours = inputNumber("setup-ot-hours"), multiplier = inputNumber("setup-ot-multiplier");
-  settings.overtime = { gross_hourly_rate: inputNumber("setup-ot-gross"), regular_hours_per_week: hours > 0 && hours <= 100 ? hours : 40, multiplier: multiplier > 0 && multiplier <= 5 ? multiplier : 1.5, paid_days_after_period_ends: inputNumber("setup-ot-days") ?? 7 };
-}
-
-function readHiddenTabs(settings) {
-  settings.hidden_tabs = hideableTabs().filter((name) => !document.querySelector(`[data-setup-tab="${name}"]`).checked);
-}
-
-// The wizard's loan boxes. All blank adds nothing; part-filled is refused (returns "invalid") with a message.
-function readLoanBoxes(settings, say = alert) {
-  const values = { name: inputText("setup-loan-name"), kind: document.getElementById("setup-loan-kind").value, amount: inputText("setup-loan-amount"), rate: inputText("setup-loan-rate"), payment: inputText("setup-loan-payment"), first: inputText("setup-loan-first") };
-  if (!values.amount && !values.payment && !values.first) return;
-  const result = loanFromInputs(values);
-  if (result.error) { say(result.error); return "invalid"; }
-  saveLoansTo(settings, [...loansOf(settings), result.loan]);
-}
-
-// Copies every plain box on the page into the settings. Quiet mode (used before an Add or Remove button re-draws the page)
-// skips anything half-filled instead of complaining, so nothing typed is lost.
-function readPlainBoxes(settings, quiet = false) {
-  if (!document.getElementById("setup-floor")) return;
-  const say = quiet ? () => {} : alert;
-  settings.minimum_checking_floor = inputNumber("setup-floor") ?? 0;
-  settings.starting_balances.checking_balance = inputNumber("setup-checking") ?? 0;
-  settings.starting_balances.savings_balance = inputNumber("setup-savings") ?? 0;
-  settings.paycheck.usual_take_home_amount = inputNumber("setup-takehome") ?? 0;
-  const scheduleBefore = JSON.stringify(settings.paycheck);
-  if (readPaySchedule("setup", settings.paycheck, say) === "invalid") { if (!quiet) return "invalid"; settings.paycheck = JSON.parse(scheduleBefore); }
-  settings.retirement = { ...(settings.retirement || {}), balance: inputNumber("setup-retirement") };
-  settings.optional_monthly_variable_spending_allowance = inputNumber("setup-allowance");
-  settings.credit_utilization = { ...(settings.credit_utilization || {}), target_percent: inputNumber("setup-util-target") ?? 9 };
-  readHsaBoxes(settings);
-  readPtoBoxes(settings);
-  const depositWords = textHintsFromInput("setup-deposit-text");
-  if (depositWords) settings.paycheck.deposit_text_contains = depositWords; else delete settings.paycheck.deposit_text_contains;
-  settings.transfers_ignore_text = textHintsFromInput("setup-ignore-text") || [];
-
-  readOvertimeBoxes(settings);
-  readHiddenTabs(settings);
-}
-
-// Apply: saves everything in the plain boxes on this page in one go.
-function applySetupPage(settings) {
-  if (readPlainBoxes(settings) === "invalid") return;
-  saveAndRefresh(settings);
-  const applyButton = document.getElementById("apply-top-button");
-  applyButton.textContent = "Applied ✓";
-  setTimeout(() => { applyButton.textContent = "Apply"; }, 1500);
-  showToast("Saved. Everything is updated.");
-}
-
-document.addEventListener("click", (event) => {
-  const target = event.target;
-  if (target.id === "open-setup-button" || target.id === "start-setup-button" || target.id === "start-here-setup-button") return openSetupPage();
-  const settings = loadSettings();
-  if (!settings || document.getElementById("page-setup").hidden) return;
-
-  if (target.id === "apply-top-button" || target.id === "apply-bottom-button") return applySetupPage(settings);
-
-  // Add, save and remove buttons re-draw the page, so keep what was typed in the plain boxes first.
-  if (/^setup-(add|save|remove)/.test(target.id) || Object.keys(target.dataset).some((key) => key.startsWith("setupRemove") || key === "setupEditCard")) readPlainBoxes(settings, true);
-
-  if (target.id === "wizard-start-button") { wizardActive = true; wizardStep = 0; wizardAskingAgain = false; showSetupPage(settings); document.getElementById("apply-top-button").hidden = true; return; }
-  if (target.id === "wizard-next-button") return wizardNext(settings);
-  if (target.id === "wizard-skip-button") { wizardStep += 1; return showSetupPage(settings); }
-  if (target.id === "wizard-back-button") { wizardAskingAgain = false; wizardStep = Math.max(0, wizardStep - 1); return showSetupPage(settings); }
-  if (target.id === "wizard-again-button") { wizardAskingAgain = false; return showSetupPage(settings); }
-  if (target.id === "wizard-continue-button") { wizardAskingAgain = false; wizardStep += 1; return showSetupPage(settings); }
-  if (target.id === "wizard-finish-button") return finishWizard();
-  if (target.id === "wizard-exit-button") { wizardActive = false; localStorage.setItem(SETUP_DONE_KEY, "yes"); showSetupPage(settings); document.getElementById("apply-top-button").hidden = false; return; }
-
-  if (target.id === "setup-save-card") { if (saveCardFromForm(settings) === "saved") saveAndRefresh(settings); return; }
-  if (target.id === "setup-cancel-card") { cardBeingEdited = null; return showSetupPage(settings); }
-  if (target.dataset.setupEditCard) { cardBeingEdited = target.dataset.setupEditCard; openSetupSections.add("cards"); return showSetupPage(settings); }
-  if (target.dataset.setupRemoveCard) {
-    const cardKey = target.dataset.setupRemoveCard;
-    if (!confirm(`Remove ${settings.credit_cards[cardKey].display_name}? Its subscriptions, fees and benefits are removed too.`)) return;
-    delete settings.credit_cards[cardKey];
-    delete settings.card_expirations[cardKey];
-    delete settings.rewards[cardKey];
-    settings.annual_card_fees = settings.annual_card_fees.filter((entry) => entry.card !== cardKey);
-    settings.card_benefits = settings.card_benefits.filter((entry) => entry.card !== cardKey);
-    settings.subscriptions_charged_to_cards = settings.subscriptions_charged_to_cards.filter((entry) => entry.card !== cardKey);
-    return saveAndRefresh(settings);
-  }
-
-  if (target.id === "setup-add-bill") { if (saveBillFromForm(settings) === "saved") saveAndRefresh(settings); return; }
-  if (target.dataset.setupRemoveBill) {
-    settings.monthly_bills_paid_from_checking.splice(Number(target.dataset.setupRemoveBill), 1);
-    return saveAndRefresh(settings);
-  }
-
-  if (target.id === "setup-add-subscription") { if (saveSubscriptionFromForm(settings) === "saved") saveAndRefresh(settings); return; }
-  if (target.dataset.setupRemoveSubscription) {
-    settings.subscriptions_charged_to_cards.splice(Number(target.dataset.setupRemoveSubscription), 1);
-    return saveAndRefresh(settings);
-  }
-
-  if (target.id === "setup-add-override") {
-    const date = inputText("setup-override-date");
-    const amount = inputNumber("setup-override-amount");
-    if (!date || amount == null) { alert("Pick the payday and the amount for that day."); return; }
-    settings.paycheck.one_time_amount_overrides = { ...(settings.paycheck.one_time_amount_overrides || {}), [date]: amount };
-    openSetupSections.add("paycheck");
-    return saveAndRefresh(settings);
-  }
-  if (target.dataset.setupRemoveOverride) {
-    delete settings.paycheck.one_time_amount_overrides[target.dataset.setupRemoveOverride];
-    return saveAndRefresh(settings);
-  }
-  if (target.id === "setup-add-rule") {
-    const text = inputText("setup-rule-text");
-    if (!text) { alert("Type a store name or word to look for."); return; }
-    settings.merchant_rules = [...(settings.merchant_rules || []), { text, category: document.getElementById("setup-rule-category").value }];
-    openSetupSections.add("spendingtab");
-    return saveAndRefresh(settings);
-  }
-  if (target.dataset.setupRemoveRule) {
-    settings.merchant_rules.splice(Number(target.dataset.setupRemoveRule), 1);
-    return saveAndRefresh(settings);
-  }
-  if (target.id === "setup-add-other") {
-    const name = inputText("setup-other-name");
-    if (!name) { alert("Give the card a name."); return; }
-    const expires = inputText("setup-other-expiry");
-    settings.other_cards.push({ name, ...(expires ? { expires } : {}) });
-    openSetupSections.add("morecards");
-    return saveAndRefresh(settings);
-  }
-  if (target.dataset.setupRemoveOthercard) {
-    settings.other_cards.splice(Number(target.dataset.setupRemoveOthercard), 1);
-    return saveAndRefresh(settings);
-  }
-  if (target.id === "setup-add-benefit") {
-    const name = inputText("setup-benefit-name");
-    const total = inputNumber("setup-benefit-total");
-    if (!name || !total) { alert("Give the benefit a name and a total amount."); return; }
-    settings.card_benefits.push({ name, card: document.getElementById("setup-benefit-card").value, total, used: inputNumber("setup-benefit-used") || 0 });
-    openSetupSections.add("morecards");
-    return saveAndRefresh(settings);
-  }
-  if (target.dataset.setupRemoveBenefit) {
-    settings.card_benefits.splice(Number(target.dataset.setupRemoveBenefit), 1);
-    return saveAndRefresh(settings);
-  }
-
-  if (target.id === "setup-open-loans") return showPage("car");
-});
-
-// Hold a Set up row to edit it in a sheet, like holding a bill on the Bills tab.
-// holdKey is "kind:key", for example "bill:2" or "override:2026-12-25".
 function editSetupItem(holdKey) {
-  const kind = holdKey.slice(0, holdKey.indexOf(":"));
-  const key = holdKey.slice(holdKey.indexOf(":") + 1);
-  if (kind === "bill" || kind === "sub") return editBillItem(kind, Number(key));
-  const settings = loadSettings();
-  if (!settings) return;
-  readPlainBoxes(settings, true); // keep anything typed in the plain boxes, the page re-draws after saving
-  if (kind === "card") { cardBeingEdited = key; openSetupSections.add("cards"); return showSetupPage(settings); }
-  const cardOptions = Object.entries(settings.credit_cards).map(([cardKey, card]) => [cardKey, card.display_name]);
-  const overrides = settings.paycheck.one_time_amount_overrides || {};
+  const colon = holdKey.indexOf(":");
+  const kind = colon < 0 ? holdKey : holdKey.slice(0, colon);
+  const key = colon < 0 ? "" : holdKey.slice(colon + 1);
+  const actions = {
+    bill: () => editBillItem("bill", Number(key)),
+    sub: () => editBillItem("sub", Number(key)),
+    card: () => openCardMenu(key),
+    loan: () => openLoanEditor(Number(key)),
+    addloan: () => openLoanEditor(null),
+    addbenefit: () => addBenefitWithSheet(setupSettings()),
+    theme: () => openThemeSheet(),
+    menu: () => openMenuAndPages(),
+    alerts: () => openNotificationCenter(),
+    relay: () => openRelaySheet(),
+    linkbank: () => openBankLink(),
+    logins: () => openLinkedLogins(),
+    guided: () => startGuidedSetup(),
+    timeoff: () => { showPage("earnings"); const box = document.getElementById("page-pto"); if (box) setTimeout(() => box.scrollIntoView({ behavior: "smooth", block: "start" }), 60); showToast("Time off lives on Earnings. Hold a bucket to change it."); },
+  };
+  if (actions[kind]) return actions[kind]();
+  const settings = setupSettings();
+  const editor = setupEditorFor(kind, key, settings);
+  if (editor) openSetupItemSheet(editor, () => saveAndRefresh(settings, editor.savedText ? editor.savedText() : "Saved."));
+}
+
+function setupEditorFor(kind, key, settings) {
+  const paycheck = settings.paycheck;
+  const overrides = paycheck.one_time_amount_overrides || {};
+  const cardChoices = Object.entries(settings.credit_cards).map(([cardKey, card]) => [cardKey, card.display_name]);
   const editors = {
+    paycheck: () => ({
+      title: "Your paycheck", icon: "&#128181;", accent: "#4ade80",
+      fields: [{ id: "takeHome", label: "Take-home per paycheck", isMoney: true, prefix: "$", placeholder: "0.00", hint: "What lands in checking, after taxes and deductions.", value: paycheck.usual_take_home_amount || "" },
+        ...payScheduleFields(paycheck),
+        { id: "regular", label: "Regular check with no overtime (optional)", isMoney: true, prefix: "$", placeholder: "same as above", value: paycheck.regular_take_home_amount ?? "" }],
+      save: (values) => {
+        if (!(values.takeHome > 0)) return "Type your take-home pay.";
+        const problem = applyPaySchedule(paycheck, values);
+        if (problem) return problem;
+        paycheck.usual_take_home_amount = Math.round(values.takeHome * 100) / 100;
+        if (values.regular > 0) paycheck.regular_take_home_amount = Math.round(values.regular * 100) / 100; else delete paycheck.regular_take_home_amount;
+      },
+      savedText: () => `Paycheck saved: ${formatMoney(paycheck.usual_take_home_amount)} ${payScheduleText(paycheck)}.`,
+    }),
+    hours: (overtime = settings.overtime || {}, rates = takeHomeRatesOf(settings)) => ({
+      title: "Hours and overtime", icon: "&#9201;&#65039;", accent: "#f87171",
+      note: rates.perHour ? `Your take-home hour is ${formatMoney(rates.perHour)}: your regular check divided by your regular hours. An overtime hour brings home ${formatMoney(rates.perOvertimeHour)}.` : "Add your paycheck first; your take-home hour is worked out from it.",
+      fields: [{ id: "hours", label: "Regular hours a week", isMoney: true, suffix: "hrs", placeholder: "40", value: overtime.regular_hours_per_week ?? 40 },
+        { id: "multiplier", label: "Overtime pays", isMoney: true, suffix: "x", placeholder: "1.5", quick: [["1.5", "1.5x"], ["2", "2x"]], value: overtime.multiplier ?? 1.5 },
+        { id: "days", label: "Paid this many days after the pay period ends", isMoney: true, suffix: "days", placeholder: "7", value: overtime.paid_days_after_period_ends ?? 7 },
+        { id: "gross", label: "Hourly rate before taxes (optional)", isMoney: true, prefix: "$", hint: "Only used to work out your salary for Retirement.", value: overtime.gross_hourly_rate ?? "" }],
+      save: (values) => {
+        if (values.hours > 100 || values.multiplier > 5 || values.days > 31) return "Check the hours, the overtime number and the days.";
+        settings.overtime = { ...overtime, regular_hours_per_week: values.hours > 0 ? values.hours : 40, multiplier: values.multiplier > 0 ? values.multiplier : 1.5,
+          paid_days_after_period_ends: values.days >= 0 ? values.days : 7, gross_hourly_rate: values.gross > 0 ? values.gross : null };
+      },
+      savedText: () => { const saved = takeHomeRatesOf(settings); return saved.perHour ? `Saved: ${formatMoney(saved.perHour)} an hour, ${formatMoney(saved.perOvertimeHour)} overtime.` : "Saved."; },
+    }),
     override: () => ({
-      title: "Edit one-time paycheck",
-      fields: [{ id: "date", label: "Payday", type: "date", value: key }, { id: "amount", label: "Amount that day ($)", isMoney: true, value: overrides[key] }],
+      title: key ? "One-time paycheck" : "Add a one-time paycheck", icon: "&#127873;", accent: "#4ade80", saveLabel: key ? "Save" : "Add",
+      note: "For a bonus or a short check. That payday uses this amount instead of your usual pay.",
+      fields: [{ id: "date", label: "Payday", type: "date", value: key }, { id: "amount", label: "Amount that day", isMoney: true, prefix: "$", value: key ? overrides[key] : "" }],
       save: (values) => {
         if (!values.date || !(values.amount > 0)) return "Pick a payday and an amount more than 0.";
-        delete overrides[key];
-        settings.paycheck.one_time_amount_overrides = { ...overrides, [values.date]: values.amount };
+        if (key) delete overrides[key];
+        paycheck.one_time_amount_overrides = { ...overrides, [values.date]: values.amount };
       },
     }),
-    rule: (rule = settings.merchant_rules[Number(key)]) => ({
-      title: "Edit category rule",
-      fields: [{ id: "text", label: "Charge contains (a store or word)", value: rule.text }, { id: "category", label: "Count it as", options: [...Object.entries(CATEGORY_NAMES), ...(CATEGORY_NAMES[rule.category] ? [] : [[rule.category, rule.category]])], value: rule.category }],
+    balances: () => ({
+      title: "Balances", icon: "&#127974;", accent: "#5aa2ff",
+      note: hasRelay() ? "Your bank link fills these in on every refresh. Type them only to correct them until the next refresh." : "Type what is there today. A bank link fills these in for you later.",
+      fields: [{ id: "checking", label: "Checking", isMoney: true, prefix: "$", value: settings.starting_balances.checking_balance || "" },
+        { id: "savings", label: "Savings (optional)", isMoney: true, prefix: "$", value: settings.starting_balances.savings_balance || "" },
+        { id: "retirement", label: "Retirement (optional)", isMoney: true, prefix: "$", value: (settings.retirement || {}).balance ?? "" }],
       save: (values) => {
-        if (!values.text) return "Type a store name or word to look for.";
-        settings.merchant_rules[Number(key)] = { ...rule, text: values.text, category: values.category };
+        settings.starting_balances.checking_balance = values.checking >= 0 ? values.checking : 0;
+        settings.starting_balances.savings_balance = values.savings >= 0 ? values.savings : 0;
+        settings.starting_balances.as_of_date = todayText();
+        settings.retirement = { ...(settings.retirement || {}), balance: values.retirement >= 0 ? values.retirement : null };
       },
     }),
-    othercard: (otherCard = settings.other_cards[Number(key)]) => ({
-      title: "Edit card",
-      fields: [{ id: "name", label: "Card name", value: otherCard.name }, { id: "expires", label: "Expires (month, optional)", type: "month", value: otherCard.expires || "" }],
+    floor: () => ({
+      title: "Safety floor", icon: "&#128735;&#65039;", accent: "#fbbf24",
+      note: "The app warns you before checking would drop below this.",
+      fields: [{ id: "floor", label: "Warn me below", isMoney: true, prefix: "$", quick: [["0", "$0"], ["250", "$250"], ["500", "$500"], ["1000", "$1,000"]], value: settings.minimum_checking_floor ?? 500 }],
+      save: (values) => { settings.minimum_checking_floor = values.floor >= 0 ? values.floor : 0; },
+      savedText: () => `Floor set to ${formatMoney(settings.minimum_checking_floor)}.`,
+    }),
+    everyday: () => ({
+      title: "Everyday spending", icon: "&#128722;", accent: "#fb923c",
+      note: "Groceries, gas, eating out. The forecast takes it out of checking a week at a time, so the low point is realistic. Leave it empty if your cards pay for these.",
+      fields: [{ id: "allowance", label: "About this much a month", isMoney: true, prefix: "$", quick: [["300", "$300"], ["600", "$600"], ["1000", "$1,000"], ["1500", "$1,500"]], value: settings.optional_monthly_variable_spending_allowance ?? "" }],
+      save: (values) => { settings.optional_monthly_variable_spending_allowance = values.allowance > 0 ? values.allowance : null; },
+    }),
+    addcard: () => cardBasicsEditor(settings, null),
+    cardbasics: () => cardBasicsEditor(settings, key),
+    cardrewards: (reward = (settings.rewards || {})[key] || {}) => ({
+      title: `${settings.credit_cards[key].display_name}: rewards`, icon: "&#11088;", accent: "#a78bfa",
+      fields: [{ id: "program", label: "Rewards program", placeholder: "for example: Chase points", value: reward.program && reward.program !== "Points" ? reward.program : "" },
+        { id: "points", label: "Points balance (optional)", isMoney: true, value: reward.points_balance ?? "" }],
       save: (values) => {
-        if (!values.name) return "Give the card a name.";
-        const updated = { ...otherCard, name: values.name, expires: values.expires };
-        if (!values.expires) delete updated.expires;
-        settings.other_cards[Number(key)] = updated;
+        settings.rewards = settings.rewards || {};
+        settings.rewards[key] = { ...reward, program: values.program || "Points", points_balance: values.points >= 0 ? values.points : null };
       },
     }),
-    // Cards page: hold the "% target" chip to give this card its own goal, as a percent or a dollar amount.
+    goal: (utilization = settings.credit_utilization || {}) => ({
+      title: "Utilization goal", icon: "&#127919;", accent: "#2dd4bf",
+      note: "How much of each limit you want a statement to show. Lower helps a credit score; each card can have its own goal on the Cards tab.",
+      fields: [{ id: "percent", label: "Goal", isMoney: true, suffix: "%", quick: [["1", "1%"], ["9", "9%"], ["29", "29%"]], value: utilization.target_percent ?? 9 }],
+      save: (values) => {
+        if (!(values.percent > 0) || values.percent > 100) return "Type a goal from 1 to 100%.";
+        settings.credit_utilization = { ...utilization, target_percent: values.percent };
+      },
+    }),
     cardtarget: (card = settings.credit_cards[key], target = cardTargetFor(settings, key)) => ({
       title: `Goal for ${card.display_name}`, icon: "&#127919;", accent: "#2dd4bf", saveLabel: "Save goal",
       fields: [{ id: "kind", label: "Set the goal as", chips: [["percent", "Percent of limit", "#2dd4bf"], ["dollars", "Dollar amount", "#5aa2ff"]], value: target.kind },
@@ -747,13 +283,12 @@ function editSetupItem(holdKey) {
         settings.credit_utilization.per_card = perCard;
       },
     }),
-    // Cards page: hold the bottom line of a card to change its expiry and annual fee.
     cardfacts: (card = settings.credit_cards[key], fee = settings.annual_card_fees.find((entry) => entry.card === key)) => ({
       title: `${card.display_name}: expiry and fee`, icon: "&#128197;", accent: "#a78bfa",
       fields: [{ id: "expires", label: "Card expires (month)", type: "month", value: settings.card_expirations[key] || "" },
-        { id: "fee", label: "Annual fee ($, empty if none)", isMoney: true, value: fee ? fee.amount : "" },
-        { id: "month", label: "Fee is charged in", options: Array.from({ length: 12 }, (unused, index) => [String(index + 1), new Date(2000, index, 1).toLocaleString("en-US", { month: "long" })]), value: fee ? String(fee.month) : "1" },
-        { id: "day", label: "On day", options: Array.from({ length: 31 }, (unused, index) => [String(index + 1), String(index + 1)]), value: fee ? String(fee.day || 1) : "1" }],
+        { id: "fee", label: "Annual fee (empty if none)", isMoney: true, prefix: "$", value: fee ? fee.amount : "" },
+        { id: "month", label: "Fee is charged in", options: MONTH_CHOICES, value: fee ? String(fee.month) : "1", showIf: (values) => Number(values.fee) > 0 },
+        { id: "day", label: "On day", options: DAY_CHOICES, value: fee ? String(fee.day || 1) : "1", showIf: (values) => Number(values.fee) > 0 }],
       save: (values) => {
         if (values.expires) settings.card_expirations[key] = values.expires;
         else delete settings.card_expirations[key];
@@ -761,9 +296,19 @@ function editSetupItem(holdKey) {
         if (values.fee > 0) settings.annual_card_fees.push({ card: key, amount: values.fee, month: Number(values.month), day: Number(values.day) });
       },
     }),
-    // Cards page: the "Add other card" button.
+    othercard: (otherCard = settings.other_cards[Number(key)]) => ({
+      title: "Edit card", icon: "&#128179;", accent: "#5aa2ff",
+      fields: [{ id: "name", label: "Card name", value: otherCard.name }, { id: "expires", label: "Expires (month, optional)", type: "month", value: otherCard.expires || "" }],
+      save: (values) => {
+        if (!values.name) return "Give the card a name.";
+        const updated = { ...otherCard, name: values.name, expires: values.expires };
+        if (!values.expires) delete updated.expires;
+        settings.other_cards[Number(key)] = updated;
+      },
+    }),
     newothercard: () => ({
       title: "Add other card", icon: "&#128179;", accent: "#5aa2ff", saveLabel: "Add card",
+      note: "A debit or store card you only want to keep an eye on the expiry of.",
       fields: [{ id: "name", label: "Card name", placeholder: "for example: Debit card" }, { id: "expires", label: "Expires (month, optional)", type: "month", value: "" }],
       save: (values) => {
         if (!values.name) return "Give the card a name.";
@@ -773,62 +318,522 @@ function editSetupItem(holdKey) {
     benefit: (benefit = settings.card_benefits[Number(key)]) => ({
       title: "Edit benefit", icon: "&#127873;", accent: "#a78bfa",
       fields: [{ id: "name", label: "Benefit", value: benefit.name }, { id: "card", label: "Card", chips: benefitCardChipsFor(settings), value: benefit.card },
-        { id: "total", label: "Total credit ($)", isMoney: true, value: benefit.total }, { id: "used", label: "Already used ($)", isMoney: true, value: benefit.used || 0 }],
+        { id: "total", label: "Total credit", isMoney: true, prefix: "$", value: benefit.total }, { id: "used", label: "Already used", isMoney: true, prefix: "$", value: benefit.used || 0 }],
       save: (values) => {
         if (!values.name || !(values.total > 0)) return "Give the benefit a name and a total amount.";
         settings.card_benefits[Number(key)] = { ...benefit, name: values.name, card: values.card, total: values.total, used: values.used || 0 };
       },
     }),
+    addbill: () => addBillEditor(settings, key),
+    hsa: (hsa = settings.hsa || {}) => ({
+      title: "Health savings (HSA)", icon: "&#129658;", accent: "#ff6b6b",
+      fields: [{ id: "provider", label: "Provider (optional)", placeholder: "for example: your HSA bank", value: hsa.provider || "" },
+        { id: "balance", label: "Balance", isMoney: true, prefix: "$", value: hsa.balance ?? "" },
+        { id: "weekly", label: "You put in each week", isMoney: true, prefix: "$", value: hsa.weekly_contribution ?? "" },
+        { id: "billPayment", label: "Medical bill payment a month (optional)", isMoney: true, prefix: "$", value: hsa.monthly_bill_payment ?? "" },
+        { id: "billLeft", label: "Medical bill still owed (optional)", isMoney: true, prefix: "$", value: hsa.medical_bill_remaining ?? "" }],
+      save: (values) => {
+        const kept = (amount) => (amount >= 0 ? amount : null);
+        settings.hsa = { ...hsa, provider: values.provider, balance: kept(values.balance), weekly_contribution: kept(values.weekly), monthly_bill_payment: kept(values.billPayment), medical_bill_remaining: kept(values.billLeft) };
+      },
+    }),
+    depositwords: () => ({
+      title: "Paycheck words", icon: "&#128176;", accent: "#4ade80",
+      note: "Paychecks that say payroll or direct deposit are found on their own. Add a word from your deposit (like your employer) if yours is missed.",
+      fields: [{ id: "words", label: "Words in your paycheck deposit", placeholder: "separate with commas", value: (paycheck.deposit_text_contains || []).join(", ") }],
+      save: (values) => { const words = wordsFromText(values.words); if (words.length) paycheck.deposit_text_contains = words; else delete paycheck.deposit_text_contains; },
+    }),
+    savingswords: () => ({
+      title: "Savings transfer words", icon: "&#128055;", accent: "#2dd4bf",
+      note: "Moves to your savings account are not spending. Add the savings bank's name as it shows on checking, and those moves go to the Savings block instead.",
+      fields: [{ id: "words", label: "Savings account name on bank charges", placeholder: "separate with commas", value: (settings.transfers_ignore_text || []).join(", ") }],
+      save: (values) => { settings.transfers_ignore_text = wordsFromText(values.words); },
+    }),
+    rule: (rule = key === "" ? { text: "", category: "GROCERIES" } : settings.merchant_rules[Number(key)]) => ({
+      title: key === "" ? "Add a category rule" : "Category rule", icon: "&#127991;&#65039;", accent: "#fb923c", saveLabel: key === "" ? "Add rule" : "Save",
+      note: key === "" ? "When a charge contains this word, it goes in the category you pick. Your rules win over the built-in ones, past charges too." : "",
+      fields: [{ id: "text", label: "Charge contains", placeholder: "a store or word", value: rule.text },
+        { id: "category", label: "Count it as", options: [...Object.entries(CATEGORY_NAMES), ...(CATEGORY_NAMES[rule.category] ? [] : [[rule.category, rule.category]])], value: rule.category }],
+      save: (values) => {
+        if (!values.text) return "Type a store name or word to look for.";
+        const updated = { ...rule, text: values.text, category: values.category };
+        if (key === "") settings.merchant_rules = [...(settings.merchant_rules || []), updated];
+        else settings.merchant_rules[Number(key)] = updated;
+      },
+    }),
   };
-  if (!editors[kind]) return;
-  const editor = editors[kind]();
-  openSetupItemSheet(editor, () => saveAndRefresh(settings));
+  return editors[kind] ? editors[kind]() : null;
 }
 
-// A bottom sheet with one box per field, Save and Cancel. editor.save returns an error message, or nothing when it worked.
-// Optional: editor.icon and editor.accent put a colored badge beside the title; editor.saveLabel renames Save;
-// a field with chips: [[value, name, color]] shows tap-to-pick buttons instead of a box.
+// Add or edit a card's basics. Rewards, its own goal, expiry and fee live in their own short sheets (tap the card).
+function cardBasicsEditor(settings, cardKey) {
+  const existing = cardKey ? settings.credit_cards[cardKey] : null;
+  return {
+    title: existing ? existing.display_name : "Add a credit card", icon: "&#128179;", accent: "#a78bfa", saveLabel: existing ? "Save" : "Add card",
+    fields: [{ id: "name", label: "Card name", placeholder: "for example: Visa Rewards", value: existing ? existing.display_name : "" },
+      { id: "limit", label: "Credit limit", isMoney: true, prefix: "$", value: existing ? existing.credit_limit : "" },
+      { id: "closeDay", label: "Statement closes on day", options: DAY_CHOICES, value: existing ? String(existing.statement_close_day) : "1" },
+      { id: "dueDay", label: "Payment due on day", options: DAY_CHOICES, value: existing ? String(existing.payment_due_day) : "25" },
+      { id: "dueWhen", label: "The due date is in", chips: [["next", "The next month", "#a78bfa"], ["same", "The same month", "#5aa2ff"]], value: !existing || existing.payment_due_in_following_month ? "next" : "same" },
+      { id: "closed", label: "Owed on the last statement (optional)", isMoney: true, prefix: "$", hint: hasRelay() ? "Your bank link fills this in." : "A bank link fills this in later.", value: closedAmountOf(existing) },
+      { id: "open", label: "Spent since it closed (optional)", isMoney: true, prefix: "$", value: openAmountOf(existing) }],
+    save: (values) => {
+      if (!values.name) return "Give the card a name.";
+      if (!(values.limit > 0)) return "Type the credit limit.";
+      const key = cardKey || cardKeyFromName(values.name, settings);
+      const previous = settings.credit_cards[key] || {};
+      settings.credit_cards[key] = { ...previous, display_name: values.name, credit_limit: values.limit, current_balance: previous.current_balance ?? 0, balances_by_statement: previous.balances_by_statement || [],
+        statement_close_day: Number(values.closeDay), payment_due_day: Number(values.dueDay), payment_due_in_following_month: values.dueWhen === "next" };
+      const closedTyped = values.closed > 0 ? values.closed : 0, openTyped = values.open > 0 ? values.open : 0;
+      if (closedTyped !== (closedAmountOf(previous) || 0) || openTyped !== (openAmountOf(previous) || 0)) {
+        settings.credit_cards[key].balances_by_statement = statementsFromTypedAmounts(settings.credit_cards[key], closedTyped, openTyped, todayText());
+        settings.credit_cards[key].current_balance = Math.round((closedTyped + openTyped) * 100) / 100;
+      }
+      settings.rewards = settings.rewards || {};
+      settings.rewards[key] = settings.rewards[key] || { program: "Points", points_balance: null };
+    },
+    savedText: () => (existing ? `${existing.display_name} saved.` : "Card added. Tap it for rewards, its own goal, expiry and fee."),
+  };
+}
+
+// Add a bill or subscription. payerKey "checking", "card" (the first card) or a card key picks where it is paid from.
+function addBillEditor(settings, payerKey) {
+  const cardKeys = Object.keys(settings.credit_cards);
+  const firstPayer = payerKey === "card" ? cardKeys[0] || "checking" : payerKey && (payerKey === "checking" || settings.credit_cards[payerKey]) ? payerKey : "checking";
+  return {
+    title: firstPayer === "checking" ? "Add a bill" : "Add a subscription", icon: firstPayer === "checking" ? "&#129534;" : "&#128257;", accent: firstPayer === "checking" ? "#fbbf24" : "#2dd4bf", saveLabel: "Add",
+    fields: [{ id: "name", label: "Name", placeholder: firstPayer === "checking" ? "for example: Rent" : "for example: Streaming", value: "" },
+      { id: "amount", label: "Amount", isMoney: true, prefix: "$", value: "" },
+      { id: "day", label: "Day of the month", options: DAY_CHOICES, value: "1" },
+      { id: "payer", label: "Paid from", chips: ["checking", ...cardKeys].map((key) => [key, payerName(settings, key), payerColor(settings, key)]), value: firstPayer },
+      { id: "varies", label: "The amount", chips: [["same", "Stays the same", "#4ade80"], ["varies", "Changes monthly", "#fbbf24"]], value: "same", showIf: (values) => values.payer === "checking" },
+      { id: "words", label: "Shows on the bank as (optional)", placeholder: "if different from the name", hint: "Helps the app spot the charge. Separate words with commas.", value: "" }],
+    save: (values) => {
+      if (!values.name) return "Give it a name.";
+      if (!(values.amount > 0)) return "Type an amount more than 0.";
+      const words = wordsFromText(values.words);
+      const item = { name: values.name, amount: values.amount, day_of_month: Number(values.day), ...(words.length ? { charge_text_contains: words } : {}) };
+      if (values.payer === "checking") settings.monthly_bills_paid_from_checking.push({ ...item, ...(values.varies === "varies" ? { is_estimate: true, amount_changes_every_month: true } : {}) });
+      else settings.subscriptions_charged_to_cards.push({ ...item, card: values.payer });
+    },
+    savedText: () => "Added. It shows on Bills and in your forecast.",
+  };
+}
+
+// Tap a card: its short sheets in one chooser.
+async function openCardMenu(cardKey) {
+  const settings = setupSettings();
+  const card = settings.credit_cards[cardKey];
+  if (!card) return;
+  const ownGoal = cardTargetFor(settings, cardKey);
+  const fee = settings.annual_card_fees.find((entry) => entry.card === cardKey);
+  const picked = await askChoice(card.display_name, [
+    { title: "Limit and statement days", detail: `${formatMoney(card.credit_limit)} · closes ${card.statement_close_day} · due ${card.payment_due_day}`, value: "cardbasics", wide: true },
+    { title: "Its own goal", detail: ownGoal.isOwn ? (ownGoal.kind === "dollars" ? "$" + ownGoal.value : ownGoal.value + "%") : "Uses the main goal", value: "cardtarget", wide: true },
+    { title: "Expiry and annual fee", detail: [settings.card_expirations[cardKey] ? "expires " + settings.card_expirations[cardKey] : "", fee ? formatMoney(fee.amount) + " fee" : "no fee"].filter(Boolean).join(" · "), value: "cardfacts", wide: true },
+    { title: "Rewards and points", detail: ((settings.rewards || {})[cardKey] || {}).program || "Points", value: "cardrewards", wide: true },
+  ], "category-picker");
+  if (picked) editSetupItem(`${picked}:${cardKey}`);
+}
+
+// Opens the relay's Link a bank page, where a bank is picked and signed into with Plaid.
+function openBankLink() {
+  const address = localStorage.getItem("finance_relay_address");
+  if (!address) { showToast("Connect your relay first, then link a bank."); return openRelaySheet(); }
+  window.open(address + "/link", "_blank");
+  showToast("Link your bank on that page, then come back and pull down to refresh.");
+}
+
+// ---- The Set up hub ----
+
+const openSetupSections = new Set(["cards"]);
+
+const setupRowHtml = (openKey, icon, color, title, value, extraClass = "") =>
+  `<button class="setup-row${extraClass}" data-setup-open="${openKey}" style="--row-color:${color}"><span class="row-icon">${icon}</span><span class="setup-row-text"><b>${title}</b><span>${value}</span></span></button>`;
+
+// A folding list (cards, bills, ...): the summary row shows the count, the open list has swipe-to-delete rows and an Add row.
+function setupListHtml(sectionKey, icon, color, title, summary, itemsHtml, addKey, addLabel) {
+  return `<details class="setup-list" data-setup-section="${sectionKey}" style="--row-color:${color}"${openSetupSections.has(sectionKey) ? " open" : ""}>
+    <summary class="setup-row is-list"><span class="row-icon">${icon}</span><span class="setup-row-text"><b>${title}</b><span>${summary}</span></span></summary>
+    <div class="setup-list-body">${itemsHtml}<button class="setup-add-row" data-setup-open="${addKey}">+ ${addLabel}</button></div></details>`;
+}
+
+function setupItemHtml(openKey, title, detail, amount, removeAttribute) {
+  return `<div class="setup-item swipe-item" data-setup-open="${openKey}" data-setup-hold="${openKey}"><span class="setup-item-text"><b>${escapeHtml(title)}</b><span>${detail}</span></span>${amount ? `<b class="setup-item-amount">${amount}</b>` : ""}<button class="setup-remove" ${removeAttribute}></button></div>`;
+}
+
+function setupGroupHtml(title, rowsHtml) {
+  return `<h3 class="setup-group-title">${title}</h3><div class="setup-group">${rowsHtml}</div>`;
+}
+
+function showSetupPage(settings) {
+  applyHiddenTabs(settings);
+  const page = document.getElementById("page-setup");
+  if (wizardActive) return showWizard(settings, page);
+  const paycheck = settings.paycheck;
+  const rates = takeHomeRatesOf(settings);
+  const essentials = setupEssentials(settings);
+  const doneCount = essentials.filter((item) => item.done).length;
+  const missing = essentials.filter((item) => !item.done);
+  const cards = Object.entries(settings.credit_cards);
+  const bills = settings.monthly_bills_paid_from_checking;
+  const subscriptions = settings.subscriptions_charged_to_cards;
+  const loans = loansOf(settings);
+  const overrides = Object.entries(paycheck.one_time_amount_overrides || {}).sort(([first], [second]) => first.localeCompare(second));
+  const monthlyTotal = (items) => formatMoney(items.reduce((sum, item) => sum + monthlyAmountOfSubscription(item), 0)).replace(/\.00$/, "");
+  const relayAddress = localStorage.getItem("finance_relay_address");
+  const hero = `<div class="tile setup-hero">${progressRingHtml(doneCount, essentials.length)}
+    <div class="setup-hero-text"><b>${missing.length ? "Your set-up" : "All set"}</b><span>${missing.length ? `Next: ${missing[0].title.replace(" (optional)", "")}` : "Change anything below, any time."}</span></div>
+    <button class="setup-hero-button" data-setup-open="${missing.length ? missing[0].key : "guided"}">${missing.length ? "Add" : "Guide"}</button></div>`;
+  page.innerHTML = `${hero}
+    ${setupGroupHtml("Your pay",
+      setupRowHtml("paycheck", "&#128181;", "#4ade80", "Paycheck", paycheck.usual_take_home_amount ? `${formatMoney(paycheck.usual_take_home_amount)} ${payScheduleText(paycheck)}` : "Not set yet", paycheck.usual_take_home_amount ? "" : " is-missing")
+      + setupRowHtml("hours", "&#9201;&#65039;", "#f87171", "Hours and overtime", rates.perHour ? `${formatMoney(rates.perHour)} an hour · ${formatMoney(rates.perOvertimeHour)} overtime` : `${(settings.overtime || {}).regular_hours_per_week ?? 40} hrs a week`)
+      + setupListHtml("overrides", "&#127873;", "#86efac", "One-time paychecks", overrides.length ? plural(overrides.length, "payday") : "A bonus or a short check",
+        overrides.map(([date, amount]) => setupItemHtml(`override:${date}`, formatDate(date), "instead of your usual pay", formatMoney(amount), `data-setup-remove-override="${date}"`)).join(""), "override", "Add a one-time paycheck"))}
+    ${setupGroupHtml("Checking and savings",
+      setupRowHtml("balances", "&#127974;", "#5aa2ff", "Balances", `Checking ${formatMoney(settings.starting_balances.checking_balance || 0)}${settings.starting_balances.savings_balance ? ` · Savings ${formatMoney(settings.starting_balances.savings_balance)}` : ""}${relayAddress ? " · from your bank" : ""}`)
+      + setupRowHtml("floor", "&#128735;&#65039;", "#fbbf24", "Safety floor", `Warn me below ${formatMoney(settings.minimum_checking_floor ?? 0)}`)
+      + setupRowHtml("everyday", "&#128722;", "#fb923c", "Everyday spending", settings.optional_monthly_variable_spending_allowance ? `${formatMoney(settings.optional_monthly_variable_spending_allowance)} a month` : "Not counted"))}
+    ${setupGroupHtml("Credit cards",
+      setupListHtml("cards", "&#128179;", "#a78bfa", "Your cards", cards.length ? plural(cards.length, "card") : "None yet",
+        cards.map(([cardKey, card]) => setupItemHtml(`card:${cardKey}`, card.display_name, `closes ${card.statement_close_day} · due ${card.payment_due_day}`, formatMoney(card.credit_limit).replace(/\.00$/, ""), `data-setup-remove-card="${cardKey}"`)).join(""), "addcard", "Add a card")
+      + setupRowHtml("goal", "&#127919;", "#2dd4bf", "Utilization goal", `${(settings.credit_utilization || {}).target_percent ?? 9}% of each limit`)
+      + setupListHtml("benefits", "&#127873;", "#f472b6", "Card credits and perks", settings.card_benefits.length ? plural(settings.card_benefits.length, "benefit") : "Travel credits, free nights",
+        settings.card_benefits.map((benefit, position) => setupItemHtml(`benefit:${position}`, benefit.name, escapeHtml(benefitCardName(settings, benefit)), `${formatMoney(benefit.used || 0).replace(/\.00$/, "")} of ${formatMoney(benefit.total).replace(/\.00$/, "")}`, `data-setup-remove-benefit="${position}"`)).join(""), "addbenefit", "Add a benefit")
+      + setupListHtml("othercards", "&#128190;", "#94a3b8", "Other cards", settings.other_cards.length ? plural(settings.other_cards.length, "card") : "Debit or store cards, expiry only",
+        settings.other_cards.map((otherCard, position) => setupItemHtml(`othercard:${position}`, otherCard.name, otherCard.expires ? `expires ${otherCard.expires}` : "no expiry", "", `data-setup-remove-othercard="${position}"`)).join(""), "newothercard", "Add a card"))}
+    ${setupGroupHtml("Bills and subscriptions",
+      setupListHtml("bills", "&#129534;", "#fbbf24", "From checking", bills.length ? `${plural(bills.length, "bill")} · ${monthlyTotal(bills)} a month` : "Rent, power, phone",
+        bills.map((bill, position) => setupItemHtml(`bill:${position}`, bill.name, `day ${bill.day_of_month || (bill.assumed_days_of_month || []).join(", ")}${bill.amount_changes_every_month ? " · changes" : ""}`, formatMoney(bill.amount), `data-setup-remove-bill="${position}"`)).join(""), "addbill:checking", "Add a bill")
+      + setupListHtml("subs", "&#128257;", "#2dd4bf", "On cards", subscriptions.length ? `${plural(subscriptions.length, "subscription")} · ${monthlyTotal(subscriptions)} a month` : "Streaming, gym, apps",
+        subscriptions.map((subscription, position) => setupItemHtml(`sub:${position}`, subscription.name, `${escapeHtml((settings.credit_cards[subscription.card] || {}).display_name || "card")} · day ${subscription.day_of_month || (subscription.assumed_days_of_month || []).join(", ")}`, formatMoney(subscription.amount), `data-setup-remove-subscription="${position}"`)).join(""), cards.length ? "addbill:card" : "addcard", cards.length ? "Add a subscription" : "Add a card first"))}
+    ${setupGroupHtml("Loans",
+      setupListHtml("loans", "&#128663;", "#94a3b8", "Your loans", loans.length ? plural(loans.length, "loan") : "Car, mortgage, student",
+        loans.map((loan, position) => setupItemHtml(`loan:${position}`, loan.name, `${loan.annual_rate_percent}% interest`, `${formatMoney(loan.payment)}/mo`, `data-setup-remove-loan="${position}"`)).join(""), "addloan", "Add a loan"))}
+    ${setupGroupHtml("Health and time off",
+      setupRowHtml("hsa", "&#129658;", "#ff6b6b", "HSA", settings.hsa && settings.hsa.balance != null ? `${formatMoney(settings.hsa.balance)}${settings.hsa.provider ? " · " + escapeHtml(settings.hsa.provider) : ""}` : "Not set")
+      + setupRowHtml("timeoff", "&#127796;", "#86efac", "Time off", "PTO and comp time, on Earnings"))}
+    ${setupGroupHtml("How charges are read",
+      setupRowHtml("depositwords", "&#128176;", "#4ade80", "Paycheck words", (paycheck.deposit_text_contains || []).length ? escapeHtml(paycheck.deposit_text_contains.join(", ")) : "Found on their own")
+      + setupRowHtml("savingswords", "&#128055;", "#2dd4bf", "Savings transfers", (settings.transfers_ignore_text || []).length ? escapeHtml(settings.transfers_ignore_text.join(", ")) : "Not set")
+      + setupListHtml("rules", "&#127991;&#65039;", "#fb923c", "Category rules", (settings.merchant_rules || []).length ? plural(settings.merchant_rules.length, "rule") : "Your own store to category picks",
+        (settings.merchant_rules || []).map((rule, position) => setupItemHtml(`rule:${position}`, rule.text, escapeHtml(CATEGORY_NAMES[rule.category] || rule.category), "", `data-setup-remove-rule="${position}"`)).join(""), "rule:", "Add a rule"))}
+    ${setupGroupHtml("Bank link",
+      setupRowHtml("relay", "&#128279;", "#4ade80", "Relay", relayAddress ? "Connected" : "Not connected · optional", relayAddress ? "" : " is-missing")
+      + (relayAddress ? setupRowHtml("linkbank", "&#127974;", "#5aa2ff", "Link a bank", "Add a bank or card login") + setupRowHtml("logins", "&#128273;", "#2dd4bf", "Linked logins", "See or remove them") : ""))}
+    ${setupGroupHtml("Look and menu",
+      setupRowHtml("theme", "&#127912;", "#f472b6", "Theme", "Dark, light, playful or classic")
+      + setupRowHtml("menu", "&#129517;", "#a78bfa", "Menu and pages", `${plural(settings.hidden_tabs.length, "tab")} hidden`)
+      + setupRowHtml("alerts", "&#128276;", "#fbbf24", "Notifications", "What the bell tells you"))}
+    <button class="setup-guide-link" data-setup-open="guided">Walk me through it again</button>`;
+}
+
+// A details element does not bubble its toggle, so listen on the way down.
+document.addEventListener("toggle", (event) => {
+  const section = event.target.dataset && event.target.dataset.setupSection;
+  if (!section) return;
+  if (event.target.open) openSetupSections.add(section);
+  else openSetupSections.delete(section);
+}, true);
+
+// ---- Guided set-up: one calm question per screen; lists use the same sheets as Set up ----
+
+let wizardActive = false;
+let wizardStep = 0;
+
+const WIZARD_STEPS = [
+  { key: "pay", icon: "&#128181;", title: "When do you get paid?", hint: "So the forecast knows when money comes in." },
+  { key: "takehome", icon: "&#128176;", title: "How much lands in checking?", hint: "Each paycheck, after taxes and deductions." },
+  { key: "checking", icon: "&#127974;", title: "What's in checking today?", hint: "Your bank link can fill this in later." },
+  { key: "cards", icon: "&#128179;", title: "Your credit cards", hint: "So the app can plan payments and statement dates.", list: true },
+  { key: "bills", icon: "&#129534;", title: "Bills from checking", hint: "Rent, power, phone. Anything paid straight from checking.", list: true },
+  { key: "subs", icon: "&#128257;", title: "Subscriptions on cards", hint: "Streaming, the gym, apps. Anything billed to a card each month.", list: true },
+  { key: "loans", icon: "&#128663;", title: "Any loans?", hint: "A car loan, a mortgage or any other.", list: true },
+  { key: "everyday", icon: "&#128722;", title: "Everyday spending from checking", hint: "Groceries, gas, eating out paid by debit. Skip it if your cards pay for these." },
+  { key: "tabs", icon: "&#129517;", title: "Pick your tabs", hint: "Turn off what you won't use. Bring any back later." },
+  { key: "bank", icon: "&#128279;", title: "Link your bank?", hint: "Optional. Balances, statements and spending then fill in on their own. It needs a free relay you set up once." },
+];
+
+function wizardMoneyHtml(id, value, placeholder = "0") {
+  return `<label class="wizard-money"><span>$</span><input id="${id}" inputmode="decimal" placeholder="${placeholder}" value="${value ? escapeHtml(String(value)) : ""}" autocomplete="off"></label>`;
+}
+
+function wizardChipsHtml(attribute, choices, current, extraClass = "") {
+  return `<div class="wizard-chips${extraClass}">${choices.map(([value, label]) => `<button class="${String(current) === String(value) ? "is-on" : ""}" ${attribute}="${escapeHtml(value)}">${label}</button>`).join("")}</div>`;
+}
+
+function wizardListHtml(itemsHtml, emptyText, addKey, addLabel) {
+  return `<div class="wizard-list">${itemsHtml || `<div class="wizard-empty">${emptyText}</div>`}</div><button class="add-dashed" data-setup-open="${addKey}">+ ${addLabel}</button>`;
+}
+
+function wizardStepBody(step, settings) {
+  const paycheck = settings.paycheck;
+  const cards = Object.entries(settings.credit_cards);
+  if (step.key === "pay") {
+    const frequency = paycheck.frequency || "weekly";
+    const [firstDay, secondDay] = paycheck.semimonthly_days || [1, 15];
+    const select = (id, value) => `<select id="${id}">${DAY_CHOICES.map(([day]) => `<option value="${day}"${String(value) === day ? " selected" : ""}>${day}</option>`).join("")}</select>`;
+    return `<div class="wizard-label">How often</div>${wizardChipsHtml("data-wizard-frequency", PAY_FREQUENCIES, frequency, " is-two")}
+      ${["weekly", "biweekly"].includes(frequency) ? `<div class="wizard-label">Payday</div>${wizardChipsHtml("data-wizard-weekday", SETUP_WEEKDAYS.map((day) => [day, day.slice(0, 3)]), paycheck.pay_weekday || "Friday", " is-days")}` : ""}
+      ${frequency === "biweekly" ? `<div class="wizard-label">A recent payday</div><input id="wizard-recent-payday" type="date" value="${paycheck.biweekly_start_date || ""}">` : ""}
+      ${frequency === "semimonthly" ? `<div class="wizard-label">Paid on the</div><div class="wizard-pair">${select("wizard-day-1", firstDay)}<span>and</span>${select("wizard-day-2", secondDay)}</div>` : ""}
+      ${frequency === "monthly" ? `<div class="wizard-label">Paid on day</div>${select("wizard-month-day", paycheck.month_day || 1)}` : ""}`;
+  }
+  if (step.key === "takehome") return wizardMoneyHtml("wizard-takehome", paycheck.usual_take_home_amount || "", "0.00");
+  if (step.key === "checking") {
+    const floor = settings.minimum_checking_floor ?? 500;
+    return `${wizardMoneyHtml("wizard-checking", settings.starting_balances.checking_balance || "", "0.00")}
+      <div class="wizard-label">Warn me if it would drop below</div>${wizardChipsHtml("data-wizard-floor", [["0", "$0"], ["250", "$250"], ["500", "$500"], ["1000", "$1,000"]], floor)}`;
+  }
+  if (step.key === "cards") return wizardListHtml(cards.map(([cardKey, card]) => setupItemHtml(`card:${cardKey}`, card.display_name, `closes ${card.statement_close_day} · due ${card.payment_due_day}`, formatMoney(card.credit_limit).replace(/\.00$/, ""), `data-setup-remove-card="${cardKey}"`)).join(""), "No cards yet.", "addcard", cards.length ? "Add another card" : "Add a card");
+  if (step.key === "bills") return wizardListHtml(settings.monthly_bills_paid_from_checking.map((bill, position) => setupItemHtml(`bill:${position}`, bill.name, `day ${bill.day_of_month || (bill.assumed_days_of_month || []).join(", ")}`, formatMoney(bill.amount), `data-setup-remove-bill="${position}"`)).join(""), "No bills yet.", "addbill:checking", "Add a bill");
+  if (step.key === "subs") {
+    if (!cards.length) return `<div class="wizard-empty">Add a card first, then its subscriptions.</div><button class="add-dashed" data-setup-open="addcard">+ Add a card</button>`;
+    return wizardListHtml(settings.subscriptions_charged_to_cards.map((subscription, position) => setupItemHtml(`sub:${position}`, subscription.name, escapeHtml((settings.credit_cards[subscription.card] || {}).display_name || ""), formatMoney(subscription.amount), `data-setup-remove-subscription="${position}"`)).join(""), "No subscriptions yet.", "addbill:card", "Add a subscription");
+  }
+  if (step.key === "loans") return wizardListHtml(loansOf(settings).map((loan, position) => setupItemHtml(`loan:${position}`, loan.name, `${loan.annual_rate_percent}%`, `${formatMoney(loan.payment)}/mo`, `data-setup-remove-loan="${position}"`)).join(""), "No loans yet.", "addloan", "Add a loan");
+  if (step.key === "everyday") {
+    const allowance = settings.optional_monthly_variable_spending_allowance;
+    return `${wizardMoneyHtml("wizard-everyday", allowance || "", "0")}<div class="wizard-unit">a month</div>
+      ${wizardChipsHtml("data-wizard-everyday", [["300", "$300"], ["600", "$600"], ["1000", "$1,000"], ["1500", "$1,500"]], allowance || "")}`;
+  }
+  if (step.key === "tabs") {
+    return `<div class="wizard-tabs">${hideableTabs().map((name) => {
+      const tabButton = document.getElementById("tab-" + name);
+      const isOn = !settings.hidden_tabs.includes(name);
+      return `<button class="${isOn ? "is-on" : ""}" data-wizard-tab="${name}"><span>${tabButton.querySelector(".menu-icon") ? tabButton.querySelector(".menu-icon").innerHTML : ""}</span><b>${escapeHtml(tabButton.dataset.title)}</b><i>${isOn ? "&#10003;" : ""}</i></button>`;
+    }).join("")}</div>`;
+  }
+  if (step.key === "bank") {
+    return hasRelay()
+      ? `<div class="wizard-done-line">&#9989; Your relay is connected.</div><button class="add-dashed" data-setup-open="linkbank">+ Link a bank</button>`
+      : `<button class="wizard-option" data-setup-open="relay"><span>&#128279;</span><span><b>I have a relay</b><em>Paste its address and key</em></span></button>
+        <a class="wizard-option" href="guide.html" target="_blank"><span>&#128214;</span><span><b>Show me how</b><em>The step-by-step guide, about 15 minutes</em></span></a>`;
+  }
+  return "";
+}
+
+function wizardStepHasEntries(step, settings) {
+  if (step.key === "cards") return Object.keys(settings.credit_cards).length > 0;
+  if (step.key === "bills") return settings.monthly_bills_paid_from_checking.length > 0;
+  if (step.key === "subs") return settings.subscriptions_charged_to_cards.length > 0;
+  if (step.key === "loans") return loansOf(settings).length > 0;
+  return true;
+}
+
+function showWizard(settings, page) {
+  const stepCount = WIZARD_STEPS.length;
+  if (wizardStep >= stepCount) {
+    const facts = [["&#128181;", settings.paycheck.usual_take_home_amount ? formatMoney(settings.paycheck.usual_take_home_amount).replace(/\.00$/, "") + " pay" : "No pay yet"], ["&#128179;", plural(Object.keys(settings.credit_cards).length, "card")],
+      ["&#129534;", plural(settings.monthly_bills_paid_from_checking.length + settings.subscriptions_charged_to_cards.length, "bill")], ["&#128663;", plural(loansOf(settings).length, "loan")]];
+    page.innerHTML = `<div class="wizard-card is-done"><div class="wizard-icon">&#127881;</div><h2>You're set up</h2>
+      <div class="wizard-hint">Your forecast is ready. Change anything later in Set up.</div>
+      <div class="wizard-facts">${facts.map(([icon, text]) => `<div><span>${icon}</span><b>${text}</b></div>`).join("")}</div></div>
+      <div class="wizard-buttons"><button class="wizard-back" data-wizard-back>Back</button><button class="wizard-next" data-wizard-finish>Go to Home</button></div>`;
+    return;
+  }
+  const step = WIZARD_STEPS[wizardStep];
+  const dots = WIZARD_STEPS.map((unused, position) => `<i class="${position < wizardStep ? "is-done" : position === wizardStep ? "is-now" : ""}"></i>`).join("");
+  const nextLabel = step.key === "bank" ? (hasRelay() ? "Finish" : "Later") : step.list && !wizardStepHasEntries(step, settings) ? "Skip" : "Next";
+  page.innerHTML = `<div class="wizard-top"><div class="wizard-dots">${dots}</div><button class="wizard-exit" data-wizard-exit>Exit</button></div>
+    <div class="wizard-card" data-wizard-step="${step.key}"><div class="wizard-icon">${step.icon}</div><div class="wizard-count">${wizardStep + 1} of ${stepCount}</div><h2>${step.title}</h2>
+      <div class="wizard-hint">${step.hint}</div><div class="wizard-body">${wizardStepBody(step, settings)}</div></div>
+    <div class="wizard-buttons">${wizardStep > 0 ? `<button class="wizard-back" data-wizard-back>Back</button>` : `<span></span>`}<button class="wizard-next" data-wizard-next>${nextLabel}</button></div>`;
+}
+
+// Reads the boxes on the current step. Returns an error message, or nothing.
+function readWizardStep(settings) {
+  const step = WIZARD_STEPS[wizardStep];
+  const typed = (id) => { const box = document.getElementById(id); return box ? readTypedAmount(box.value, "That amount") : { value: NaN }; };
+  if (step.key === "pay") {
+    const paycheck = settings.paycheck;
+    const box = (id) => (document.getElementById(id) || {}).value;
+    return applyPaySchedule(paycheck, { frequency: paycheck.frequency || "weekly", weekday: paycheck.pay_weekday || "Friday", recentPayday: box("wizard-recent-payday"), firstDay: box("wizard-day-1"), secondDay: box("wizard-day-2"), monthDay: box("wizard-month-day") });
+  }
+  if (step.key === "takehome") {
+    const amount = typed("wizard-takehome");
+    if (amount.error) return amount.error;
+    if (amount.value > 0) settings.paycheck.usual_take_home_amount = Math.round(amount.value * 100) / 100;
+  }
+  if (step.key === "checking") {
+    const amount = typed("wizard-checking");
+    if (amount.error) return amount.error;
+    if (amount.value >= 0) { settings.starting_balances.checking_balance = amount.value; settings.starting_balances.as_of_date = todayText(); }
+  }
+  if (step.key === "everyday") {
+    const amount = typed("wizard-everyday");
+    if (amount.error) return amount.error;
+    settings.optional_monthly_variable_spending_allowance = amount.value > 0 ? amount.value : null;
+  }
+}
+
+function startGuidedSetup() {
+  setupSettings();
+  wizardActive = true;
+  wizardStep = 0;
+  showEverything();
+  showPage("setup");
+}
+
+function leaveWizard(goHome) {
+  wizardActive = false;
+  localStorage.setItem(SETUP_DONE_KEY, "yes");
+  showEverything();
+  if (goHome) showPage("home");
+  else window.scrollTo(0, 0);
+}
+
+// Opens Set up. A first-timer (nothing added yet) gets the guided version.
+function openSetupPage() {
+  const settings = setupSettings();
+  const nothingAddedYet = Object.keys(settings.credit_cards).length + settings.monthly_bills_paid_from_checking.length + settings.subscriptions_charged_to_cards.length === 0 && !(settings.paycheck.usual_take_home_amount > 0);
+  wizardActive = nothingAddedYet && localStorage.getItem(SETUP_DONE_KEY) !== "yes";
+  wizardStep = 0;
+  showEverything();
+  showPage("setup");
+}
+
+// Removing one item from a list (the swipe's Delete presses these hidden buttons).
+async function removeSetupItem(target, settings) {
+  const data = target.dataset;
+  if (data.setupRemoveCard) {
+    const cardKey = data.setupRemoveCard;
+    const card = settings.credit_cards[cardKey];
+    const linked = settings.subscriptions_charged_to_cards.filter((entry) => entry.card === cardKey).length;
+    const answer = await askChoice(`Remove ${card.display_name}?`, [
+      { title: "Remove it", detail: linked ? `Its ${plural(linked, "subscription")}, fee and benefits go too.` : "Its fee and benefits go too.", value: "yes", wide: true },
+      { title: "Keep it", detail: "", value: "no", wide: true }], "category-picker");
+    if (answer !== "yes") return showSetupPage(settings);
+    delete settings.credit_cards[cardKey];
+    delete settings.card_expirations[cardKey];
+    delete settings.rewards[cardKey];
+    settings.annual_card_fees = settings.annual_card_fees.filter((entry) => entry.card !== cardKey);
+    settings.card_benefits = settings.card_benefits.filter((entry) => entry.card !== cardKey);
+    settings.subscriptions_charged_to_cards = settings.subscriptions_charged_to_cards.filter((entry) => entry.card !== cardKey);
+    return saveAndRefresh(settings, `${card.display_name} removed.`);
+  }
+  const lists = [["setupRemoveBill", settings.monthly_bills_paid_from_checking], ["setupRemoveSubscription", settings.subscriptions_charged_to_cards], ["setupRemoveOthercard", settings.other_cards],
+    ["setupRemoveBenefit", settings.card_benefits], ["setupRemoveRule", settings.merchant_rules || []]];
+  for (const [dataName, list] of lists) {
+    if (data[dataName] === undefined) continue;
+    const [removed] = list.splice(Number(data[dataName]), 1);
+    return saveAndRefresh(settings, `${removed ? removed.name || removed.text : "Item"} removed.`);
+  }
+  if (data.setupRemoveOverride) {
+    delete settings.paycheck.one_time_amount_overrides[data.setupRemoveOverride];
+    return saveAndRefresh(settings, "One-time paycheck removed.");
+  }
+  if (data.setupRemoveLoan !== undefined) {
+    const loans = loansOf(settings);
+    const [removed] = loans.splice(Number(data.setupRemoveLoan), 1);
+    saveLoansTo(settings, loans);
+    return saveAndRefresh(settings, `${removed ? removed.name : "Loan"} removed.`);
+  }
+}
+
+document.addEventListener("click", (event) => {
+  const target = event.target;
+  if (target.id === "open-setup-button" || target.id === "start-setup-button") return openSetupPage();
+  const removeButton = target.closest(".setup-remove");
+  if (removeButton) { event.stopPropagation(); return removeSetupItem(removeButton, setupSettings()); }
+  const opener = target.closest("[data-setup-open]");
+  if (opener) return editSetupItem(opener.dataset.setupOpen);
+  if (!target.closest("#page-setup")) return;
+  const settings = setupSettings();
+  const chip = (name) => target.closest(`[data-wizard-${name}]`);
+  if (chip("frequency")) { settings.paycheck.frequency = chip("frequency").dataset.wizardFrequency; saveSettings(settings); return showSetupPage(settings); }
+  if (chip("weekday")) { settings.paycheck.pay_weekday = chip("weekday").dataset.wizardWeekday; saveSettings(settings); return showSetupPage(settings); }
+  if (chip("floor")) {
+    readWizardStep(settings);
+    settings.minimum_checking_floor = Number(chip("floor").dataset.wizardFloor);
+    saveSettings(settings);
+    showToast(`You'll be warned below ${formatMoney(settings.minimum_checking_floor)}.`);
+    return showSetupPage(settings);
+  }
+  if (chip("everyday")) { settings.optional_monthly_variable_spending_allowance = Number(chip("everyday").dataset.wizardEveryday); saveSettings(settings); return showSetupPage(settings); }
+  if (chip("tab")) {
+    const name = chip("tab").dataset.wizardTab;
+    settings.hidden_tabs = settings.hidden_tabs.includes(name) ? settings.hidden_tabs.filter((hidden) => hidden !== name) : [...settings.hidden_tabs, name];
+    saveSettings(settings);
+    applyHiddenTabs(settings);
+    return showSetupPage(settings);
+  }
+  if (target.closest("[data-wizard-next]")) {
+    const problem = readWizardStep(settings);
+    if (problem) { showToast(problem); return; }
+    saveSettings(settings);
+    wizardStep += 1;
+    showEverything();
+    window.scrollTo(0, 0);
+    return;
+  }
+  if (target.closest("[data-wizard-back]")) { if (wizardStep < WIZARD_STEPS.length && !readWizardStep(settings)) saveSettings(settings); wizardStep = Math.max(0, wizardStep - 1); showSetupPage(settings); window.scrollTo(0, 0); return; }
+  if (target.closest("[data-wizard-exit]")) { readWizardStep(settings); saveSettings(settings); leaveWizard(false); showToast("Saved. Everything is here in Set up."); return; }
+  if (target.closest("[data-wizard-finish]")) { leaveWizard(true); showToast("All set. Pull down on Home any time to refresh."); return; }
+});
+
+// ---- The shared bottom sheet ----
+// One box per field, Save and Cancel. editor.save returns an error message, or nothing when it worked.
+// editor: title, fields, save; optional icon and accent (badge), saveLabel, note (a short line under the title).
+// field: id, label, value; optional type, placeholder, hint (a line under the box), isMoney (read strictly as a number),
+// prefix / suffix ("$", "%", "hrs"), quick: [[value, label]] (chips that fill the box), chips: [[value, name, color]]
+// (tap-to-pick buttons instead of a box), columns (chips per row), options: [[value, name]] (a picker), showIf(values).
 function openSetupItemSheet(editor, afterSave) {
   const cover = document.createElement("div");
   cover.className = "date-cover category-picker filter-sheet bill-editor";
   const typedValues = Object.fromEntries(editor.fields.map((field) => [field.id, field.value ?? ""]));
   let errorText = "";
+  const isShown = (field) => !field.showIf || field.showIf(typedValues);
+  const boxHtml = (field) => {
+    const input = `<input id="setup-sheet-${field.id}" type="${field.type || "text"}"${field.isMoney ? ' inputmode="decimal"' : ""}${field.placeholder ? ` placeholder="${escapeHtml(field.placeholder)}"` : ""} value="${escapeHtml(String(typedValues[field.id]))}" autocomplete="off">`;
+    return field.prefix || field.suffix ? `<label class="sheet-input">${field.prefix ? `<span>${field.prefix}</span>` : ""}${input}${field.suffix ? `<span>${field.suffix}</span>` : ""}</label>` : input;
+  };
   const fieldHtml = (field) => `<div class="filter-label">${field.label}</div>` + (field.chips
-    ? `<div class="choice-list sheet-chips">${field.chips.map(([value, name, color]) => `<button class="choice-button${String(typedValues[field.id]) === String(value) ? " is-current" : ""}" data-sheet-chip="${field.id}" data-chip-value="${escapeHtml(value)}" style="--dot:${color || "var(--accent)"}"><i class="choice-dot"></i><b>${escapeHtml(name)}</b></button>`).join("")}</div>`
+    ? `<div class="choice-list sheet-chips${field.columns ? " is-compact" : ""}"${field.columns ? ` style="grid-template-columns:repeat(${field.columns}, 1fr)"` : ""}>${field.chips.map(([value, name, color]) => `<button class="choice-button${String(typedValues[field.id]) === String(value) ? " is-current" : ""}" data-sheet-chip="${field.id}" data-chip-value="${escapeHtml(value)}" style="--dot:${color || "var(--accent)"}"><i class="choice-dot"></i><b>${escapeHtml(name)}</b></button>`).join("")}</div>`
     : field.options
     ? `<select id="setup-sheet-${field.id}">${field.options.map(([value, name]) => `<option value="${escapeHtml(value)}"${String(typedValues[field.id]) === String(value) ? " selected" : ""}>${escapeHtml(name)}</option>`).join("")}</select>`
-    : `<input id="setup-sheet-${field.id}" type="${field.type || "text"}"${field.isMoney ? ' inputmode="decimal"' : ""}${field.placeholder ? ` placeholder="${escapeHtml(field.placeholder)}"` : ""} value="${escapeHtml(String(typedValues[field.id]))}" autocomplete="off">`);
+    : boxHtml(field))
+    + (field.quick ? `<div class="sheet-quick">${field.quick.map(([value, label]) => `<button class="${String(typedValues[field.id]) === String(value) ? "is-on" : ""}" data-sheet-quick="${field.id}" data-quick-value="${escapeHtml(value)}">${escapeHtml(label)}</button>`).join("")}</div>` : "")
+    + (field.hint ? `<div class="sheet-hint">${escapeHtml(field.hint)}</div>` : "");
   const badge = editor.icon ? `<span class="sheet-badge" style="--badge-color:${editor.accent || "var(--accent)"}">${editor.icon}</span>` : "";
   const draw = () => {
     cover.innerHTML = `<div class="date-box" style="--sheet-accent:${editor.accent || "var(--accent)"}"><div class="date-question sheet-title">${badge}<span>${escapeHtml(editor.title)}</span></div>
-      ${editor.fields.map(fieldHtml).join("")}
+      ${editor.note ? `<div class="sheet-note">${escapeHtml(editor.note)}</div>` : ""}
+      ${editor.fields.filter(isShown).map(fieldHtml).join("")}
       ${errorText ? `<div class="editor-error">${escapeHtml(errorText)}</div>` : ""}
       <div class="choice-list filter-actions"><button class="choice-button is-wide is-apply" data-setup-sheet-save><b>${escapeHtml(editor.saveLabel || "Save")}</b></button><button class="choice-button is-wide" data-setup-sheet-cancel><b>Cancel</b></button></div></div>`;
   };
   // Keep what was typed in the boxes before the sheet re-draws (picking a chip re-draws it).
   const readTypedBoxes = () => { for (const field of editor.fields) { const box = cover.querySelector("#setup-sheet-" + field.id); if (box) typedValues[field.id] = box.value.trim(); } };
+  const redrawKeepingScroll = () => { const box = cover.querySelector(".date-box"); const scrolled = box ? box.scrollTop : 0; draw(); cover.querySelector(".date-box").scrollTop = scrolled; };
   draw();
   cover.addEventListener("click", (event) => {
     const chip = event.target.closest("[data-sheet-chip]");
-    if (chip) { readTypedBoxes(); typedValues[chip.dataset.sheetChip] = chip.dataset.chipValue; draw(); return; }
+    if (chip) { readTypedBoxes(); typedValues[chip.dataset.sheetChip] = chip.dataset.chipValue; redrawKeepingScroll(); return; }
+    const quick = event.target.closest("[data-sheet-quick]");
+    if (quick) { readTypedBoxes(); typedValues[quick.dataset.sheetQuick] = quick.dataset.quickValue; redrawKeepingScroll(); return; }
     if (event.target.closest("[data-setup-sheet-save]")) {
       readTypedBoxes();
       const values = {};
       errorText = "";
       for (const field of editor.fields) {
         if (!field.isMoney) { values[field.id] = typedValues[field.id]; continue; }
+        if (!isShown(field)) { values[field.id] = NaN; continue; }
         const shortName = String(field.label).replace(/\s*\(.*\)\s*$/, "");
         const typed = readTypedAmount(typedValues[field.id], shortName, field.allowNegative);
         if (typed.error && !errorText) errorText = typed.error;
         values[field.id] = typed.value;
       }
       if (!errorText) errorText = editor.save(values) || "";
-      if (errorText) { draw(); return; }
+      if (errorText) { redrawKeepingScroll(); return; }
       cover.remove();
       afterSave();
       return;
     }
     if (event.target.closest("[data-setup-sheet-cancel]") || event.target === cover) cover.remove();
   });
+  // Enter in a box saves, like tapping Save.
+  cover.addEventListener("keydown", (event) => { if (event.key === "Enter" && event.target.matches("input")) { event.preventDefault(); cover.querySelector("[data-setup-sheet-save]").click(); } });
   document.body.appendChild(cover);
 }

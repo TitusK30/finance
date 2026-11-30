@@ -23,7 +23,7 @@ function showEarningsPage(settings) {
   const earnedBox = document.getElementById("earnings-earned");
   earnedBox.innerHTML = hasBank || (settings.paycheck.expected_paychecks || []).length
     ? `${yearMonth !== todayText().slice(0, 7) ? `<button class="earnings-back" data-earnings-month="">&#8249; Back to this month</button>` : ""}${earnedTileHtml(settings, store, yearMonth)}`
-    : `<div class="tile small">Earned this month fills in from your bank. Until then, add an upcoming paycheck on Home.</div>`;
+    : (hasRelay() ? `<div class="tile small">Earned this month fills in after the next refresh.</div>` : `<div class="tile empty-start"><span class="empty-start-icon">&#128176;</span><b>Earned fills in from your bank</b><span>Link it to see every paycheck land. Your next paydays below come from your pay settings.</span><button class="add-dashed" data-setup-open="relay">+ Connect my bank</button></div>`);
   document.getElementById("earnings-next").innerHTML = nextPaycheckHtml(settings);
   document.getElementById("earnings-paysplit").innerHTML = paysplitHtml(settings);
   const months = hasBank ? earningsByMonth(settings, store) : [];
@@ -92,7 +92,7 @@ function nextPaycheckHtml(settings) {
   const scheduled = upcomingPaydays(settings, 4).map((date) => ({ date, amount: (paycheck.one_time_amount_overrides || {})[date] ?? paycheck.usual_take_home_amount }));
   const coming = [...typed.map((entry) => ({ date: entry.date, amount: entry.amount, typed: true })), ...scheduled.filter((entry) => !typed.some((typedEntry) => typedEntry.date === entry.date))]
     .sort((first, second) => first.date.localeCompare(second.date)).slice(0, 4);
-  if (!coming.length || !paycheck.usual_take_home_amount) return `<div class="tile small" data-item-hold="paycheck:0">Add your take-home pay and payday in Set up to see your next paychecks here.</div>`;
+  if (!coming.length || !paycheck.usual_take_home_amount) return `<button class="add-dashed" data-setup-open="paycheck">+ Add your pay to see your next paychecks</button>`;
   const next = coming[0];
   const daysAway = Math.round((new Date(next.date + "T12:00:00") - new Date(todayText() + "T12:00:00")) / 86400000);
   const perYear = paycheck.usual_take_home_amount * paychecksPerYear(paycheck);
@@ -318,8 +318,8 @@ function paysplitHtml(settings) {
   const picture = paycheckBreakdownOf(settings);
   const { breakdown, details, checksPerYear } = picture;
   const title = `<h2 class="budget-section-title">Where your paycheck goes</h2>`;
-  if (!breakdown) return `${title}<div class="tile paysplit-empty" data-item-hold="paysplit:0"><span>${regularPayOf(settings) ? "Add your pay before taxes to see where every dollar goes." : "Add your take-home pay first (hold Next paycheck)."}</span>
-    ${regularPayOf(settings) ? `<button class="add-dashed" data-paysplit-edit="pay">+ Add my paycheck details</button>` : ""}</div>`;
+  if (!breakdown) return `${title}<div class="tile paysplit-empty" data-item-hold="paysplit:0"><span>${regularPayOf(settings) ? "Add your pay before taxes to see where every dollar goes." : "Add your take-home pay first, then see where every dollar goes."}</span>
+    ${regularPayOf(settings) ? `<button class="add-dashed" data-paysplit-edit="pay">+ Add my paycheck details</button>` : `<button class="add-dashed" data-setup-open="paycheck">+ Add my pay</button>`}</div>`;
   const dollars = (amount) => formatMoney(amount);
   const yearly = (amount) => "$" + Math.round(amount * checksPerYear).toLocaleString("en-US");
   const bar = breakdown.groups.map((group) => `<i style="flex:${group.amount};background:${PAYSPLIT_LOOKS[group.key][1]}"></i>`).join("");

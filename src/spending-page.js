@@ -543,7 +543,11 @@ function showSpendingPage(settings) {
   const charges = nonBillCharges(settings, store, billMatches);
   if (allCharges.length === 0) {
 
-  page.innerHTML = `<h2>Spending</h2><div class="tile small">${localStorage.getItem("finance_relay_address") ? "No transactions yet. Tap the refresh button at the top. The bank shares about the last 90 days, and the app keeps everything it receives from then on." : "This page fills in from your bank, so it stays empty until you link one. Linking is optional; Settings and the README explain how."}</div>`;
+  if (!localStorage.getItem("finance_relay_address")) {
+    page.innerHTML = `<div class="tile empty-start"><span class="empty-start-icon">&#128722;</span><b>Spending fills in from your bank</b><span>Link one and every charge sorts itself into categories, with budgets and questions to ask.</span><button class="add-dashed" data-setup-open="relay">+ Connect my bank</button><a class="empty-start-link" href="guide.html" target="_blank">How the bank link works</a></div>`;
+    return;
+  }
+  page.innerHTML = `<h2>Spending</h2><div class="tile small">${localStorage.getItem("finance_relay_address") ? "No transactions yet. Tap the refresh button at the top. The bank shares about the last 90 days, and the app keeps everything it receives from then on." : ""}</div>`;
     return;
   }
   const months = monthsWithSpending(allCharges);

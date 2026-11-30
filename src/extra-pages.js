@@ -47,7 +47,7 @@ function showPage(pageName) {
     document.getElementById("page-" + name).hidden = name !== pageName;
     document.getElementById("tab-" + name).classList.toggle("active-tab", name === pageName);
   }
-  document.getElementById("apply-top-button").hidden = pageName !== "setup";
+  document.getElementById("apply-top-button").hidden = true; // Set up saves each sheet right away; no Apply needed
   const tabLabel = document.getElementById("tab-" + pageName).dataset.title;
   document.getElementById("page-title").textContent = pageName === "home" ? "Finance OS" : tabLabel;
   setMenuOpen(false);
@@ -127,6 +127,9 @@ function billsSortSummary(filter) {
 function showMonthlyItemsPage(settings, tabName, pageTitle) {
   const items = filteredItemsForTab(settings, tabName);
   const { monthlyTotal, totalsByPayer } = totalsForItems(items);
+  const listElement = document.getElementById("page-" + tabName);
+  // A brand-new user sees one calm "No bills yet" tile above; empty $0.00 totals under it would only add noise.
+  if (!items.length && settings.monthly_bills_paid_from_checking.length + settings.subscriptions_charged_to_cards.length === 0) { listElement.innerHTML = ""; return; }
   const rows = items
     .map((item) => {
       const verb = item.paidFrom === "checking" ? "paid" : "charged";
@@ -183,8 +186,8 @@ function showRewardsPage(settings) {
   const placeOf = (tileHtml) => { const place = pointsOrder.indexOf(tileHtml.match(/data-order-key="([^"]*)"/)[1]); return place < 0 ? pointsOrder.length : place; };
   const orderedPointTiles = [...pointTiles.split("\n<!--tile-->"), ...otherPointTiles.split("\n<!--tile-->")].filter(Boolean)
     .map((tileHtml, position) => ({ tileHtml, place: placeOf(tileHtml), position })).sort((first, second) => first.place - second.place || first.position - second.position).map((entry) => entry.tileHtml).join("");
-  document.getElementById("page-rewards").innerHTML = `<h2>Points</h2><div class="points-list">${orderedPointTiles}</div><div class="small benefit-hint">Hold to change, hold and drag to move, swipe to delete.</div><button id="add-points-button">Add points</button>${showPointsButton}<h2>Card benefits</h2><div class="benefit-list">${benefitTiles}</div>${benefitTiles ? `<div class="small benefit-hint">Hold to change, hold and drag to move, swipe to delete.</div>` : ""}
-    <button id="add-benefit-button">Add benefit</button>`;
+  document.getElementById("page-rewards").innerHTML = `<h2>Points</h2><div class="points-list">${orderedPointTiles}</div>${orderedPointTiles ? `<div class="small benefit-hint">Hold to change, hold and drag to move, swipe to delete.</div>` : ""}<button id="add-points-button" class="add-dashed">+ Add points</button>${showPointsButton}<h2>Card benefits</h2><div class="benefit-list">${benefitTiles}</div>${benefitTiles ? `<div class="small benefit-hint">Hold to change, hold and drag to move, swipe to delete.</div>` : ""}
+    <button id="add-benefit-button" class="add-dashed">+ Add a benefit</button>`;
 }
 
 function expiryText(expiresMonth, settings) {
@@ -314,7 +317,7 @@ function showCreditPage(settings) {
   const otherCardsTile = `<div class="tile other-cards-tile no-swipe-parent"><b>Other cards</b>${otherCardRows}
     <button class="add-other-card" data-setup-hold-button="newothercard:new">+ Add other card</button>
     <div class="other-fees"><span>Annual fees across all cards</span><b>${formatMoney(totalAnnualFees(settings))} / year</b></div></div>`;
-  const noCardsYet = Object.keys(settings.credit_cards).length === 0 ? `<div class="tile small">No credit cards yet. Add them in Settings → Set up in the app.</div>` : "";
+  const noCardsYet = Object.keys(settings.credit_cards).length === 0 ? `<div class="tile empty-start"><span class="empty-start-icon">&#128179;</span><b>No credit cards yet</b><span>Add one to see statements, due dates and how much of each limit you use.</span><button class="add-dashed" data-setup-open="addcard">+ Add a card</button></div>` : "";
   const holdHint = Object.keys(settings.credit_cards).length ? `<div class="small benefit-hint">Hold a card and drag to move it. Tap Goal for the bar, hold it to change the goal. Hold the bottom line for expiry and fee.</div>` : "";
   let playbookTile = "";
   try { playbookTile = cardPlaybookTileHtml(settings); } catch (error) { playbookTile = ""; }
@@ -696,7 +699,7 @@ function showBillsTotal(settings) {
   const filterRow = nothingAddedYet ? "" : `<div class="bills-filter-row"><span class="small">${escapeHtml(filterOn ? billsFilterSummary(settings, filter) : "Showing everything" + billsSortSummary(filter))}</span>
     <button id="bills-filter-button" class="filter-chip${filterOn ? " is-on" : ""}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>Filter</button></div>`;
   document.getElementById("bills-total").innerHTML = nothingAddedYet
-    ? `<div class="tile"><div class="small">No bills or subscriptions yet. Add them in Settings → Set up in the app.</div></div>`
+    ? `<div class="tile empty-start"><span class="empty-start-icon">&#129534;</span><b>No bills yet</b><span>Add what you pay each month. The forecast takes each one out on its day.</span><button class="add-dashed" data-setup-open="addbill:checking">+ Add a bill</button>${Object.keys(settings.credit_cards).length ? `<button class="add-dashed" data-setup-open="addbill:card">+ Add a subscription on a card</button>` : ""}</div>`
     : `${filterRow}<div class="tile bills-total-tile"><div class="small">${filterOn ? "Matching your filter" : "All bills and subscriptions"}</div><div class="huge-number">${formatMoney(monthlyTotal)} / month</div><div class="small bills-hint">Know a bill early? Hold it to set that month's exact amount.</div></div>${billPriceChangesHtml(settings)}`;
 }
 

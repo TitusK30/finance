@@ -144,8 +144,8 @@ const STEPS = [
     { t: "From now on open Finance OS from your Home Screen icon." },
   ]},
   { part: 1, title: "Run the guided set-up in the app", time: "5 min", items: [
-    { t: "Open the app. On the <b>Welcome</b> card tap <b>Set up in the app</b>." },
-    { t: "Answer one question per screen: how often you are paid, your take-home pay, your checking balance, your lowest balance, your credit cards (limit, statement day, due day), bills, subscriptions. Use <b>Skip</b> for anything you do not have." },
+    { t: "Open the app. On the <b>Welcome</b> card tap <b>Start set-up</b>." },
+    { t: "Ten short screens, one question each: when you are paid, what lands in checking, today's checking balance and the floor to warn you below, your credit cards (limit, statement day, due day), bills, subscriptions, loans, everyday debit spending, your tabs and the bank link. Tap <b>Skip</b> or <b>Later</b> for anything you do not have; <b>Exit</b> at the top keeps what you entered. Everything can be changed later in <b>Menu → Set up</b>." },
     { t: "Open <b>Menu → Settings → Set / change PIN</b> and choose a 4-digit PIN." },
   ], check: "Home now shows your balance, your forecast, and a countdown for each card. <b>Part 1 is done.</b> You can stop here and type balances in by hand, or keep going for live bank data.", milestone: "app" },
 
@@ -191,8 +191,8 @@ const STEPS = [
   ], check: "You should see <b>{\"error\":\"no\"}</b>. That means the relay is running and locked.", milestone: "relay" },
   { part: 2, title: "Connect the app to the relay", time: "3 min", items: [
     { t: "Open the Finance OS app, then <b>Menu → Settings → Connect to relay</b>." },
-    { t: "Paste your relay address, tap OK, then enter your app key and tap OK." },
-  ], check: "A green message says <b>Connected and working</b>." },
+    { t: "Paste your relay address and your app key into the sheet and tap <b>Connect</b>. (Left empty, the app makes a new key and shows it once with a <b>Copy key</b> button: paste it into Cloudflare as the <b>APP_KEY</b> secret and deploy.)" },
+  ], check: "A message says <b>Connected</b>. Set up → Bank link now shows <b>Relay: Connected</b>." },
   { part: 2, title: "Link your banks", time: "10 min per bank", items: [
     { t: "Open this page in <b>Safari</b> (not the Home Screen app):", linkToken: "link", label: "Open the bank link page" },
     { t: "Enter your <b>app key</b>, type a short name for the login (such as your bank's name), and choose the type: <b>Bank or credit card</b> for checking, savings and cards, or <b>Retirement / investments</b> for a 401(k) or IRA." },

@@ -479,24 +479,26 @@ function basicsAreSet(settings) {
   return settings.paycheck.usual_take_home_amount > 0 || settings.starting_balances.checking_balance > 0;
 }
 
-// A short checklist on Home until pay, a card and a bill or subscription are in.
+// "Finish setting up" on Home until the basics are in: a ring and one tap per missing item, each opening its own sheet.
+// Swipe it away to hide it; Set up shows the same ring.
 function showStartHere(settings) {
-  const steps = [
-    ["Add your pay and checking balance", basicsAreSet(settings)],
-    ["Add a credit card", Object.keys(settings.credit_cards).length > 0],
-    ["Add a bill or subscription", settings.monthly_bills_paid_from_checking.length + settings.subscriptions_charged_to_cards.length > 0],
-  ];
+  const essentials = setupEssentials(settings);
+  const missing = essentials.filter((item) => !item.done);
+  const doneCount = essentials.length - missing.length;
   const box = document.getElementById("start-here");
-  box.hidden = steps.every(([label, done]) => done) || localStorage.getItem(HIDE_START_HERE_KEY) === "yes";
-  box.innerHTML = `<b>Start here</b>${steps.map(([label, done]) => `<div class="tile-row small"><span>${done ? "&#9989;" : "&#11036;"} ${label}</span></div>`).join("")}
-    <div class="small">Bank linking is optional. You can do it later.</div>
-    <button id="start-here-setup-button">Open Set up</button><button id="hide-start-here-button" class="small-button">Hide this</button>`;
+  const requiredMissing = missing.filter((item) => item.key !== "relay"); // the optional bank link never keeps this card up by itself
+  box.hidden = !requiredMissing.length || localStorage.getItem(HIDE_START_HERE_KEY) === "yes";
+  box.className = "tile start-here swipe-item";
+  box.innerHTML = `<div class="start-here-head">${progressRingHtml(doneCount, essentials.length)}<span><b>Finish setting up</b><em>${missing.length === 1 ? "One thing left" : `${missing.length} quick things left`}</em></span></div>
+    ${missing.map((item) => `<button class="start-here-row" data-setup-open="${item.key}"><span>${item.icon}</span><b>${item.title}</b></button>`).join("")}
+    <button class="start-here-hide" data-hide-start-here data-swipe-label="Hide"></button>`;
 }
 
 document.addEventListener("click", (event) => {
-  if (event.target.id === "hide-start-here-button") {
+  if (event.target.closest("[data-hide-start-here]")) {
     localStorage.setItem(HIDE_START_HERE_KEY, "yes");
     document.getElementById("start-here").hidden = true;
+    showToast("Hidden. Set up has the same list.");
   }
   if (event.target.id === "load-file-button") document.getElementById("settings-file-input").click();
 });
@@ -731,27 +733,71 @@ function makeAppKey() {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-async function connectToRelay() {
+// Connect to your relay in one sheet: its address and the app key (left empty, a new key is made and shown to copy into Cloudflare).
+function connectToRelay() {
+  openRelaySheet();
+}
+
+function openRelaySheet() {
+  const savedAddress = localStorage.getItem(RELAY_ADDRESS_KEY) || "";
+  const savedKey = localStorage.getItem(RELAY_APP_KEY_KEY) || "";
+  let madeNewKey = false;
+  openSetupItemSheet({
+    title: "Connect your relay", icon: "&#128279;", accent: "#4ade80", saveLabel: "Connect",
+    note: "Your relay is the small free Cloudflare worker that talks to your bank. The set-up guide walks through making one.",
+    fields: [{ id: "address", label: "Relay address", type: "url", placeholder: "https://your-relay.workers.dev", value: savedAddress },
+      { id: "key", label: "App key", placeholder: savedKey ? "leave empty to keep the saved one" : "leave empty to make a new one", hint: "The APP_KEY secret in Cloudflare.", value: "" }],
+    save: (values) => {
+      const address = String(values.address || "").trim().replace(/\/+$/, "");
+      if (!/^https:\/\/\S+\.\S+/.test(address)) return "Type the relay address, starting with https://";
+      const appKey = String(values.key || "").trim() || savedKey || makeAppKey();
+      madeNewKey = !String(values.key || "").trim() && !savedKey;
+      localStorage.setItem(RELAY_ADDRESS_KEY, address);
+      localStorage.setItem(RELAY_APP_KEY_KEY, appKey);
+    },
+  }, async () => {
+    showEverything();
+    if (madeNewKey) await showNewAppKey(localStorage.getItem(RELAY_APP_KEY_KEY));
+    testRelayConnection();
+  });
+}
+
+// A new key is shown once, with a Copy button, to paste into Cloudflare as the APP_KEY secret.
+function showNewAppKey(appKey) {
+  return new Promise((resolve) => {
+    const cover = document.createElement("div");
+    cover.className = "date-cover category-picker filter-sheet bill-editor";
+    cover.innerHTML = `<div class="date-box" style="--sheet-accent:#4ade80"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:#4ade80">&#128273;</span><span>Your new app key</span></div>
+      <div class="sheet-note">Paste it into Cloudflare as the secret named APP_KEY, then deploy. Keep it private.</div>
+      <div class="app-key-box">${escapeHtml(appKey)}</div>
+      <div class="choice-list filter-actions"><button class="choice-button is-wide is-apply" data-copy-key><b>Copy key</b></button><button class="choice-button is-wide" data-key-done><b>Done</b></button></div></div>`;
+    const close = () => { cover.remove(); resolve(); };
+    cover.addEventListener("click", async (event) => {
+      if (event.target.closest("[data-copy-key]")) {
+        try { await navigator.clipboard.writeText(appKey); showToast("Key copied. Paste it into Cloudflare."); } catch (error) { showToast("Hold the key to copy it."); }
+        return;
+      }
+      if (event.target.closest("[data-key-done]") || event.target === cover) close();
+    });
+    document.body.appendChild(cover);
+  });
+}
+
+// Checks the saved relay and says what it found, as a toast and on the Settings page.
+async function testRelayConnection() {
   const note = document.getElementById("refresh-note");
-  const address = prompt("Relay address (the https://...workers.dev link from Cloudflare)", localStorage.getItem(RELAY_ADDRESS_KEY) || "https://");
-  if (!address) return;
-  const typedKey = prompt("App key. Leave it empty to make a new one (then paste it into Cloudflare as the APP_KEY secret).");
-  if (typedKey === null) return;
-  const appKey = typedKey.trim() || makeAppKey();
-  if (!typedKey.trim()) prompt("Your new app key. Copy it now and paste it into Cloudflare as the secret named APP_KEY.", appKey);
-  const cleanAddress = address.trim().replace(/\/+$/, "");
-  localStorage.setItem(RELAY_ADDRESS_KEY, cleanAddress);
-  localStorage.setItem(RELAY_APP_KEY_KEY, appKey);
-  note.textContent = "Testing the connection...";
+  const say = (text) => { note.textContent = text; showToast(text); };
+  const address = localStorage.getItem(RELAY_ADDRESS_KEY), appKey = localStorage.getItem(RELAY_APP_KEY_KEY);
+  showToast("Testing the connection...");
   try {
-    const response = await fetch(cleanAddress + "/diag", { headers: { "x-finance-key": appKey } });
+    const response = await fetch(address + "/diag", { headers: { "x-finance-key": appKey } });
     const result = await response.json().catch(() => ({}));
-    if (response.status === 401) note.textContent = "The relay is there, but the app key does not match the APP_KEY secret in Cloudflare.";
-    else if (!response.ok) note.textContent = "The relay answered with a problem: " + (result.error || response.status) + ".";
-    else if (result.client_id_length !== 24 || result.secret_length < 20) note.textContent = "Connected, but the Plaid keys in Cloudflare look wrong or missing. Re-paste PLAID_CLIENT_ID and PLAID_SECRET.";
-    else note.textContent = "Connected and working (" + result.plaid_env + "). Open your relay address plus /link in Safari to link a bank.";
+    if (response.status === 401) say("The relay is there, but the app key does not match APP_KEY in Cloudflare.");
+    else if (!response.ok) say("The relay answered with a problem: " + (result.error || response.status) + ".");
+    else if (result.client_id_length !== 24 || result.secret_length < 20) say("Connected, but the Plaid keys in Cloudflare look wrong or missing.");
+    else say("Connected (" + result.plaid_env + "). Next: Link a bank in Set up.");
   } catch (error) {
-    note.textContent = "Could not reach that address. Check the link, and that ALLOWED_ORIGIN in Cloudflare is this site's address.";
+    say("Could not reach that address. Check it, and that ALLOWED_ORIGIN in Cloudflare is this site's address.");
   }
 }
 
