@@ -8,7 +8,7 @@ let calendarDaySelected = null; // "YYYY-MM-DD"; null = today
 const CALENDAR_KINDS = {
   pay: { label: "Payday", color: "#34d399", icon: "&#128176;" },
   bill: { label: "Bills", color: "#e6b85c", icon: "&#129534;" },
-  card: { label: "Card due", color: "#a78bfa", icon: "&#128179;" },
+  card: { label: "Card", color: "#a78bfa", icon: "&#128179;" },
   task: { label: "Tasks", color: "#5aa2ff", icon: "&#9989;" },
 };
 
@@ -83,14 +83,13 @@ function showCalendarPage(settings) {
   const legend = Object.entries(CALENDAR_KINDS).map(([kind, look]) => `<span><i style="--dot:${look.color}"></i>${look.label}</span>`).join("");
   page.dataset.calendar = "yes";
   page.innerHTML = `<div data-page-block="calendar"><div class="tile cal-tile">
-      <div class="cal-head"><button class="cal-arrow" data-cal-shift="-1" aria-label="Previous month">&#8249;</button>
-        <div class="cal-title"><b>${monthLabel(yearMonth)}</b><span>${payTotal ? `${dollars(payTotal)} in` : ""}${payTotal && billTotal ? " &middot; " : ""}${billTotal ? `${dollars(billTotal)} in bills` : ""}</span></div>
-        <button class="cal-arrow" data-cal-shift="1" aria-label="Next month">&#8250;</button></div>
-      ${yearMonth !== today.slice(0, 7) || selected !== today ? `<button class="cal-today" data-cal-today>Today</button>` : ""}
+      <div class="cal-head">
+        <div class="cal-title"><b>${monthLabel(yearMonth)}</b><span>${payTotal ? `<em class="positive">+${dollars(payTotal)}</em> pay` : ""}${payTotal && billTotal ? " &middot; " : ""}${billTotal ? `${dollars(billTotal)} bills` : ""}</span></div>
+        <div class="cal-nav">${yearMonth !== today.slice(0, 7) || selected !== today ? `<button class="cal-today" data-cal-today>Today</button>` : ""}<button class="cal-arrow" data-cal-shift="-1" aria-label="Previous month">&#8249;</button><button class="cal-arrow" data-cal-shift="1" aria-label="Next month">&#8250;</button></div></div>
       <div class="cal-weekdays">${["S", "M", "T", "W", "T", "F", "S"].map((letter) => `<span>${letter}</span>`).join("")}</div>
       <div class="cal-grid" id="cal-grid">${cells.join("")}</div>
-      <div class="cal-legend">${legend}</div></div>
-    ${calendarAgendaHtml(settings, selected, events[selected] || [])}</div>
+      <div class="cal-legend">${legend}</div>
+      ${calendarAgendaHtml(settings, selected, events[selected] || [])}</div></div>
     ${todoListBlocksHtml(settings, selected)}`;
 }
 
@@ -105,9 +104,8 @@ function calendarAgendaHtml(settings, date, dayEvents) {
     return `<div class="cal-event" style="--event-color:${look.color}"${event.bill ? ` data-cal-bill="${event.bill}"` : ""}><span class="cal-event-icon">${look.icon}</span><span class="cal-event-text"><b>${escapeHtml(event.title)}</b><em>${event.detail || ""}</em></span>${amount}</div>`;
   }).join("");
   const net = dayEvents.filter((event) => event.kind !== "task").reduce((sum, event) => sum + event.amount, 0);
-  return `<div class="cal-agenda"><div class="cal-agenda-head"><b>${dayTitle}</b>${net ? `<span class="${net > 0 ? "positive" : ""}">${net > 0 ? "+" : "&minus;"}${formatMoney(Math.abs(net))}</span>` : ""}</div>
-    ${rows || `<div class="cal-empty">Nothing on this day.</div>`}
-    <button class="add-dashed cal-add" data-add-task="${date}">+ Add task on ${date === todayText() ? "today" : shortMonthDay(date)}</button>
+  return `<div class="cal-agenda"><div class="cal-agenda-head"><b>${dayTitle}</b>${net ? `<span class="cal-net ${net > 0 ? "positive" : ""}">${net > 0 ? "+" : "&minus;"}${formatMoney(Math.abs(net))}</span>` : ""}<button class="cal-add" data-add-task="${date}">+ Task</button></div>
+    ${rows || `<div class="cal-empty">Nothing planned.</div>`}
     ${dayEvents.some((event) => event.bill) ? `<div class="small cal-hint">Tap a bill to change it or set this month's exact amount.</div>` : ""}</div>`;
 }
 

@@ -102,13 +102,52 @@ function retirePlanHtml(picture) {
     : `<input type="range" min="${Math.max(40, Math.ceil(picture.currentAge))}" max="75" step="1" value="${picture.retireAge}" data-retire-slider="retire_age">`;
   const perChips = [["paycheck", "a paycheck"], ["week", "a week"], ["month", "a month"]].map(([value, label]) => `<button class="${plan.per === value ? "is-on" : ""}" data-retire-per="${value}">${label}</button>`).join("");
   return `<div class="tile retire-plan"><div class="retire-head"><b>Play with it</b><span class="small">updates as you slide</span></div>
-    <div class="retire-control"><div class="retire-control-top"><span>You put in</span><span class="retire-mode"><button class="${plan.mode === "percent" ? "is-on" : ""}" data-retire-mode="percent">% of pay</button><button class="${plan.mode === "amount" ? "is-on" : ""}" data-retire-mode="amount">$ amount</button></span></div>
+    <div class="retire-control"><div class="retire-control-top"><span>You put in${plan.mode === "percent" && picture.salary.amount ? ` ${exactBubbleHtml("percent")}` : ""}</span><span class="retire-mode"><button class="${plan.mode === "percent" ? "is-on" : ""}" data-retire-mode="percent">% of pay</button><button class="${plan.mode === "amount" ? "is-on" : ""}" data-retire-mode="amount">$ amount</button></span></div>
       ${plan.mode === "percent"
         ? `<input type="range" min="0" max="25" step="0.5" value="${plan.percent}" data-retire-slider="percent"${picture.salary.amount ? "" : " disabled"}>`
         : `<div class="retire-amount"><span class="retire-dollar">$</span><input type="number" inputmode="decimal" value="${plan.amount}" data-retire-amount><span class="retire-per">${perChips}</span></div>`}
-      <div class="retire-readout" data-retire-read="putin"></div></div>
-    <div class="retire-control"><div class="retire-control-top"><span>Retire ${picture.currentAge === null ? "in" : "at"}</span></div>${ageSlider}<div class="retire-readout" data-retire-read="when"></div></div>
-    <div class="retire-control"><div class="retire-control-top"><span>Growth a year</span></div><input type="range" min="2" max="10" step="0.5" value="${plan.return_percent}" data-retire-slider="return_percent"><div class="retire-readout" data-retire-read="growth"></div></div></div>`;
+      <div class="retire-readout" data-retire-read="putin"></div>
+      <div data-retire-read="match">${retireMatchHtml(picture)}</div></div>
+    <div class="retire-control"><div class="retire-control-top"><span>Retire ${picture.currentAge === null ? "in" : "at"}</span>${exactBubbleHtml(picture.currentAge === null ? "retire_in_years" : "retire_age")}</div>${ageSlider}<div class="retire-readout" data-retire-read="when"></div></div>
+    <div class="retire-control"><div class="retire-control-top"><span>Growth a year</span>${exactBubbleHtml("return_percent")}</div><input type="range" min="2" max="10" step="0.5" value="${plan.return_percent}" data-retire-slider="return_percent"><div class="retire-readout" data-retire-read="growth"></div></div></div>`;
+}
+
+// A small "type it" bubble beside a slider, for an exact number.
+const RETIRE_EXACT = {
+  percent: { title: "You put in", label: "% of each paycheck", min: 0, max: 100, done: (value) => `Putting in ${value}% of pay.` },
+  retire_age: { title: "Retire at", label: "Age", min: 30, max: 90, whole: true, done: (value) => `Retiring at ${value}.` },
+  retire_in_years: { title: "Retire in", label: "Years from now", min: 1, max: 60, whole: true, done: (value) => `Retiring in ${value} years.` },
+  return_percent: { title: "Growth a year", label: "% a year", min: 0, max: 15, done: (value) => `Growth set to ${value}% a year.` },
+};
+function exactBubbleHtml(key) {
+  return `<button class="exact-bubble" data-retire-exact="${key}">&#9998; Type</button>`;
+}
+function typeRetireExact(key) {
+  const rule = RETIRE_EXACT[key];
+  const picture = retirementPicture(loadSettings());
+  const current = key === "retire_age" ? picture.retireAge : picture.plan[key];
+  let chosen = null;
+  openSetupItemSheet({
+    title: rule.title, icon: "&#9998;", accent: "#a78bfa", saveLabel: "Use it",
+    fields: [{ id: "value", label: `${rule.label} (${rule.min} to ${rule.max})`, isMoney: true, value: current ?? "" }],
+    save: (values) => {
+      if (!Number.isFinite(values.value) || values.value < rule.min || values.value > rule.max) return `Pick a number from ${rule.min} to ${rule.max}.`;
+      chosen = rule.whole ? Math.round(values.value) : Math.round(values.value * 10) / 10;
+      return "";
+    },
+  }, () => saveRetirementPlan({ [key]: chosen, ...(key === "percent" ? { mode: "percent" } : {}) }, rule.done(chosen)));
+}
+
+// What work adds. Always visible, so the match is never forgotten, and it says when part of the match is left on the table.
+function retireMatchHtml(picture) {
+  const { retirement, amounts, salary, checksPerYear } = picture;
+  if (!retirement.match_rate) return `<button class="retire-match is-empty" data-retire-edit="match">&#127873; <span>Does work match what you put in? <b>Add it</b></span></button>`;
+  const fullMatch = salary.amount > 0 ? retirementYearlyAmounts({ salary: salary.amount, checksPerYear, mode: "percent", percent: retirement.match_up_to, matchRate: retirement.match_rate, matchUpTo: retirement.match_up_to }).match : 0;
+  const missing = Math.max(0, Math.round(fullMatch - amounts.match));
+  const status = missing > 0
+    ? `<em class="is-loss">Put in ${retirement.match_up_to}% to get it all: you're missing ${retireDollars(missing)} a year</em>`
+    : `<em class="is-gain">You're getting the full match &#10003;</em>`;
+  return `<button class="retire-match" data-retire-edit="match">&#127873; <span>Work adds <b>${formatMoney(amounts.perCheckMatch)}</b> a paycheck \u00b7 <b>${retireDollars(amounts.match)}</b> a year${salary.amount > 0 ? status : ""}</span></button>`;
 }
 
 // The live words under each slider.
@@ -117,7 +156,7 @@ function retireReadouts(picture) {
   const putIn = !salary.amount && plan.mode === "percent"
     ? "Add your salary below to use % of pay"
     : `<b>${plan.mode === "percent" ? `${plan.percent}%` : `${retireDollars(plan.amount)} ${plan.per === "paycheck" ? "a paycheck" : `a ${plan.per}`}`}</b> · ${formatMoney(amounts.perCheckYou)} a paycheck${amounts.percentOfPay !== null && plan.mode === "amount" ? ` · ${amounts.percentOfPay}% of pay` : ""}${amounts.match > 0 ? ` <span class="positive">+ ${formatMoney(amounts.perCheckMatch)} from work</span>` : ""}`;
-  return { putin: putIn, when: `<b>${retireWhenText(picture)}</b> · ${Math.round(picture.months / 12)} years to go`, growth: `<b>${plan.return_percent}%</b> a year · 7% is about the long-run stock average after inflation, so amounts read roughly in today's dollars` };
+  return { match: retireMatchHtml(picture), putin: putIn, when: `<b>${retireWhenText(picture)}</b> · ${Math.round(picture.months / 12)} years to go`, growth: `<b>${plan.return_percent}%</b> a year · 7% is about the long-run stock average after inflation, so amounts read roughly in today's dollars` };
 }
 
 function retireNumbersHtml(picture) {
@@ -222,6 +261,8 @@ document.addEventListener("click", (event) => {
   if (goalShare) return saveRetirementPlan({ goal_share: Number(goalShare.dataset.retireGoalShare) }, `Goal: ${goalShare.dataset.retireGoalShare}% of your pay each year.`);
   if (usePercent) return saveRetirementPlan({ mode: "percent", percent: Math.min(25, Math.ceil(Number(usePercent.dataset.retireUsePercent) * 2) / 2) }, `Putting in ${usePercent.dataset.retireUsePercent}% of pay.`);
   if (edit) editRetirementDetail(edit.dataset.retireEdit);
+  const exact = event.target.closest("[data-retire-exact]");
+  if (exact) typeRetireExact(exact.dataset.retireExact);
 });
 
 // Tap a detail (or the setup nudge) to change it in the usual edit sheet.

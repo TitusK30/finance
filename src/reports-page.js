@@ -103,6 +103,27 @@ function accountsFoldHtml(summary) {
 }
 
 // ---- Retirement tools: play with your mix, pre-tax or Roth ----
+// A "type it" bubble next to a tool's chips, for an exact number. The tool's onTap passes the tap here.
+function exactToolChipHtml(key) {
+  return `<button class="exact-bubble" data-tool-exact="${key}">&#9998; Type</button>`;
+}
+function typeToolExact(event, state, redraw, rules) {
+  const bubble = event.target.closest("[data-tool-exact]");
+  if (!bubble) return false;
+  const key = bubble.dataset.toolExact;
+  const rule = rules[key];
+  let chosen = null;
+  openSetupItemSheet({
+    title: rule.title, icon: "&#9998;", accent: "#a78bfa", saveLabel: "Use it",
+    fields: [{ id: "value", label: `${rule.label} (${rule.min} to ${rule.max})`, isMoney: true, value: state[key] ?? "" }],
+    save: (values) => {
+      if (!Number.isFinite(values.value) || values.value < rule.min || values.value > rule.max) return `Pick a number from ${rule.min} to ${rule.max}.`;
+      chosen = Math.round(values.value);
+      return "";
+    },
+  }, () => { state[key] = chosen; redraw(); showToast(`${rule.title}: ${chosen}%.`); });
+  return true;
+}
 function retireToolsHtml() {
   return `<div class="retire-tools">${toolRowHtml(mixTool, loadSettings())}${toolRowHtml(rothTool, loadSettings())}</div>`;
 }
@@ -118,7 +139,7 @@ const mixTool = {
   teaser: () => `Now about <b>${currentStocksPercent()}% stocks</b>`,
   startState: () => ({ stocks: currentStocksPercent(), now: currentStocksPercent() }),
   controls: (settings, state) => plannerChips("stocks", [[state.now, "Yours now"], [40, "Careful 40"], [60, "Balanced 60"], [80, "Growth 80"], [100, "All in 100"]], state.stocks)
-    + `<div class="mix-slider"><span>Safer</span><input type="range" min="0" max="100" step="5" value="${state.stocks}" data-tool-input="stocks"><span>Growth</span></div>`,
+    + exactToolChipHtml("stocks") + `<div class="mix-slider"><span>Safer</span><input type="range" min="0" max="100" step="5" value="${state.stocks}" data-tool-input="stocks"><span>Growth</span></div>`,
   result: (settings, state) => {
     const stocks = Number(state.stocks);
     const picture = retirementPicture(settings);
@@ -137,9 +158,12 @@ const mixTool = {
         <div><span>Grows about</span><b>${chosen.returnPercent}% a year</b></div>
         <div><span>A bad year (like 2008)</span><b class="is-loss">\u2212${chosen.badYearPercent * -1}% \u2248 \u2212${retireDollars(badYearDrop)}</b></div>
       </div>${concentration}
-      <div class="small tool-note">Uses your balance, what you put in, and your retirement age from this tab. Stocks are assumed to grow ${MIX_BUCKETS.growth.returnPercent}% a year and bonds and cash ${MIX_BUCKETS.safer.returnPercent}%, from long-run history. Real years swing a lot. Not financial advice.</div>`;
+      ${picture.amounts.match > 0 ? `<div class="small tool-note">&#127873; Includes the ${retireDollars(picture.amounts.match)} a year work adds.</div>` : ""}
+      <div class="small tool-note">Uses your balance, what you and work put in, and your retirement age from this tab. Stocks are assumed to grow ${MIX_BUCKETS.growth.returnPercent}% a year and bonds and cash ${MIX_BUCKETS.safer.returnPercent}%, from long-run history. Real years swing a lot. Not financial advice.</div>`;
   },
 };
+
+mixTool.onTap = (event, settings, state, redraw) => typeToolExact(event, state, redraw, { stocks: { title: "Growth share", label: "% in stocks", min: 0, max: 100 } });
 
 const TAX_RATE_CHOICES = [[10, "10%"], [12, "12%"], [22, "22%"], [24, "24%"], [32, "32%"], [35, "35%"]];
 
@@ -152,8 +176,8 @@ const rothTool = {
     const startPercent = picture.amounts.percentOfPay || (picture.plan.mode !== "amount" && picture.plan.percent) || 6;
     return { percent: Math.round(startPercent), yearly: Math.round(picture.amounts.you) || 6000, years: Math.max(1, Math.round(picture.months / 12)) || 30, returnPercent: picture.plan.return_percent || 7, taxNow: 22, taxLater: 12 };
   },
-  controls: (settings, state) => `<div class="tool-section-title">Your tax rate now</div>${plannerChips("taxNow", TAX_RATE_CHOICES, state.taxNow)}
-    <div class="tool-section-title">Your tax rate in retirement (a guess)</div>${plannerChips("taxLater", TAX_RATE_CHOICES, state.taxLater)}
+  controls: (settings, state) => `<div class="tool-section-title">Your tax rate now</div>${plannerChips("taxNow", TAX_RATE_CHOICES, state.taxNow)}${exactToolChipHtml("taxNow")}
+    <div class="tool-section-title">Your tax rate in retirement (a guess)</div>${plannerChips("taxLater", TAX_RATE_CHOICES, state.taxLater)}${exactToolChipHtml("taxLater")}
     ${rothContributionControlsHtml(settings, state)}`,
   result: (settings, state) => {
     const paycheck = rothPaycheckAmounts(settings, state);
@@ -172,6 +196,12 @@ const rothTool = {
   },
 };
 
+rothTool.onTap = (event, settings, state, redraw) => typeToolExact(event, state, redraw, {
+  percent: { title: "Of each paycheck", label: "% of pay", min: 1, max: 100 },
+  taxNow: { title: "Tax rate now", label: "% tax", min: 0, max: 50 },
+  taxLater: { title: "Tax rate in retirement", label: "% tax", min: 0, max: 50 },
+});
+
 // A % of each paycheck when your salary is known (About you on this tab); otherwise a yearly amount to type.
 function rothPaycheckAmounts(settings, state) {
   const picture = retirementPicture(settings);
@@ -184,7 +214,7 @@ function rothContributionControlsHtml(settings, state) {
     return `<div class="tool-section-title">From your paycheck a year</div><div class="add-pay-money roth-yearly"><i>$</i><input type="number" inputmode="decimal" value="${state.yearly}" data-tool-input="yearly"></div>
       <div class="small tool-note">Add your salary under About you on this tab to use a % of each paycheck instead.</div>`;
   }
-  return `<div class="tool-section-title">Of each paycheck</div>${plannerChips("percent", [[3, "3%"], [6, "6%"], [10, "10%"], [15, "15%"]], state.percent)}
+  return `<div class="tool-section-title">Of each paycheck</div>${plannerChips("percent", [[3, "3%"], [6, "6%"], [10, "10%"], [15, "15%"]], state.percent)}${exactToolChipHtml("percent")}
     <div class="mix-slider"><span>1%</span><input type="range" min="1" max="30" step="1" value="${state.percent}" data-tool-input="percent"><span>30%</span></div>`;
 }
 

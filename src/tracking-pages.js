@@ -214,29 +214,32 @@ const URGENCY_WORDS = { overdue: "overdue", soon: "due soon", upcoming: "coming 
 // One task tile (Calendar tab): tick it off, tap the date to change it, hold to edit, swipe to delete.
 function todoTileHtml(item, today = todayText()) {
   const { level, daysLeft } = item.done ? { level: "done", daysLeft: null } : dueUrgency(item.due_date, today);
-  const countdown = daysLeft === null ? "" : daysLeft < 0 ? `${-daysLeft} days overdue` : daysLeft === 0 ? "due today" : `${daysLeft} days left`;
-  return `<div class="tile todo-tile todo-${level}" data-item-hold="todo:${item.position}">
+  const when = item.done ? "" : daysLeft === null ? "" : daysLeft < 0 ? `${-daysLeft}d late` : daysLeft === 0 ? "Today" : daysLeft === 1 ? "Tomorrow" : daysLeft <= 7 ? `${daysLeft} days` : shortMonthDay(item.due_date);
+  return `<div class="todo-tile todo-row swipe-item todo-${level}" data-item-hold="todo:${item.position}">
       <button class="todo-check ${item.done ? "is-done" : ""}" data-toggle-todo="${item.position}" aria-label="${item.done ? "Mark not done" : "Mark done"}"><span>&#10003;</span></button>
       <div class="todo-body"><b class="todo-name ${item.done ? "todo-finished" : ""}">${escapeHtml(item.name)}</b>
-        <div class="todo-meta"><span class="todo-date editable" data-todo-date="${item.position}">${item.due_date ? formatDate(item.due_date) : "Tap to set a date"}</span>
-          ${item.done ? `<span class="todo-pill">done</span>` : countdown ? `<span class="todo-pill">${countdown}</span>` : ""}</div></div>
+        <span class="todo-date" data-todo-date="${item.position}">${item.due_date ? formatDate(item.due_date) : "Add a date"}</span></div>
+      ${when ? `<span class="todo-when">${when}</span>` : ""}
       <button class="remove-link" data-remove-todo="${item.position}">remove</button></div>`;
 }
 
-// The task list under the calendar: a count, the color key (with counts), open tasks, a folded Done list and + Add task.
+// The task list under the calendar: one short colour key line, open tasks in one card, a folded Done list and + Add task.
 function todoListBlocksHtml(settings, selectedDate) {
   const today = todayText();
-  const counts = { soon: 0, upcoming: 0, later: 0, none: 0, done: 0 };
+  const counts = { soon: 0, upcoming: 0, later: 0, none: 0 };
   const items = sortedTodoItems(settings.todo_items);
-  for (const item of items) counts[item.done ? "done" : { overdue: "soon" }[dueUrgency(item.due_date, today).level] || dueUrgency(item.due_date, today).level] += 1;
-  const openTiles = items.filter((item) => !item.done).map((item) => todoTileHtml(item, today)).join("");
+  for (const item of items.filter((entry) => !entry.done)) {
+    const level = dueUrgency(item.due_date, today).level;
+    counts[level === "overdue" ? "soon" : level] += 1;
+  }
+  const openRows = items.filter((item) => !item.done).map((item) => todoTileHtml(item, today)).join("");
   const doneItems = items.filter((item) => item.done);
   const openCount = items.length - doneItems.length;
-  const keyChip = (dotClass, count, label) => `<span class="legend-pill${count ? "" : " is-zero"}"><span class="dot ${dotClass}"></span><b>${count}</b> ${label}</span>`;
-  return `<div class="small legend todo-key" data-page-block="key">${keyChip("todo-dot-soon", counts.soon, "within 7 days or overdue")}${keyChip("todo-dot-upcoming", counts.upcoming, "within 30 days")}${keyChip("todo-dot-later", counts.later, "later")}${counts.none ? keyChip("todo-dot-none", counts.none, "no date") : ""}</div>
-    <div data-page-block="list"><div class="todo-head"><h2>Tasks</h2><span class="todo-count">${openCount ? `${openCount} open` : "All clear &#10024;"}${doneItems.length ? ` &middot; ${doneItems.length} done` : ""}</span></div>
-    ${openTiles || `<div class="tile small todo-empty">Nothing to do. Add something below.</div>`}
-    ${doneItems.length ? `<details class="todo-done-list"${todoDoneOpen ? " open" : ""}><summary>Done <b>${doneItems.length}</b></summary>${doneItems.map((item) => todoTileHtml(item, today)).join("")}</details>` : ""}
+  const keyChip = (level, count, label) => `<span class="todo-key-chip todo-${level}${count ? "" : " is-zero"}"><i></i>${label} <b>${count}</b></span>`;
+  return `<div class="todo-key" data-page-block="key">${keyChip("soon", counts.soon, "This week")}${keyChip("upcoming", counts.upcoming, "This month")}${keyChip("later", counts.later, "Later")}${counts.none ? keyChip("none", counts.none, "No date") : ""}</div>
+    <div data-page-block="list"><div class="todo-head"><h2>Tasks</h2><span class="todo-count">${openCount ? `${openCount} open` : "All clear &#10024;"}</span></div>
+    ${openRows ? `<div class="todo-group">${openRows}</div>` : `<div class="tile small todo-empty">Nothing to do. Add something below.</div>`}
+    ${doneItems.length ? `<details class="todo-done-list"${todoDoneOpen ? " open" : ""}><summary>Done <b>${doneItems.length}</b></summary><div class="todo-group">${doneItems.map((item) => todoTileHtml(item, today)).join("")}</div></details>` : ""}
     <button class="add-dashed" data-add-task="">+ Add task</button></div>`;
 }
 let todoDoneOpen = false; // the Done list stays open or closed while you use the page
