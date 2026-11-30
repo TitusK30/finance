@@ -110,29 +110,35 @@ if (typeof document !== "undefined") {
     appIsLocked = false;
   }
 
+  // A toast instead of a blocking pop-up, and Settings shows the new PIN state right away.
+  const say = (text) => {
+    if (typeof showToast === "function") showToast(text); else alert(text);
+    if (typeof showSettingsSummary === "function") showSettingsSummary();
+  };
+
   async function setOrChangePin() {
     if (readSavedPin()) {
       const currentPin = await askForPin("Enter your current PIN", true);
       if (currentPin === null) return;
-      if (!(await pinIsCorrect(currentPin))) return alert("That is not your current PIN.");
+      if (!(await pinIsCorrect(currentPin))) return say("That is not your current PIN.");
     }
     const firstEntry = await askForPin("Choose a new 4-digit PIN", true);
     if (firstEntry === null) return;
     const secondEntry = await askForPin("Type it again to confirm", true);
     if (secondEntry === null) return;
-    if (firstEntry !== secondEntry) return alert("The two PINs did not match. Nothing changed.");
+    if (firstEntry !== secondEntry) return say("The two PINs did not match. Nothing changed.");
     const salt = crypto.randomUUID();
     localStorage.setItem(PIN_STORAGE_KEY, JSON.stringify({ salt, hash: await hashPin(firstEntry, salt) }));
-    alert("PIN is set. The app asks for it when you open it.");
+    say("PIN is set. The app asks for it when you open it.");
   }
 
   async function removePin() {
-    if (!readSavedPin()) return alert("There is no PIN set.");
+    if (!readSavedPin()) return say("There is no PIN set.");
     const currentPin = await askForPin("Enter your PIN to remove it", true);
     if (currentPin === null) return;
-    if (!(await pinIsCorrect(currentPin))) return alert("Wrong PIN. It was not removed.");
+    if (!(await pinIsCorrect(currentPin))) return say("Wrong PIN. It was not removed.");
     localStorage.removeItem(PIN_STORAGE_KEY);
-    alert("PIN removed.");
+    say("PIN removed.");
   }
 
   let leftTheAppAt = 0;

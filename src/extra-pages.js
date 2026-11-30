@@ -52,6 +52,7 @@ function showPage(pageName) {
   document.getElementById("page-title").textContent = pageName === "home" ? "Finance OS" : tabLabel;
   setMenuOpen(false);
   window.scrollTo(0, 0);
+  if (pageName === "settings" && typeof showSettingsSummary === "function") showSettingsSummary();
 }
 
 function setMenuOpen(shouldBeOpen) {

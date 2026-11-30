@@ -486,16 +486,15 @@ function showStartHere(settings) {
   const missing = essentials.filter((item) => !item.done);
   const doneCount = essentials.length - missing.length;
   const box = document.getElementById("start-here");
-  const requiredMissing = missing.filter((item) => item.key !== "relay"); // the optional bank link never keeps this card up by itself
-  box.hidden = !requiredMissing.length || localStorage.getItem(HIDE_START_HERE_KEY) === "yes";
+  box.hidden = !missing.length || localStorage.getItem(HIDE_START_HERE_KEY) === "yes";
   box.className = "tile start-here swipe-item";
-  box.innerHTML = `<div class="start-here-head">${progressRingHtml(doneCount, essentials.length)}<span><b>Finish setting up</b><em>${missing.length === 1 ? "One thing left" : `${missing.length} quick things left`}</em></span></div>
+  box.innerHTML = `<div class="start-here-head">${progressRingHtml(doneCount, essentials.length)}<span><b>Finish setting up</b><em>${missing.length === 1 ? "One thing left" : `${missing.length} quick things left`}</em></span><button class="start-here-close" data-close-start-here>Hide</button></div>
     ${missing.map((item) => `<button class="start-here-row" data-setup-open="${item.key}"><span>${item.icon}</span><b>${item.title}</b></button>`).join("")}
     <button class="start-here-hide" data-hide-start-here data-swipe-label="Hide"></button>`;
 }
 
 document.addEventListener("click", (event) => {
-  if (event.target.closest("[data-hide-start-here]")) {
+  if (event.target.closest("[data-hide-start-here], [data-close-start-here]")) {
     localStorage.setItem(HIDE_START_HERE_KEY, "yes");
     document.getElementById("start-here").hidden = true;
     showToast("Hidden. Set up has the same list.");
@@ -618,6 +617,8 @@ document.getElementById("update-app-button").addEventListener("click", () => {
 // The relay's app key and the PIN are never in it, so the file is safe to keep in Files or iCloud.
 document.getElementById("export-backup-button").addEventListener("click", () => {
   if (!localStorage.getItem(STORAGE_KEY)) { showDataNote("Nothing to back up yet."); return; }
+  localStorage.setItem(LAST_BACKUP_KEY, String(Date.now()));
+  setTimeout(showSettingsSummary, 0);
   const storedEntries = {};
   for (let position = 0; position < localStorage.length; position++) {
     const key = localStorage.key(position);
@@ -925,8 +926,10 @@ async function openLinkedLogins() {
 }
 
 document.getElementById("linked-logins-button").addEventListener("click", openLinkedLogins);
-const liveBalancesLabel = document.getElementById("live-balances-label");
-function showLiveBalancesLabel() { liveBalancesLabel.textContent = "Live balances every refresh: " + (alwaysLiveBalances() ? "On" : "Off"); }
+function showLiveBalancesLabel() {
+  document.getElementById("settings-live-value").textContent = alwaysLiveBalances() ? "Every refresh" : "First refresh each day";
+  document.getElementById("settings-live-switch").classList.toggle("is-on", alwaysLiveBalances());
+}
 showLiveBalancesLabel();
 document.getElementById("live-balances-button").addEventListener("click", () => {
   localStorage.setItem(ALWAYS_LIVE_BALANCES_KEY, alwaysLiveBalances() ? "off" : "on");
@@ -972,3 +975,59 @@ function refreshIfStale() {
 }
 document.addEventListener("visibilitychange", refreshIfStale);
 refreshIfStale();
+
+// ---- Settings at a glance: the status pills up top and the small grey value under each row. Filled each time Settings opens.
+const LAST_BACKUP_KEY = "finance_os_last_backup_ms";
+
+function shortDateFromMs(milliseconds) {
+  return new Date(milliseconds).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+function showSettingsSummary() {
+  const settings = loadSettings();
+  const setValue = (id, text) => { const element = document.getElementById(id); if (element) element.textContent = text; };
+  const relayAddress = localStorage.getItem(RELAY_ADDRESS_KEY);
+  const lastRefresh = Number(localStorage.getItem(LAST_REFRESH_KEY) || 0);
+  const lastBackup = Number(localStorage.getItem(LAST_BACKUP_KEY) || 0);
+  const pinIsOn = Boolean(localStorage.getItem("finance_os_pin"));
+  const daysSinceBackup = lastBackup ? Math.floor((Date.now() - lastBackup) / 86400000) : null;
+  const pills = [
+    ["&#127974;", relayAddress ? (lastRefresh ? `Bank · ${minutesAgoText((Date.now() - lastRefresh) / 60000)}` : "Bank connected") : "Bank not linked", relayAddress ? "good" : "quiet", "connect-relay-button"],
+    ["&#128230;", lastBackup ? `Backed up ${daysSinceBackup === 0 ? "today" : shortDateFromMs(lastBackup)}` : "No backup yet", lastBackup && daysSinceBackup < 30 ? "good" : "warn", "export-backup-button"],
+    ["&#128274;", pinIsOn ? "PIN on" : "No PIN", pinIsOn ? "good" : "quiet", "set-pin-button"],
+  ];
+  document.getElementById("settings-status").innerHTML = `<b class="settings-status-title">At a glance</b><div class="settings-pills">${pills.map(([icon, text, tone, target]) => `<button class="settings-pill is-${tone}" data-settings-jump="${target}"><span>${icon}</span>${text}</button>`).join("")}</div>`;
+  setValue("settings-refresh-value", !relayAddress ? "Connect a relay first" : lastRefresh ? `Last ${minutesAgoText((Date.now() - lastRefresh) / 60000)}` : "Not refreshed yet");
+  setValue("settings-relay-value", relayAddress ? "Connected" : "Not connected · optional");
+  for (const bankOnlyRow of document.querySelectorAll("#page-settings .needs-relay")) bankOnlyRow.hidden = !relayAddress; // refresh, logins and live balances wait for a relay
+  showLiveBalancesLabel();
+  if (settings) {
+    const essentials = setupEssentials(settings);
+    const doneCount = essentials.filter((item) => item.done).length;
+    setValue("settings-setup-value", doneCount === essentials.length ? "All basics done" : `${doneCount} of ${essentials.length} basics done`);
+    const theme = settings.theme || {};
+    setValue("settings-theme-value", `${({ dark: "Dark", light: "Light", auto: "Matches your phone" })[theme.mode] || "Dark"} · ${theme.style === "classic" ? "Classic" : "Playful"}`);
+    setValue("settings-menu-value", settings.hidden_tabs.length ? `${plural(settings.hidden_tabs.length, "tab")} hidden` : "All tabs shown");
+    const kindsOn = Object.values(notificationPrefs(settings).kinds).filter((kind) => kind.on).length;
+    setValue("settings-alerts-value", `${kindsOn} of ${Object.keys(ALERT_KINDS).length} alerts on`);
+  } else {
+    for (const id of ["settings-setup-value", "settings-theme-value", "settings-menu-value", "settings-alerts-value"]) setValue(id, "Start set-up first");
+  }
+  setValue("settings-pin-title", pinIsOn ? "Change PIN" : "Set a PIN");
+  setValue("settings-pin-value", pinIsOn ? "Asked each time the app opens" : "Keep the app private on this phone");
+  document.getElementById("remove-pin-button").hidden = !pinIsOn;
+  setValue("settings-backup-value", lastBackup ? `Last ${shortDateFromMs(lastBackup)}${daysSinceBackup >= 30 ? " · time for a new one" : ""}` : "Save one file to Files or iCloud");
+  const versionTag = ((document.querySelector('script[src*="app.js"]') || {}).src || "").split("v=")[1] || "";
+  setValue("settings-version-value", versionTag ? `Get the newest files · ${versionTag}` : "Get the newest files");
+}
+
+// A status pill jumps to its row and gives it a short glow.
+document.addEventListener("click", (event) => {
+  const pill = event.target.closest("[data-settings-jump]");
+  if (!pill) return;
+  const row = document.getElementById(pill.dataset.settingsJump);
+  row.scrollIntoView({ behavior: "smooth", block: "center" });
+  row.classList.remove("is-glowing");
+  void row.offsetWidth;
+  row.classList.add("is-glowing");
+});

@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="apple-touch-icon" href="icon.png">
   <title>Finance OS</title>
-  <link rel="stylesheet" href="src/style.css?v=20261130p">
+  <link rel="stylesheet" href="src/style.css?v=20261130q">
   <script>
     // Theme first, so the page never flashes the wrong colors (themes.js keeps it in step after this).
     try {
@@ -28,7 +28,7 @@
     <div id="lock-pad"></div>
     <button id="lock-side-button" style="visibility:hidden"></button>
   </div>
-  <script src="src/lock.js?v=20261130p"></script>
+  <script src="src/lock.js?v=20261130q"></script>
   <header id="top-bar"><button id="menu-button" aria-label="Menu">&#9776;</button><h1 id="page-title">Finance OS</h1><button id="alerts-button" aria-label="Alerts"><span class="bell-glyph">&#128276;</span><span id="alerts-count" hidden></span></button><button id="apply-top-button" hidden>Apply</button><button id="refresh-top-button" aria-label="Refresh balances">&#8635;</button></header>
   <div id="pull-indicator" hidden></div>
   <div id="menu-overlay" hidden></div>
@@ -133,46 +133,70 @@
   <div id="page-hsa" hidden></div>
   <div id="page-retire" hidden></div>
   <div id="page-settings" hidden>
-    <h2>Data</h2>
-    <div class="list-group settings-group">
-      <label class="list-row"><span class="row-icon" style="--row-color:#5aa2ff">&#128194;</span><span class="row-label">Load settings file</span>
-        <input id="settings-file-input" type="file" accept=".json" hidden>
-      </label>
-      <button class="list-row" id="open-setup-button"><span class="row-icon" style="--row-color:#a78bfa">&#9881;&#65039;</span><span class="row-label">Set up</span></button>
-      <button class="list-row" id="export-backup-button"><span class="row-icon" style="--row-color:#4ade80">&#128230;</span><span class="row-label">Back up everything</span></button>
-      <label class="list-row"><span class="row-icon" style="--row-color:#fb923c">&#9851;&#65039;</span><span class="row-label">Restore everything</span>
-        <input id="full-backup-file-input" type="file" accept=".json" hidden>
-      </label>
-      <button class="list-row" id="export-history-button"><span class="row-icon" style="--row-color:#2dd4bf">&#128190;</span><span class="row-label">Back up spending history</span></button>
-      <label class="list-row"><span class="row-icon" style="--row-color:#fb923c">&#9851;&#65039;</span><span class="row-label">Restore spending history</span>
-        <input id="history-file-input" type="file" accept=".json" hidden>
-      </label>
-      <button class="list-row" id="update-app-button"><span class="row-icon" style="--row-color:#f472b6">&#128259;</span><span class="row-label">Update app</span></button>
-    </div>
-    <p id="data-note" class="settings-note small"></p>
-    <h2>Make it yours</h2>
-    <div class="list-group settings-group">
-      <button class="list-row" id="theme-button"><span class="row-icon" style="--row-color:#f472b6">&#127912;</span><span class="row-label">Theme</span></button>
-      <button class="list-row" id="notification-center-button"><span class="row-icon" style="--row-color:#fbbf24">&#128276;</span><span class="row-label">Notifications</span></button>
-      <button class="list-row" id="menu-pages-button"><span class="row-icon" style="--row-color:#a78bfa">&#129517;</span><span class="row-label">Menu and pages</span></button>
-    </div>
-    <p class="settings-note small">Shortcuts: hold the title at the top for Theme; hold a menu item to rename, move or hide it; every page has Customize at the bottom; hold an alert to change it.</p>
-    <h2>Bank connection</h2>
-    <p class="small">Optional. Live balances need a free relay; the README walks through it. Without it, type your balances in Set up.</p>
-    <div class="list-group settings-group">
-      <button class="list-row" id="refresh-button"><span class="row-icon" style="--row-color:#5aa2ff">&#127974;</span><span class="row-label">Refresh balances</span></button>
-      <button class="list-row" id="connect-relay-button"><span class="row-icon" style="--row-color:#4ade80">&#128279;</span><span class="row-label">Connect to relay</span></button>
-      <button class="list-row" id="live-balances-button"><span class="row-icon" style="--row-color:#5aa2ff">&#9889;</span><span class="row-label" id="live-balances-label">Live balances every refresh</span></button>
-      <button class="list-row" id="linked-logins-button"><span class="row-icon" style="--row-color:#2dd4bf">&#127974;</span><span class="row-label">Linked bank logins</span></button>
-      <button class="list-row" id="show-accounts-button"><span class="row-icon" style="--row-color:#4ade80">&#128269;</span><span class="row-label">Show linked accounts</span></button>
-      <button class="list-row" id="undo-refresh-button"><span class="row-icon" style="--row-color:#fbbf24">&#8617;&#65039;</span><span class="row-label">Undo last refresh</span></button>
+    <div class="tile settings-hero"><div class="settings-status" id="settings-status"></div></div>
+
+    <h3 class="setup-group-title">Bank link</h3>
+    <div class="setup-group">
+      <button class="setup-row needs-relay" id="refresh-button" style="--row-color:#5aa2ff"><span class="row-icon">&#8635;</span><span class="setup-row-text"><b>Refresh now</b><span id="settings-refresh-value"></span></span></button>
+      <button class="setup-row" id="connect-relay-button" style="--row-color:#4ade80"><span class="row-icon">&#128279;</span><span class="setup-row-text"><b>Relay</b><span id="settings-relay-value"></span></span></button>
+      <button class="setup-row needs-relay" data-setup-open="linkbank" style="--row-color:#5aa2ff"><span class="row-icon">&#127974;</span><span class="setup-row-text"><b>Link a bank</b><span>Add a bank, card or retirement login</span></span></button>
+      <button class="setup-row needs-relay" id="linked-logins-button" style="--row-color:#2dd4bf"><span class="row-icon">&#128273;</span><span class="setup-row-text"><b>Linked logins</b><span>See them, swipe to remove one</span></span></button>
+      <button class="setup-row needs-relay has-switch" id="live-balances-button" style="--row-color:#fbbf24"><span class="row-icon">&#9889;</span><span class="setup-row-text"><b id="live-balances-label">Live balances</b><span id="settings-live-value"></span></span><i class="settings-switch" id="settings-live-switch"></i></button>
+      <details class="setup-list needs-relay" data-setup-section="settingsbank" style="--row-color:#94a3b8"><summary class="setup-row is-list"><span class="row-icon">&#128295;</span><span class="setup-row-text"><b>More</b><span>Check accounts, undo a refresh</span></span></summary>
+        <div class="setup-list-body">
+          <button class="settings-sub-row" id="show-accounts-button"><span>&#128269;</span><b>Show linked accounts</b></button>
+          <button class="settings-sub-row" id="undo-refresh-button"><span>&#8617;&#65039;</span><b>Undo last refresh</b></button>
+        </div></details>
     </div>
     <p id="refresh-note" class="settings-note small"></p>
-    <h2>Security</h2>
-    <div class="list-group settings-group">
-      <button class="list-row" id="set-pin-button"><span class="row-icon" style="--row-color:#5aa2ff">&#128274;</span><span class="row-label">Set / change PIN</span></button>
-      <button class="list-row danger-row" id="remove-pin-button"><span class="row-icon" style="--row-color:#ff6b6b">&#128275;</span><span class="row-label">Remove PIN</span></button>
+
+    <h3 class="setup-group-title">Your set-up</h3>
+    <div class="setup-group">
+      <button class="setup-row" id="open-setup-button" style="--row-color:#a78bfa"><span class="row-icon">&#9881;&#65039;</span><span class="setup-row-text"><b>Set up</b><span id="settings-setup-value"></span></span></button>
+      <button class="setup-row" data-setup-open="guided" style="--row-color:#4ade80"><span class="row-icon">&#129517;</span><span class="setup-row-text"><b>Guided set-up</b><span>Ten short questions, keeps what you have</span></span></button>
     </div>
+
+    <h3 class="setup-group-title">Look and feel</h3>
+    <div class="setup-group">
+      <button class="setup-row" id="theme-button" style="--row-color:#f472b6"><span class="row-icon">&#127912;</span><span class="setup-row-text"><b>Theme</b><span id="settings-theme-value"></span></span></button>
+      <button class="setup-row" id="menu-pages-button" style="--row-color:#a78bfa"><span class="row-icon">&#128209;</span><span class="setup-row-text"><b>Menu and pages</b><span id="settings-menu-value"></span></span></button>
+      <button class="setup-row" id="notification-center-button" style="--row-color:#fbbf24"><span class="row-icon">&#128276;</span><span class="setup-row-text"><b>Notifications</b><span id="settings-alerts-value"></span></span></button>
+      <details class="setup-list" data-setup-section="settingstips" style="--row-color:#94a3b8"><summary class="setup-row is-list"><span class="row-icon">&#128161;</span><span class="setup-row-text"><b>Shortcuts</b><span>Hold, drag and swipe tricks</span></span></summary>
+        <div class="setup-list-body settings-tips">
+          <div><b>Hold the page title</b><span>Theme</span></div>
+          <div><b>Hold a menu tab</b><span>Rename, move or hide it</span></div>
+          <div><b>Customize at the bottom</b><span>Move or hide blocks on any page</span></div>
+          <div><b>Hold almost anything</b><span>Edit it</span></div>
+          <div><b>Swipe a row left</b><span>Delete it</span></div>
+          <div><b>Pull down on Home</b><span>Refresh from your bank</span></div>
+        </div></details>
+    </div>
+
+    <h3 class="setup-group-title">Lock</h3>
+    <div class="setup-group">
+      <button class="setup-row" id="set-pin-button" style="--row-color:#5aa2ff"><span class="row-icon">&#128274;</span><span class="setup-row-text"><b id="settings-pin-title">PIN</b><span id="settings-pin-value"></span></span></button>
+      <button class="setup-row is-danger" id="remove-pin-button" style="--row-color:#ff6b6b"><span class="row-icon">&#128275;</span><span class="setup-row-text"><b>Remove PIN</b><span>Open the app without a PIN</span></span></button>
+    </div>
+
+    <h3 class="setup-group-title">Backups</h3>
+    <div class="setup-group">
+      <button class="setup-row" id="export-backup-button" style="--row-color:#4ade80"><span class="row-icon">&#128230;</span><span class="setup-row-text"><b>Back up everything</b><span id="settings-backup-value"></span></span></button>
+      <label class="setup-row" style="--row-color:#fb923c"><span class="row-icon">&#9851;&#65039;</span><span class="setup-row-text"><b>Restore everything</b><span>From a backup file</span></span><input id="full-backup-file-input" type="file" accept=".json" hidden></label>
+      <details class="setup-list" data-setup-section="settingsbackups" style="--row-color:#94a3b8"><summary class="setup-row is-list"><span class="row-icon">&#128451;&#65039;</span><span class="setup-row-text"><b>More backup options</b><span>Spending history, settings file</span></span></summary>
+        <div class="setup-list-body">
+          <button class="settings-sub-row" id="export-history-button"><span>&#128190;</span><b>Back up spending history</b></button>
+          <label class="settings-sub-row"><span>&#9851;&#65039;</span><b>Restore spending history</b><input id="history-file-input" type="file" accept=".json" hidden></label>
+          <label class="settings-sub-row"><span>&#128194;</span><b>Load a settings file</b><input id="settings-file-input" type="file" accept=".json" hidden></label>
+        </div></details>
+    </div>
+    <p id="data-note" class="settings-note small"></p>
+
+    <h3 class="setup-group-title">App</h3>
+    <div class="setup-group">
+      <button class="setup-row" id="update-app-button" style="--row-color:#f472b6"><span class="row-icon">&#128259;</span><span class="setup-row-text"><b>Update app</b><span id="settings-version-value"></span></span></button>
+      <a class="setup-row" href="guide.html" target="_blank" style="--row-color:#38bdf8"><span class="row-icon">&#128214;</span><span class="setup-row-text"><b>Set-up guide</b><span>Relay, bank link and sharing, step by step</span></span></a>
+    </div>
+    <p class="settings-footer small">Everything stays on this phone. Not financial advice.</p>
   </div>
   <div id="page-todo" hidden></div>
   <div id="page-spending" hidden></div>
@@ -226,37 +250,37 @@
     <button id="tab-settings" data-title="Settings"><span class="menu-icon">⚙️</span>Settings</button>
   </nav>
 
-  <script src="src/data-safety.js?v=20261130p"></script>
-  <script src="src/reports.js?v=20261130p"></script>
-  <script src="src/forecast.js?v=20261130p"></script>
-  <script src="src/summaries.js?v=20261130p"></script>
-  <script src="src/spending.js?v=20261130p"></script>
-  <script src="src/spending-tools.js?v=20261130p"></script>
-  <script src="src/plaid-sync.js?v=20261130p"></script>
-  <script src="src/loan.js?v=20261130p"></script>
-  <script src="src/planner-tools.js?v=20261130p"></script>
-  <script src="src/card-catalog.js?v=20261130p"></script>
-  <script src="src/alerts.js?v=20261130p"></script>
-  <script src="src/retirement.js?v=20261130p"></script>
-  <script src="src/bills.js?v=20261130p"></script>
-  <script src="src/spending-page.js?v=20261130p"></script>
-  <script src="src/spending-extras.js?v=20261130p"></script>
-  <script src="src/tracking.js?v=20261130p"></script>
-  <script src="src/tracking-pages.js?v=20261130p"></script>
-  <script src="src/extra-pages.js?v=20261130p"></script>
-  <script src="src/loans-page.js?v=20261130p"></script>
-  <script src="src/planner-page.js?v=20261130p"></script>
-  <script src="src/card-playbook-page.js?v=20261130p"></script>
-  <script src="src/retirement-page.js?v=20261130p"></script>
-  <script src="src/budget-page.js?v=20261130p"></script>
-  <script src="src/earnings-page.js?v=20261130p"></script>
-  <script src="src/calendar-page.js?v=20261130p"></script>
-  <script src="src/reports-page.js?v=20261130p"></script>
-  <script src="src/gestures.js?v=20261130p"></script>
-  <script src="src/setup-page.js?v=20261130p"></script>
-  <script src="src/menu-and-pages.js?v=20261130p"></script>
-  <script src="src/alerts-page.js?v=20261130p"></script>
-  <script src="src/themes.js?v=20261130p"></script>
-  <script src="src/app.js?v=20261130p"></script>
+  <script src="src/data-safety.js?v=20261130q"></script>
+  <script src="src/reports.js?v=20261130q"></script>
+  <script src="src/forecast.js?v=20261130q"></script>
+  <script src="src/summaries.js?v=20261130q"></script>
+  <script src="src/spending.js?v=20261130q"></script>
+  <script src="src/spending-tools.js?v=20261130q"></script>
+  <script src="src/plaid-sync.js?v=20261130q"></script>
+  <script src="src/loan.js?v=20261130q"></script>
+  <script src="src/planner-tools.js?v=20261130q"></script>
+  <script src="src/card-catalog.js?v=20261130q"></script>
+  <script src="src/alerts.js?v=20261130q"></script>
+  <script src="src/retirement.js?v=20261130q"></script>
+  <script src="src/bills.js?v=20261130q"></script>
+  <script src="src/spending-page.js?v=20261130q"></script>
+  <script src="src/spending-extras.js?v=20261130q"></script>
+  <script src="src/tracking.js?v=20261130q"></script>
+  <script src="src/tracking-pages.js?v=20261130q"></script>
+  <script src="src/extra-pages.js?v=20261130q"></script>
+  <script src="src/loans-page.js?v=20261130q"></script>
+  <script src="src/planner-page.js?v=20261130q"></script>
+  <script src="src/card-playbook-page.js?v=20261130q"></script>
+  <script src="src/retirement-page.js?v=20261130q"></script>
+  <script src="src/budget-page.js?v=20261130q"></script>
+  <script src="src/earnings-page.js?v=20261130q"></script>
+  <script src="src/calendar-page.js?v=20261130q"></script>
+  <script src="src/reports-page.js?v=20261130q"></script>
+  <script src="src/gestures.js?v=20261130q"></script>
+  <script src="src/setup-page.js?v=20261130q"></script>
+  <script src="src/menu-and-pages.js?v=20261130q"></script>
+  <script src="src/alerts-page.js?v=20261130q"></script>
+  <script src="src/themes.js?v=20261130q"></script>
+  <script src="src/app.js?v=20261130q"></script>
 </body>
 </html>
