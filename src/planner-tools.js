@@ -1,6 +1,5 @@
 // Planner tools: pure math for the tool tiles on the Planner tab. No page code here, so it can be tested on its own.
 
-const WORK_HOURS_PER_YEAR = 2080; // 40 hours a week
 const WORK_DAYS_PER_YEAR = 260; // Monday to Friday
 
 function roundPlannerMoney(amount) {
@@ -8,14 +7,27 @@ function roundPlannerMoney(amount) {
 }
 
 // What an hour, a day and a check of your work bring home. checksPerYear comes from the pay schedule.
-function payRates(usualTakeHome, checksPerYear, takeHomePerOvertimeHour) {
+function payRates(usualTakeHome, checksPerYear, takeHomePerOvertimeHour, hoursPerWeek = 40) {
   const perYear = (usualTakeHome || 0) * checksPerYear;
+  const weeklyHours = hoursPerWeek > 0 ? hoursPerWeek : 40;
   return {
-    perHour: roundPlannerMoney(perYear / WORK_HOURS_PER_YEAR),
+    perHour: roundPlannerMoney(perYear / (weeklyHours * 52)),
     perDay: roundPlannerMoney(perYear / WORK_DAYS_PER_YEAR),
     perCheck: usualTakeHome || 0,
     perOvertimeHour: takeHomePerOvertimeHour || 0,
   };
+}
+
+// Take-home per hour, worked out from your regular paycheck (no overtime) after every deduction and tax:
+// regular take-home / regular hours in that check. An overtime hour brings home that hour x the overtime multiplier
+// (1.5 = time and a half), so nobody has to guess a take-home overtime rate or count overtime hours to find one.
+function takeHomeHourlyRates({ regularTakeHome, checksPerYear, hoursPerWeek, overtimeMultiplier }) {
+  const weeklyHours = hoursPerWeek > 0 ? hoursPerWeek : 40;
+  const multiplier = overtimeMultiplier > 0 ? overtimeMultiplier : 1.5;
+  const hoursPerCheck = checksPerYear > 0 ? Math.round(((weeklyHours * 52) / checksPerYear) * 10) / 10 : 0;
+  if (!(regularTakeHome > 0) || !(hoursPerCheck > 0)) return { perHour: 0, perOvertimeHour: 0, hoursPerCheck, weeklyHours, multiplier };
+  const perHour = roundPlannerMoney(regularTakeHome / ((weeklyHours * 52) / checksPerYear));
+  return { perHour, perOvertimeHour: roundPlannerMoney(perHour * multiplier), hoursPerCheck, weeklyHours, multiplier };
 }
 
 // A price in your time: regular hours, work days, overtime hours and the share of one paycheck.
@@ -95,4 +107,4 @@ function parsePercentList(text) {
   }).filter((entry) => entry && entry.percent > 0);
 }
 
-if (typeof module !== "undefined") module.exports = { paycheckBreakdown, parsePercentList, payRates, workCost, daysBetweenDates, saveUpByAmount, saveUpByDate, monthsToReach, workdaysBetween };
+if (typeof module !== "undefined") module.exports = { takeHomeHourlyRates, paycheckBreakdown, parsePercentList, payRates, workCost, daysBetweenDates, saveUpByAmount, saveUpByDate, monthsToReach, workdaysBetween };

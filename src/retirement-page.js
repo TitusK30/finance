@@ -16,7 +16,9 @@ function retirementSalary(settings) {
   const typed = (settings.retirement || {}).salary;
   if (typed > 0) return { amount: typed, from: "typed" };
   const hourly = (settings.overtime || {}).gross_hourly_rate;
-  return hourly > 0 ? { amount: Math.round(hourly * 2080), from: "hourly" } : { amount: null, from: "none" };
+  if (hourly > 0) return { amount: Math.round(hourly * 2080), from: "hourly" };
+  const grossPerCheck = (settings.paycheck_breakdown || {}).gross;
+  return grossPerCheck > 0 ? { amount: Math.round(grossPerCheck * paychecksPerYear(settings.paycheck || {})), from: "paycheck" } : { amount: null, from: "none" };
 }
 
 // Everything the tab shows, worked out once from settings plus the plan being slid.

@@ -275,8 +275,11 @@ function loanSectionHtml(settings) {
 
 function overtimeSectionHtml(settings) {
   const overtime = settings.overtime;
-  return `${setupField("setup-ot-gross", "Hourly rate before tax ($)", "number", overtime.gross_hourly_rate)}
-    ${setupField("setup-ot-takehome", "Take-home per overtime hour ($)", "number", overtime.take_home_per_overtime_hour)}
+  const rates = takeHomeRatesOf(settings);
+  return `<div class="small">Your take-home hour comes from your regular paycheck after every deduction and tax: regular check / regular hours.${rates.perHour ? ` Now <b>${formatMoney(rates.perHour)}</b> an hour, <b>${formatMoney(rates.perOvertimeHour)}</b> an overtime hour.` : " Add your take-home pay first."}</div>
+    ${setupField("setup-ot-hours", "Regular hours a week", "number", overtime.regular_hours_per_week ?? 40)}
+    ${setupField("setup-ot-multiplier", "Overtime pays this many times an hour (1.5 = time and a half)", "number", overtime.multiplier ?? 1.5)}
+    ${setupField("setup-ot-gross", "Hourly rate before tax ($, optional, for retirement)", "number", overtime.gross_hourly_rate)}
     ${setupField("setup-ot-days", "Paid this many days after the pay period ends", "number", overtime.paid_days_after_period_ends)}`;
 }
 
@@ -328,14 +331,14 @@ function showSetupPage(settings) {
   const bills = settings.monthly_bills_paid_from_checking.length;
   const subscriptions = settings.subscriptions_charged_to_cards.length;
   const loans = loansOf(settings);
-  const overtimeRate = settings.overtime.gross_hourly_rate;
+  const overtimeRate = takeHomeRatesOf(settings).perOvertimeHour;
   const tabsHidden = settings.hidden_tabs.length;
   page.innerHTML = `<h2>Set up</h2>
     <div class="small">Tap a section to open it. Boxes save with Apply (top right) or Save changes at the bottom. Add buttons save right away.</div>
     <button id="wizard-start-button" class="small-button">Start the guided set-up</button>
     ${setupSection("basics", "Basics", `Floor ${formatMoney(settings.minimum_checking_floor)}`, basicsSectionHtml(settings))}
     ${setupSection("paycheck", "Paycheck", `${formatMoney(settings.paycheck.usual_take_home_amount)} · ${payScheduleText(settings.paycheck)}`, paycheckSectionHtml(settings))}
-    ${setupSection("overtime", "Overtime", overtimeRate ? `${formatMoney(overtimeRate)} an hour` : "Not set", overtimeSectionHtml(settings))}
+    ${setupSection("overtime", "Overtime", overtimeRate ? `${formatMoney(overtimeRate)} an overtime hour` : "Not set", overtimeSectionHtml(settings))}
     ${setupSection("cards", "Credit cards", plural(Object.keys(settings.credit_cards).length, "card"), cardsSectionHtml(settings))}
     ${setupSection("morecards", "Card extras", `${plural(settings.card_benefits.length, "benefit")} · ${plural(settings.other_cards.length, "other card")}`, moreCardsSectionHtml(settings))}
     ${setupSection("bills", "Bills", plural(bills, "bill"), billsSectionHtml(settings))}
@@ -375,7 +378,7 @@ const WIZARD_STEPS = [
   { icon: "&#129534;", title: "Add a monthly bill paid from checking", hint: "Rent, car payment, power. Leave the name empty to skip.", repeat: "bill", fields: () => billFormFieldsHtml(), save: (s) => saveBillFromForm(s) },
   { icon: "&#128257;", title: "Add a subscription charged to a card", hint: "Netflix, a gym, anything that bills a card each month. Leave the name empty to skip.", repeat: "subscription", needsCard: true, fields: (s) => subFormFieldsHtml(s), save: (s) => saveSubscriptionFromForm(s) },
   { icon: "&#128663;", title: "Do you have a loan?", hint: "A car loan, mortgage or any other. Optional; leave it empty to skip. You can add more on the Loans tab.", fields: () => loanWizardFieldsHtml(), save: (s) => readLoanBoxes(s) },
-  { icon: "&#9201;&#65039;", title: "Do you work overtime?", hint: "Optional. This powers the Planner tab. Leave it empty to skip.", fields: (s) => overtimeSectionHtml(s), save: (s) => readOvertimeBoxes(s) },
+  { icon: "&#9201;&#65039;", title: "Do you work overtime?", hint: "Your take-home hour and overtime hour are worked out from your regular paycheck. Just check the hours and the overtime number.", fields: (s) => overtimeSectionHtml(s), save: (s) => readOvertimeBoxes(s) },
   { icon: "&#128722;", title: "About how much do you spend each month on everyday things?", hint: "Optional. Groceries, gas, going out. The forecast takes it out of checking in weekly pieces so the low point is realistic.", fields: (s) => setupField("wizard-allowance", "Everyday spending per month ($)", "number", s.optional_monthly_variable_spending_allowance ?? ""), save: (s) => { s.optional_monthly_variable_spending_allowance = inputNumber("wizard-allowance"); } },
   { icon: "&#128200;", title: "What is in your retirement account?", hint: "Optional. A bank link fills this in for you later.", fields: (s) => setupField("wizard-retirement", "Retirement balance ($)", "number", (s.retirement || {}).balance ?? ""), save: (s) => { s.retirement = { ...(s.retirement || {}), balance: inputNumber("wizard-retirement") }; } },
   { icon: "&#129658;", title: "Do you have an HSA?", hint: "Optional. Leave it empty to skip.", fields: (s) => hsaSectionHtml(s), save: (s) => readHsaBoxes(s) },
@@ -538,7 +541,8 @@ function readPtoBoxes(settings) {
 }
 
 function readOvertimeBoxes(settings) {
-  settings.overtime = { gross_hourly_rate: inputNumber("setup-ot-gross"), take_home_per_overtime_hour: inputNumber("setup-ot-takehome"), paid_days_after_period_ends: inputNumber("setup-ot-days") ?? 7 };
+  const hours = inputNumber("setup-ot-hours"), multiplier = inputNumber("setup-ot-multiplier");
+  settings.overtime = { gross_hourly_rate: inputNumber("setup-ot-gross"), regular_hours_per_week: hours > 0 && hours <= 100 ? hours : 40, multiplier: multiplier > 0 && multiplier <= 5 ? multiplier : 1.5, paid_days_after_period_ends: inputNumber("setup-ot-days") ?? 7 };
 }
 
 function readHiddenTabs(settings) {

@@ -50,7 +50,7 @@ function paycheckPicture(settings, store) {
   const regularPay = settings.paycheck.regular_take_home_amount || mostSeen || usualPay;
   const monthsSeen = [...new Set(paychecks.map((paycheck) => paycheck.date.slice(0, 7)))];
   const fullMonths = fullMonthsOfHistory(monthsSeen, earliestTransactionDate(store), null).filter((yearMonth) => yearMonth !== thisMonth);
-  return { regularPay, paychecks, overtime: overtimeFromPaychecks(paychecks, regularPay, (settings.overtime || {}).take_home_per_overtime_hour, fullMonths) };
+  return { regularPay, paychecks, overtime: overtimeFromPaychecks(paychecks, regularPay, overtimeTakeHomeHour(settings), fullMonths) };
 }
 
 // The work week a paycheck pays for: the pay period ends paid_days_after_period_ends before payday (weekly or every two weeks).
@@ -66,7 +66,7 @@ function workWeekText(settings, paydayText) {
 
 function overtimeWorkedHtml(settings, picture) {
   const { regularPay, overtime } = picture;
-  const overtimeHourPay = (settings.overtime || {}).take_home_per_overtime_hour;
+  const overtimeHourPay = overtimeTakeHomeHour(settings);
   if (!picture.paychecks.length || !regularPay) return "";
   const summary = overtime.summary;
   const period = settings.paycheck.frequency === "weekly" ? "week" : "paycheck";
@@ -106,7 +106,7 @@ function nextPaycheckHtml(settings) {
     <div class="pay-next-strip">${coming.slice(1).map((entry) => `<div><span>${shortMonthDay(entry.date)}</span><b>${dollars(entry.amount)}</b></div>`).join("")}</div>
     <div class="pay-glance"><div><span>A check</span><b>${dollars(paycheck.usual_take_home_amount)}</b></div><div><span>A month</span><b>${dollars(perYear / 12)}</b></div>
       <div><span>A year</span><b>${dollars(perYear)}</b></div><div><span>An hour</span><b>${rates.perHour ? "$" + rates.perHour.toFixed(2) : "–"}</b></div></div>
-    <div class="small pay-next-hint">Take-home pay. Hold to change your usual pay.</div></div>`;
+    <div class="small pay-next-hint">Take-home pay${rates.perOvertimeHour ? ` \u00b7 an overtime hour brings home ${"$" + rates.perOvertimeHour.toFixed(2)}` : ""}. Hold to change your pay and hours.</div></div>`;
 }
 
 function editUsualPay() {
@@ -117,8 +117,9 @@ function editUsualPay() {
       { id: "takeHome", label: "Usual take-home per paycheck ($)", isMoney: true, value: settings.paycheck.usual_take_home_amount ?? "" },
       { id: "regular", label: "Regular paycheck with no overtime ($, optional; overtime = anything above it)", isMoney: true, placeholder: "same as usual", value: settings.paycheck.regular_take_home_amount ?? "" },
       { id: "payrollWords", label: "Words in your payroll deposit (optional, commas; overtime then counts only those)", placeholder: "for example: employer name", value: (settings.paycheck.deposit_text_contains || []).join(", ") },
-      { id: "hourly", label: "Hourly rate before taxes ($, optional)", isMoney: true, value: (settings.overtime || {}).gross_hourly_rate ?? "" },
-      { id: "overtimeHour", label: "Take-home per overtime hour ($, optional)", isMoney: true, value: (settings.overtime || {}).take_home_per_overtime_hour ?? "" },
+      { id: "hours", label: "Regular hours a week (your take-home hour = regular check / these hours)", isMoney: true, placeholder: "40", value: (settings.overtime || {}).regular_hours_per_week ?? "" },
+      { id: "multiplier", label: "Overtime pays this many times an hour (1.5 = time and a half)", isMoney: true, placeholder: "1.5", value: (settings.overtime || {}).multiplier ?? "" },
+      { id: "hourly", label: "Hourly rate before taxes ($, optional, for retirement)", isMoney: true, value: (settings.overtime || {}).gross_hourly_rate ?? "" },
     ],
     save: (values) => {
       if (!(values.takeHome > 0)) return "Type your usual take-home pay.";
@@ -126,9 +127,15 @@ function editUsualPay() {
       if (values.regular > 0) settings.paycheck.regular_take_home_amount = Math.round(values.regular * 100) / 100; else delete settings.paycheck.regular_take_home_amount;
       const payrollWords = String(values.payrollWords || "").split(",").map((word) => word.trim()).filter(Boolean);
       if (payrollWords.length) settings.paycheck.deposit_text_contains = payrollWords; else delete settings.paycheck.deposit_text_contains;
-      settings.overtime = { ...(settings.overtime || {}), gross_hourly_rate: values.hourly > 0 ? values.hourly : null, take_home_per_overtime_hour: values.overtimeHour > 0 ? values.overtimeHour : null };
+      if (values.hours > 100 || values.multiplier > 5) return "Check the hours and the overtime number.";
+      settings.overtime = { ...(settings.overtime || {}), gross_hourly_rate: values.hourly > 0 ? values.hourly : null, regular_hours_per_week: values.hours > 0 ? values.hours : 40, multiplier: values.multiplier > 0 ? values.multiplier : 1.5 };
+      delete settings.overtime.take_home_per_overtime_hour;
     },
-  }, () => { saveSettings(settings); showEverything(); showToast("Pay saved: forecasts and plans use it now."); });
+  }, () => {
+    saveSettings(settings); showEverything();
+    const rates = takeHomeRatesOf(settings);
+    showToast(rates.perHour ? `Saved: ${formatMoney(rates.perHour)} an hour take-home, ${formatMoney(rates.perOvertimeHour)} an overtime hour.` : "Pay saved: forecasts and plans use it now.");
+  });
 }
 
 // ---- Earnings history: a bar per month (tap one to see that month above), the average, best month and this year so far.
@@ -173,7 +180,7 @@ function openOvertimeSheet() {
   const form = document.getElementById("overtime-form");
   const result = document.getElementById("overtime-result");
   const home = document.getElementById("overtime-home");
-  const overtimeHour = (loadSettings().overtime || {}).take_home_per_overtime_hour;
+  const overtimeHour = overtimeTakeHomeHour(loadSettings());
   const cover = document.createElement("div");
   cover.className = "date-cover category-picker answer-sheet";
   cover.innerHTML = `<div class="date-box"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:#4ade80">&#9201;</span><span>What if I work overtime?</span></div>
@@ -234,13 +241,13 @@ function earningsQuestionsHtml(settings, store, months, hasBank = true) {
       <div class="insight-stats">${stat("Smallest", dollars(Math.min(...deposits)))}${stat("Biggest", dollars(Math.max(...deposits)))}</div>
       <div class="answer-note">${payPill(true, `${picture.overtime.checks.filter((check) => check.isOvertime).length} of ${deposits.length} had overtime`)}</div>
       <div class="small insight-foot">From ${deposits.length} paycheck${deposits.length === 1 ? "" : "s"} from your employer (interest, refunds and other deposits left out). Hold Next paycheck to set your regular pay or payroll words.</div>` : "",
-    overtime: deposits.length && (settings.overtime || {}).take_home_per_overtime_hour ? (() => {
+    overtime: deposits.length && overtimeTakeHomeHour(settings) ? (() => {
       const { summary, months: overtimeMonths } = picture.overtime;
       const biggestMonth = Math.max(1, ...overtimeMonths.map((month) => month.hours));
       return `<div class="versus-net positive">${summary.hoursPerMonth} hrs <span>of overtime a month on average</span></div>
         <div class="insight-stats">${stat(settings.paycheck.frequency === "weekly" ? "A week" : "A paycheck", `${summary.hoursPerPaycheck} hrs`)}${stat("On OT weeks", `${summary.hoursPerOvertimeCheck} hrs`)}</div>
         ${overtimeMonths.map((month) => `<div class="versus-row" style="--versus-color:#4ade80"><div class="versus-label"><span>${monthLabel(month.yearMonth)}${month.isFull ? "" : " (so far)"}</span><b>${month.hours} hrs</b></div><div class="versus-track"><i style="width:${Math.max(1.5, (month.hours / biggestMonth) * 100)}%"></i></div><div class="vs-row-foot"><span>${month.overtimeChecks} of ${month.paychecks} paychecks</span><span>+${dollars(month.extra)}</span></div></div>`).join("")}
-        <div class="small insight-foot">Overtime = take-home above your regular ${dollars(picture.regularPay)} check, divided by ${dollars(settings.overtime.take_home_per_overtime_hour)} an overtime hour. Averages use full months.</div>`;
+        <div class="small insight-foot">Overtime = take-home above your regular ${dollars(picture.regularPay)} check, divided by ${dollars(overtimeTakeHomeHour(settings))} an overtime hour (${takeHomeRatesOf(settings).multiplier}x your ${formatMoney(takeHomeRatesOf(settings).perHour)} take-home hour). Averages use full months.</div>`;
     })() : "",
     usual: usualMonthPay > 0 ? `<div class="answer-headline">This month: about <b>${dollars(thisMonthEstimate)}</b> by month end${ahead.known ? ` (${ahead.count} more payday${ahead.count === 1 ? "" : "s"})` : ""}.</div>
       <div class="answer-note">${payPill(thisMonthEstimate >= usualMonthPay, `${dollars(Math.abs(thisMonthEstimate - usualMonthPay))} ${thisMonthEstimate >= usualMonthPay ? "more" : "less"} than your usual ${dollars(usualMonthPay)}`)}</div>
@@ -260,7 +267,7 @@ function earningsQuestionsHtml(settings, store, months, hasBank = true) {
       <div class="small insight-foot">Plan a bigger savings move or a purchase for those months.</div>` : `<div class="answer-headline">Every month in the next year has ${usualChecks} paycheck${usualChecks === 1 ? "" : "s"}.</div>`) : "",
     hour: rates.perHour ? `<div class="versus-net">$${rates.perHour.toFixed(2)} <span>take-home an hour</span></div>
       <div class="insight-stats">${stat("A work day", dollars(rates.perHour * 8))}${stat("A work week", dollars(rates.perHour * 40))}</div>
-      ${(settings.overtime || {}).take_home_per_overtime_hour ? `<div class="insight-stats">${stat("Overtime hour", dollars(settings.overtime.take_home_per_overtime_hour))}${stat("$100 costs", `${workCost(100, rates).hours} hrs`)}</div>` : ""}
+      ${overtimeTakeHomeHour(settings) ? `<div class="insight-stats">${stat("Overtime hour", dollars(overtimeTakeHomeHour(settings)))}${stat("$100 costs", `${workCost(100, rates).hours} hrs`)}</div>` : ""}
       <div class="small insight-foot">From your usual take-home pay over a 40-hour week.</div>` : "",
   };
   const bubbles = EARNINGS_QUESTIONS.filter(([key]) => earningsAnswers[key]).map(([key, icon, text]) => `<button class="question-bubble" data-earnings-question="${key}"><span class="question-icon">${icon}</span><span>${text}</span></button>`).join("");

@@ -7,8 +7,20 @@ const plannerDollars = (amount) => (amount < 0 ? "-$" : "$") + Math.round(Math.a
 const plannerDay = (dateText) => new Date(dateText + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
 const plannerMonthName = (dateText) => new Date(dateText.slice(0, 7) + "-15T12:00:00").toLocaleDateString("en-US", { month: "long" });
 
+// The one place the app gets your take-home hour and overtime hour (Earnings, Overtime, Planner tools, Set up).
+function takeHomeRatesOf(settings) {
+  const paycheck = settings.paycheck || {};
+  const overtime = settings.overtime || {};
+  return takeHomeHourlyRates({ regularTakeHome: paycheck.regular_take_home_amount || paycheck.usual_take_home_amount, checksPerYear: paychecksPerYear(paycheck), hoursPerWeek: overtime.regular_hours_per_week, overtimeMultiplier: overtime.multiplier });
+}
+
+function overtimeTakeHomeHour(settings) {
+  return takeHomeRatesOf(settings).perOvertimeHour;
+}
+
 function plannerPayRates(settings) {
-  return payRates(settings.paycheck.usual_take_home_amount, paychecksPerYear(settings.paycheck), (settings.overtime || {}).take_home_per_overtime_hour);
+  const rates = takeHomeRatesOf(settings);
+  return payRates(settings.paycheck.regular_take_home_amount || settings.paycheck.usual_take_home_amount, paychecksPerYear(settings.paycheck), rates.perOvertimeHour, rates.weeklyHours);
 }
 
 // The next paydays after today, by the same rule the forecast uses.
@@ -227,7 +239,7 @@ function toolRowHtml(tool, settings) {
 
 function showPlannerTools(settings) {
   // The Overtime card shows what one hour brings home.
-  const overtimeHour = (settings.overtime || {}).take_home_per_overtime_hour;
+  const overtimeHour = overtimeTakeHomeHour(settings);
   document.querySelector("#overtime-tool .planner-tool-head em").textContent = overtimeHour ? `1 hr \u2248 ${plannerDollars(overtimeHour)} take-home \u00b7 add hours to see the pay land` : "Add hours and see the extra pay land";
   for (const tool of PLANNER_TOOLS) document.getElementById(TOOL_HOMES[tool.key]).innerHTML = toolRowHtml(tool, settings);
 }

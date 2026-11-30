@@ -4,10 +4,12 @@
 // ---- Settings versions ----
 // Every saved settings object carries settings_version. When the way something is stored changes, add one step to
 // SETTINGS_UPGRADES (never edit an old step): phones with older data upgrade themselves the next time the app opens.
-const SETTINGS_VERSION = 1;
+const SETTINGS_VERSION = 2;
 const SETTINGS_UPGRADES = {
   // 0 -> 1: no shape change; older settings simply had no version yet.
   1: (settings) => settings,
+  // 1 -> 2: the typed take-home per overtime hour is gone; it is now worked out from the regular paycheck (takeHomeHourlyRates).
+  2: (settings) => { if (settings.overtime) delete settings.overtime.take_home_per_overtime_hour; return settings; },
 };
 
 // Returns { settings, changed }. Settings from a newer copy of the app are left exactly as they are.

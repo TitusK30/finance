@@ -253,12 +253,12 @@ function lowestBalanceFrom(forecast, fromDateText) {
 
 // A copy of the settings where planned overtime is added onto those paychecks.
 // plannedOvertime: [{ payday, hours }]
-function settingsWithOvertime(settings, plannedOvertime) {
+function settingsWithOvertime(settings, plannedOvertime, takeHomePerOvertimeHour) {
   const plannedSettings = structuredClone(settings);
   const overrides = plannedSettings.paycheck.one_time_amount_overrides;
   for (const entry of plannedOvertime) {
     const paycheckBeforeOvertime = overrides[entry.payday] ?? plannedSettings.paycheck.usual_take_home_amount;
-    overrides[entry.payday] = roundMoney(paycheckBeforeOvertime + entry.hours * settings.overtime.take_home_per_overtime_hour);
+    overrides[entry.payday] = roundMoney(paycheckBeforeOvertime + entry.hours * (takeHomePerOvertimeHour || 0));
   }
   return plannedSettings;
 }

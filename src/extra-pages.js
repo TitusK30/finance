@@ -15,7 +15,7 @@ const DEFAULT_EXTRA_SETTINGS = {
   net_worth_history: [],
   credit_scores: [],
   retirement: { balance: null },
-  overtime: { gross_hourly_rate: null, take_home_per_overtime_hour: null, paid_days_after_period_ends: 7 },
+  overtime: { gross_hourly_rate: null, regular_hours_per_week: 40, multiplier: 1.5, paid_days_after_period_ends: 7 },
   pto: { pto_hours: null, comp_time_hours: null, holiday_hours: null },
   credit_utilization: { target_percent: 9 },
   hsa: { provider: "", balance: null, weekly_contribution: null, monthly_bill_payment: null, medical_bill_remaining: null },
@@ -652,13 +652,13 @@ function showOvertimePlanner(settings) {
     workDateInput.max = addDays(asOfDate, 50);
     workDateInput.value = todayText() < asOfDate ? asOfDate : todayText();
   }
-  const { gross_hourly_rate, take_home_per_overtime_hour } = settings.overtime;
+  const takeHomePerOvertimeHour = overtimeTakeHomeHour(settings);
   const resultBox = document.getElementById("overtime-result");
   if (plannedOvertime.length === 0) { resultBox.innerHTML = ""; return; }
   const baseline = buildForecast(settings, MINIMUM_ADVICE_DAYS);
-  const withOvertime = buildForecast(settingsWithOvertime(settings, plannedOvertime), MINIMUM_ADVICE_DAYS);
+  const withOvertime = buildForecast(settingsWithOvertime(settings, plannedOvertime, takeHomePerOvertimeHour), MINIMUM_ADVICE_DAYS);
   const totalHours = plannedOvertime.reduce((sum, entry) => sum + entry.hours, 0);
-  const extraTakeHome = Math.round(totalHours * take_home_per_overtime_hour * 100) / 100;
+  const extraTakeHome = Math.round(totalHours * takeHomePerOvertimeHour * 100) / 100;
   const firstPayday = plannedOvertime.map((entry) => entry.payday).sort()[0];
   const lowestBefore = lowestBalanceFrom(baseline, firstPayday);
   const lowestAfter = lowestBalanceFrom(withOvertime, firstPayday);
@@ -667,7 +667,7 @@ function showOvertimePlanner(settings) {
   const rows = plannedOvertime.map((entry, position) =>
     `<div class="tile entry-tile entry-in"><span class="timeline-icon timeline-in">&#8593;</span>
       <div class="entry-body"><b>${entry.hours} hrs on ${formatDate(entry.workDate)}</b><div class="small">Paid ${formatDate(entry.payday)}</div></div>
-      <b class="positive">+${formatMoney(Math.round(entry.hours * take_home_per_overtime_hour * 100) / 100)}</b>
+      <b class="positive">+${formatMoney(Math.round(entry.hours * takeHomePerOvertimeHour * 100) / 100)}</b>
       <button class="remove-link" data-remove-overtime="${position}">remove</button></div>`).join("");
   resultBox.innerHTML = `<div class="tile result-hero"><div class="small">Extra take-home from ${totalHours} overtime hour${totalHours === 1 ? "" : "s"}</div>
     <div class="big-number positive">+${formatMoney(extraTakeHome)}</div>
