@@ -942,7 +942,7 @@ document.getElementById("live-balances-button").addEventListener("click", () => 
 // Each section (bills, cards, budgets...) carries a time; the newer change wins. Looks (theme, menu) stay per phone.
 const SYNC_ON_KEY = "finance_sync_on", SYNC_STATE_KEY = "finance_sync_state";
 const SYNC_PULL_EVERY_SECONDS = 20;
-let syncPushTimer = null, syncIsRunning = false, syncLastAttemptMs = 0;
+let syncPushTimer = null, syncIsRunning = false, syncLastAttemptMs = 0, syncLastProblem = "";
 
 function syncIsOn() { return localStorage.getItem(SYNC_ON_KEY) === "yes" && Boolean(localStorage.getItem(RELAY_ADDRESS_KEY)); }
 function readSyncState() {
@@ -962,6 +962,7 @@ async function syncWithSpouse(quiet) {
   try {
     const settings = loadSettings();
     if (!settings) return;
+    syncLastProblem = "";
     const now = Date.now();
     const savedState = readSyncState();
     const remote = (await askRelayFor("/sync")).payload;
@@ -975,7 +976,8 @@ async function syncWithSpouse(quiet) {
     if (merged.phoneChanged) { showEverything(); showToast("Updated from the other phone"); }
     else if (!quiet) showToast("Already in sync");
   } catch (error) {
-    if (!quiet) showToast(error.message || "Could not sync");
+    syncLastProblem = error.message === "Load failed" ? "Could not reach the relay (redeploy it?)" : (error.message || "Could not sync");
+    if (!quiet) showToast(syncLastProblem);
   } finally {
     syncIsRunning = false;
     showSettingsSummary();
@@ -984,7 +986,7 @@ async function syncWithSpouse(quiet) {
 
 function showSyncLabel() {
   const state = readSyncState();
-  document.getElementById("settings-sync-value").textContent = syncIsOn() ? (state ? `On · synced ${minutesAgoText((Date.now() - state.last_ms) / 60000)}` : "On · syncing...") : "Off · same relay and key on both phones";
+  document.getElementById("settings-sync-value").textContent = syncIsOn() ? (syncLastProblem ? `On · ${syncLastProblem}` : state ? `On · synced ${minutesAgoText((Date.now() - state.last_ms) / 60000)}` : "On · syncing...") : "Off · same relay and key on both phones";
   document.getElementById("settings-sync-switch").classList.toggle("is-on", syncIsOn());
   document.getElementById("sync-now-button").hidden = !syncIsOn();
 }

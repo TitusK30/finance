@@ -101,7 +101,7 @@ function jsonReply(data, status = 200) {
       "Content-Type": "application/json",
       "Access-Control-Allow-Origin": allowedOrigin,
       "Access-Control-Allow-Headers": "content-type, x-finance-key",
-      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
     },
   });
 }
