@@ -50,15 +50,23 @@ function cardLogosFromRefresh(settings, refresh, previous) {
   return logos;
 }
 
-// Some banks send no logo of their own. Their card payments do carry one (Plaid tags "CHASE CREDIT CRD AUTOPAY" with
-// the Chase logo), so the newest card payment that names the card's bank lends its logo.
-function issuerLogoFromCharges(transactions, cardName, isPayment) {
+// Some banks send no logo of their own. Their logo still turns up in the charges: a payment that names the bank
+// ("CHASE CREDIT CRD AUTOPAY"), a payment posted on the card itself ("Payment Thank You"), or a charge Plaid names
+// after the bank outright (merchant "Chase", "Citibank"). The newest one with a Plaid logo lends it.
+const ISSUER_NAMES = { chase: ["chase", "jpmorgan chase", "chase bank", "chase card"], citi: ["citi", "citibank", "citi cards", "citicards"], capital: ["capital one"] };
+function issuerLogoFromCharges(transactions, cardName, isPayment, cardAccountIds = []) {
   const issuerWord = String(cardName || "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").trim().split(/\s+/)[0];
   if (!issuerWord || issuerWord.length < 3) return "";
   const namesIssuer = new RegExp("\\b" + issuerWord + "\\b");
+  const exactNames = ISSUER_NAMES[issuerWord] || [issuerWord];
+  const plain = (text) => String(text || "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  const lendsLogo = (transaction) => {
+    if (exactNames.includes(plain(transaction.merchant_name))) return true;
+    if (!isPayment(transaction)) return false;
+    return cardAccountIds.includes(transaction.account_id) || namesIssuer.test(plain(transaction.merchant_name) + " " + plain(transaction.name));
+  };
   const newest = transactions
-    .filter((transaction) => safeLogoSource(transaction.logo_url) && isPayment(transaction))
-    .filter((transaction) => namesIssuer.test((String(transaction.merchant_name || "") + " " + String(transaction.name || "")).toLowerCase()))
+    .filter((transaction) => safeLogoSource(transaction.logo_url) && lendsLogo(transaction))
     .sort((first, second) => String(second.date).localeCompare(String(first.date)))[0];
   return newest ? newest.logo_url : "";
 }
@@ -67,9 +75,15 @@ let issuerLogoMemo = { at: 0, logos: {} };
 function cardLogoOf(settings, cardKey) {
   const bankLogo = (loadCardLogos()[cardKey] || {}).logo;
   if (safeLogoSource(bankLogo)) return bankLogo;
-  if (Date.now() - issuerLogoMemo.at > 5000) issuerLogoMemo = { at: Date.now(), logos: {}, transactions: Object.values(loadTransactionStore().transactions || {}) };
-  const cardName = (settings.credit_cards[cardKey] || {}).display_name;
-  if (!(cardKey in issuerLogoMemo.logos)) issuerLogoMemo.logos[cardKey] = issuerLogoFromCharges(issuerLogoMemo.transactions, cardName, isCardPayment);
+  if (Date.now() - issuerLogoMemo.at > 5000) {
+    const store = loadTransactionStore();
+    issuerLogoMemo = { at: Date.now(), logos: {}, transactions: Object.values(store.transactions || {}), accounts: store.accounts || {} };
+  }
+  if (!(cardKey in issuerLogoMemo.logos)) {
+    const cardMask = (settings.card_masks || {})[cardKey];
+    const cardAccountIds = cardMask ? Object.entries(issuerLogoMemo.accounts).filter(([, account]) => account.type === "credit" && account.mask === cardMask).map(([accountId]) => accountId) : [];
+    issuerLogoMemo.logos[cardKey] = issuerLogoFromCharges(issuerLogoMemo.transactions, (settings.credit_cards[cardKey] || {}).display_name, isCardPayment, cardAccountIds);
+  }
   return issuerLogoMemo.logos[cardKey];
 }
 
