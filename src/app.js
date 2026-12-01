@@ -454,12 +454,12 @@ const PULL_DISTANCE_TO_REFRESH = 80;
 let pullStart = null;
 let pullDistance = 0;
 document.addEventListener("touchstart", (event) => {
-  const onHome = !document.getElementById("page-home").hidden && !document.getElementById("side-menu").classList.contains("open");
-  pullStart = onHome && window.scrollY <= 0 && event.touches[0].clientX > 30 ? event.touches[0].clientY : null;
+  const canPull = !document.documentElement.classList.contains("sheet-open") && !document.getElementById("side-menu").classList.contains("open");
+  pullStart = canPull && window.scrollY <= 0 && event.touches[0].clientX > 30 ? event.touches[0].clientY : null;
   pullDistance = 0;
 }, { passive: true });
 document.addEventListener("touchmove", (event) => {
-  if (pullStart === null) return;
+  if (pullStart === null || refreshIsRunning) return;
   pullDistance = Math.max(0, event.touches[0].clientY - pullStart);
   const indicator = document.getElementById("pull-indicator");
   indicator.hidden = pullDistance < 12;
@@ -467,7 +467,7 @@ document.addEventListener("touchmove", (event) => {
   indicator.style.opacity = String(Math.min(1, pullDistance / PULL_DISTANCE_TO_REFRESH));
 }, { passive: true });
 document.addEventListener("touchend", () => {
-  document.getElementById("pull-indicator").hidden = true;
+  if (!refreshIsRunning) document.getElementById("pull-indicator").hidden = true;
   if (pullStart !== null && pullDistance >= PULL_DISTANCE_TO_REFRESH) refreshFromBank();
   pullStart = null;
   pullDistance = 0;
@@ -808,7 +808,20 @@ let refreshIsRunning = false; // two quick taps must not run two refreshes over 
 async function refreshFromBank(quiet = false) {
   if (refreshIsRunning) return;
   refreshIsRunning = true;
-  try { await refreshFromBankOnce(quiet); } finally { refreshIsRunning = false; }
+  if (!quiet) showRefreshProgress(true);
+  try { await refreshFromBankOnce(quiet); } finally { refreshIsRunning = false; if (!quiet) showRefreshProgress(false); }
+}
+
+// Visible proof that a refresh is running: the circle arrow spins and a banner says so (works on every tab).
+function showRefreshProgress(isRunning) {
+  document.getElementById("refresh-top-button").classList.toggle("is-spinning", isRunning);
+  const banner = document.getElementById("pull-indicator");
+  banner.classList.toggle("is-refreshing", isRunning);
+  banner.style.opacity = "1";
+  if (isRunning) { banner.textContent = "Refreshing..."; banner.hidden = false; return; }
+  banner.hidden = true;
+  const result = document.getElementById("refresh-note").textContent;
+  if (result) showToast(result.split(". ")[0]);
 }
 
 // A dropped connection or a blocked answer reaches the app as a bare "Load failed"; say what to check instead.

@@ -2448,3 +2448,9 @@ a.setup-row, label.setup-row { text-decoration: none; color: var(--main-text); }
 #page-settings .setup-row[hidden], #page-settings .setup-list[hidden] { display: none; }
 .setup-row .row-icon { --row-color: inherit; }
 #start-here[hidden], .start-here[hidden] { display: none; }
+
+/* Refresh feedback: the top circle arrow spins and the banner shows while a refresh runs. */
+@keyframes refresh-spin { to { transform: rotate(360deg); } }
+#refresh-top-button.is-spinning { animation: refresh-spin 0.9s linear infinite; pointer-events: none; }
+#pull-indicator.is-refreshing { color: var(--main-text); }
+#pull-indicator.is-refreshing::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 8px; vertical-align: -1px; border: 2px solid var(--bar-track); border-top-color: var(--accent); border-radius: 50%; animation: refresh-spin 0.8s linear infinite; }
