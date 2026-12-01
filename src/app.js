@@ -821,7 +821,7 @@ function showRefreshProgress(isRunning) {
   if (isRunning) { banner.textContent = "Refreshing..."; banner.hidden = false; return; }
   banner.hidden = true;
   const result = document.getElementById("refresh-note").textContent;
-  if (result) showToast(result.split(". ")[0]);
+  if (result) showToast(result);
 }
 
 // A dropped connection or a blocked answer reaches the app as a bare "Load failed"; say what to check instead.
@@ -857,9 +857,12 @@ async function refreshFromBankOnce(quiet) {
       transactionStore = applyTransactionChanges(transactionStore, transactionReply, todayText());
       saveTransactionStore(transactionStore);
       transactionProblems = transactionReply.problems || [];
+    } else {
+      transactionProblems = [{ login: "Transactions", error: transactionReply.error || "relay said " + transactionResponse.status }];
     }
   } catch (error) {
-    // Keep going without transactions.
+    // Keep going without transactions, but say so: charges (like new subscriptions) will not move until this works.
+    transactionProblems = [{ login: "Transactions", error: refreshErrorText(error) }];
   }
   const pendingTotals = pendingTotalsByAccount(transactionStore);
 
