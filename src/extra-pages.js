@@ -242,7 +242,7 @@ function expectedChargesHtml(plan, estimateMark) {
   const coming = plan.comingCharges;
   if (!coming.length) return "";
   const comingRows = coming.map((charge) => `<div class="tile-row small"><span>${shortMonthDay(charge.date)} \u00b7 ${escapeHtml(charge.name)}</span><span>${formatMoney(charge.amount)}</span></div>`).join("");
-  return `<details class="pending-details expected-details"><summary class="small">+${formatMoney(plan.comingTotal)} expected, not counted in open</summary>${comingRows}
+  return `<details class="pending-details expected-details"><summary class="small">+${formatMoney(plan.comingTotal)} expected</summary>${comingRows}
     <div class="tile-row small expected-at-close"><span>On the statement at close \u00b7 ${shortMonthDay(plan.closeDate)}</span><b>${formatMoney(plan.projectedStatement)}${estimateMark}</b></div></details>`;
 }
 
