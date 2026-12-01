@@ -27,11 +27,33 @@ function menuOrderOf(settings) {
   return order;
 }
 
-// TRIAL: tabs show a clean line icon in their color; an emoji you picked yourself for a tab still wins (Classic always uses line icons).
+
+// TRIAL: menu emblems. Two-tone line drawings: a soft filled shape ("duo") under crisp outlines, drawn in each tab's color.
+const MENU_EMBLEMS = {
+  home: '<path class="duo" d="M5.5 10.5 12 5l6.5 5.5V20h-13z"/><path d="M3.5 11.5 12 4l8.5 7.5"/><path d="M5.5 10v10h13V10"/><path d="M10 20v-5h4v5"/>',
+  spending: '<path class="duo" d="M5 8.5h14l-1.2 11.7H6.2z"/><path d="M5 8.5h14l-1.2 11.7H6.2z"/><path d="M9 11V7a3 3 0 0 1 6 0v4"/>',
+  budget: '<path class="duo" d="M12 3.5A8.5 8.5 0 0 1 20.5 12H12z"/><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5V12h8.5"/>',
+  earnings: '<rect class="duo" x="3" y="6.5" width="18" height="11" rx="2"/><rect x="3" y="6.5" width="18" height="11" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 10v4M17.5 10v4"/>',
+  cards: '<path class="duo" d="M2.5 8a2.5 2.5 0 0 1 2.5-2.5h14A2.5 2.5 0 0 1 21.5 8v2h-19z"/><rect x="2.5" y="5.5" width="19" height="13" rx="2.5"/><path d="M2.5 10h19M6 14.5h4"/>',
+  bills: '<path class="duo" d="M6 3h12v18l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4L6 21z"/><path d="M6 3h12v18l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4L6 21z"/><path d="M9 8h6M9 11.5h6M9 15h3.5"/>',
+  car: '<path class="duo" d="M3.5 9 12 4l8.5 5z"/><path d="M3.5 9 12 4l8.5 5z"/><path d="M6 9v8.5M10 9v8.5M14 9v8.5M18 9v8.5M4 17.5h16M3 20.5h18"/>',
+  retire: '<path class="duo" d="M6.5 16a5.5 5.5 0 0 1 11 0z"/><path d="M6.5 16a5.5 5.5 0 0 1 11 0"/><path d="M3 16h18M7.5 19.5h9M12 5v2.2M5.3 8.3l1.6 1.6M18.7 8.3l-1.6 1.6"/>',
+  todo: '<path class="duo" d="M3.5 7.5A2.5 2.5 0 0 1 6 5h12a2.5 2.5 0 0 1 2.5 2.5V10h-17z"/><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path class="dot" d="M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01"/>',
+  goals: '<circle class="duo" cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="5"/><circle class="fill" cx="12" cy="12" r="1.6"/>',
+  hsa: '<path class="duo" d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z"/><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z"/><path d="M7.5 12.5h2.4l1.2-2.2 1.8 4.4 1.2-2.2h2.4"/>',
+  setup: '<rect class="duo" x="4" y="3.5" width="16" height="17" rx="2.5"/><rect x="4" y="3.5" width="16" height="17" rx="2.5"/><path d="M7.5 9l1.5 1.5L11.5 8M7.5 15l1.5 1.5 2.5-2.5M14 9.5h3M14 15.5h3"/>',
+  settings: '<circle class="duo" cx="15" cy="7" r="2.2"/><circle class="duo" cx="9" cy="12" r="2.2"/><circle class="duo" cx="16" cy="17" r="2.2"/><path d="M4 7h8.8M17.2 7H20M4 12h2.8M11.2 12H20M4 17h9.8M18.2 17H20"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="12" r="2.2"/><circle cx="16" cy="17" r="2.2"/>',
+};
+
+function menuEmblemSvg(name) {
+  return MENU_EMBLEMS[name] ? `<svg class="menu-emblem" viewBox="0 0 24 24" aria-hidden="true">${MENU_EMBLEMS[name]}</svg>` : "";
+}
+
+// TRIAL: tabs show an emblem in their color; an emoji you picked yourself for a tab still wins (Classic always uses line icons).
 function menuIconHtml(settings, name, label) {
   const pickedOwnEmoji = Boolean(((settings.menu_labels || {})[name] || {}).icon);
   const useLineIcon = document.documentElement.dataset.style === "classic" || !pickedOwnEmoji;
-  return (useLineIcon && classicIconSvg(name)) || escapeHtml(label.icon);
+  return (useLineIcon && (menuEmblemSvg(name) || classicIconSvg(name))) || escapeHtml(label.icon);
 }
 
 function menuLabelOf(settings, name) {

@@ -1911,10 +1911,16 @@ html[data-style="classic"] :is(.sheet-badge, .planner-icon, .customize-icon, .de
   width: 10px !important; height: 10px !important; min-width: 10px; padding: 0 !important; border-radius: 50% !important; font-size: 0 !important; flex: none; justify-self: center; align-self: center; box-shadow: none;
   background: var(--badge-color, var(--block-color, var(--alert-color, var(--row-color, var(--tile-accent, var(--tool-color, var(--accent))))))) !important; }
 /* The menu and the bell keep a simple line icon. */
-html[data-style="classic"] #side-menu .menu-icon { background: transparent; color: var(--muted-text); }
+html[data-style="classic"] #side-menu .menu-icon { background: transparent; color: var(--muted-text); box-shadow: none; }
 html[data-style="classic"] #side-menu button.active-tab .menu-icon { color: var(--accent); background: transparent; }
 html[data-style="classic"] #side-menu button.active-tab { box-shadow: inset 3px 0 0 var(--accent); background: rgb(var(--ink) / 0.05); }
-#side-menu .menu-icon { color: var(--menu-color); }
+#side-menu .menu-icon { color: var(--menu-color); background: linear-gradient(150deg, color-mix(in srgb, var(--menu-color) 26%, transparent), color-mix(in srgb, var(--menu-color) 10%, transparent)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--menu-color) 28%, transparent); }
+#side-menu button.active-tab .menu-icon { background: linear-gradient(150deg, color-mix(in srgb, var(--menu-color) 42%, transparent), color-mix(in srgb, var(--menu-color) 20%, transparent)); }
+#tab-budget .menu-icon { --menu-color: #2dd4bf; } #tab-earnings .menu-icon { --menu-color: #34d399; } #tab-setup .menu-icon { --menu-color: #38bdf8; }
+.menu-emblem { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.menu-emblem .duo { fill: currentColor; opacity: 0.24; stroke: none; }
+.menu-emblem .fill { fill: currentColor; stroke: none; }
+.menu-emblem .dot { stroke-width: 2.4; }
 .classic-icon { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 #alerts-button .bell-glyph { display: inline-grid; place-items: center; }
 #alerts-button .classic-icon { width: 20px; height: 20px; vertical-align: middle; }
