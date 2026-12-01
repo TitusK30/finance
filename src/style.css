@@ -1698,7 +1698,7 @@ html.sheet-open, html.sheet-open body { overscroll-behavior: none; }
 .alerts-hint { margin: 4px 4px 10px; }
 .alerts-sheet .alerts-clear { width: 100%; margin: 0; padding: 12px; border-radius: 14px; background: transparent; border: 1px dashed var(--bar-track); color: var(--muted-text); font-weight: 600; }
 .notify-row { cursor: pointer; }
-.logins-sheet .login-row { display: grid; grid-template-columns: 40px 1fr; align-items: center; gap: 12px; margin: 0 0 8px; padding: 12px 14px; box-shadow: none; background-image: none; border: 1px solid var(--bar-track); border-left: 3px solid #4ade80; -webkit-user-select: none; user-select: none; }
+.logins-sheet .login-row { display: grid; grid-template-columns: 40px 1fr auto; align-items: center; gap: 12px; margin: 0 0 8px; padding: 12px 14px; box-shadow: none; background-image: none; border: 1px solid var(--bar-track); border-left: 3px solid #4ade80; -webkit-user-select: none; user-select: none; }
 .login-icon { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; font-size: 19px; background: color-mix(in srgb, #4ade80 18%, transparent); }
 .logins-sheet .logins-body { min-height: 60px; }
 .notification-center .customize-row { grid-template-columns: 40px 1fr auto; }
@@ -2454,3 +2454,6 @@ a.setup-row, label.setup-row { text-decoration: none; color: var(--main-text); }
 #refresh-top-button.is-spinning { animation: refresh-spin 0.9s linear infinite; pointer-events: none; }
 #pull-indicator.is-refreshing { color: var(--main-text); }
 #pull-indicator.is-refreshing::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 8px; vertical-align: -1px; border: 2px solid var(--bar-track); border-top-color: var(--accent); border-radius: 50%; animation: refresh-spin 0.8s linear infinite; }
+
+/* Linked logins: the small "Choose accounts" pill beside each login (update mode). */
+.login-fix { margin-left: auto; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--bar-track); background: var(--tile-background); color: var(--accent); font-size: 13px; }

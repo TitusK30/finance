@@ -938,7 +938,7 @@ async function askRelayFor(path, options = {}) {
 
 function linkedLoginsBodyHtml(logins) {
   if (!logins.length) return `<div class="alerts-empty"><span>&#127974;</span><b>No bank logins linked</b><em>Link one from your relay address plus /link in Safari.</em></div>`;
-  return logins.map((login) => `<div class="tile login-row swipe-item"><span class="login-icon">&#127974;</span><b>${escapeHtml(login.label)}</b>
+  return logins.map((login) => `<div class="tile login-row swipe-item"><span class="login-icon">&#127974;</span><b>${escapeHtml(login.label)}</b><button class="login-fix" data-fix-login="${escapeHtml(login.item_id)}">Choose accounts</button>
       <span data-remove-login="${escapeHtml(login.item_id)}" data-login-label="${escapeHtml(login.label)}" data-swipe-label="Remove" hidden></span></div>`).join("")
     + `<div class="small alerts-hint">Swipe a login to remove it. Each linked login can cost a monthly fee once Plaid is on a paid plan; removing it stops that fee.</div>`;
 }
@@ -959,6 +959,15 @@ async function openLinkedLogins() {
 }
 
 document.getElementById("linked-logins-button").addEventListener("click", openLinkedLogins);
+// "Choose accounts" opens the relay's link page in update mode for that login (add a card the bank stopped sharing).
+document.addEventListener("click", (event) => {
+  const fixButton = event.target.closest("[data-fix-login]");
+  if (!fixButton) return;
+  const address = localStorage.getItem(RELAY_ADDRESS_KEY);
+  if (!address) return;
+  window.open(address.replace(/\/$/, "") + "/link?update=" + encodeURIComponent(fixButton.dataset.fixLogin), "_blank");
+  showToast("Pick the accounts to share, then come back and refresh.");
+});
 function showLiveBalancesLabel() {
   document.getElementById("settings-live-value").textContent = alwaysLiveBalances() ? "Every refresh" : "First refresh each day";
   document.getElementById("settings-live-switch").classList.toggle("is-on", alwaysLiveBalances());

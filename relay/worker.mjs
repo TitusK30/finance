@@ -22,6 +22,7 @@ label{display:block;color:#8b92a1;font-size:14px;margin:12px 0 4px}
 input,select{width:100%;box-sizing:border-box;background:#0d0f14;color:#e8eaf0;border:1px solid #2a2e38;border-radius:12px;padding:14px;font-size:16px}
 button{width:100%;margin-top:16px;padding:16px;font-size:17px;border:0;border-radius:12px;background:#3b82f6;color:#fff}
 #status{color:#8b92a1;font-size:14px;margin-top:12px}
+.note{color:#8b92a1;font-size:14px;margin-top:12px}
 </style></head><body><main>
 <h2>Link a bank</h2>
 <div class="tile">
@@ -29,6 +30,7 @@ button{width:100%;margin-top:16px;padding:16px;font-size:17px;border:0;border-ra
 <label>Name for this login (for example, your bank's name)</label><input id="login-label">
 <label>Type</label><select id="login-kind"><option value="bank">Bank or credit card</option><option value="investments">Retirement / investments</option></select>
 <button id="link-button">Link</button>
+<div id="update-note" class="note" hidden>Update mode: pick which accounts this bank login shares (for example, add a missing card). Nothing new is billed and no duplicate login is made.</div>
 <div id="status"></div>
 </div></main>
 <script src="https://cdn.plaid.com/link/v2/stable/link-initialize.js"></script>
@@ -43,11 +45,20 @@ function askRelay(path, body) {
   return fetch(path, { method: "POST", headers: { "x-finance-key": keyInput.value, "content-type": "application/json" }, body: JSON.stringify(body) })
     .then(function (response) { return response.json().then(function (data) { if (!response.ok) throw new Error(data.error || "Relay said no"); return data; }); });
 }
+var updateItemId = new URLSearchParams(location.search).get("update");
+if (updateItemId) { localStorage.setItem("relay_link_update", updateItemId); }
+var isUpdating = Boolean(localStorage.getItem("relay_link_update"));
+if (isUpdating) { document.getElementById("update-note").hidden = false; document.getElementById("link-button").textContent = "Choose accounts"; }
 function openPlaid(linkToken, receivedRedirectUri) {
   Plaid.create({
     token: linkToken,
     receivedRedirectUri: receivedRedirectUri,
     onSuccess: function (publicToken) {
+      if (localStorage.getItem("relay_link_update")) {
+        localStorage.removeItem("relay_link_update"); localStorage.removeItem("relay_link_token");
+        statusLine.textContent = "Accounts updated. Close this page and refresh the app.";
+        return;
+      }
       statusLine.textContent = "Saving...";
       askRelay("/exchange", { public_token: publicToken, label: labelInput.value })
         .then(function () { statusLine.textContent = "Linked. You can close this page."; localStorage.removeItem("relay_link_token"); })
@@ -60,7 +71,7 @@ document.getElementById("link-button").addEventListener("click", function () {
   localStorage.setItem("relay_key", keyInput.value);
   localStorage.setItem("relay_label", labelInput.value);
   statusLine.textContent = "Starting...";
-  askRelay("/link-token", { kind: kindInput.value })
+  askRelay("/link-token", isUpdating ? { item_id: localStorage.getItem("relay_link_update") } : { kind: kindInput.value })
     .then(function (data) { localStorage.setItem("relay_link_token", data.link_token); openPlaid(data.link_token); })
     .catch(function (error) { statusLine.textContent = "Could not start: " + error.message; });
 });
@@ -111,6 +122,16 @@ function linkTokenRequest(kind, relayAddress) {
   const base = { client_name: "Finance OS", language: "en", country_codes: ["US"], user: { client_user_id: "owner" }, redirect_uri: relayAddress + "/link" };
   if (kind === "investments") return { ...base, products: ["investments"] };
   return { ...base, products: ["transactions"], required_if_supported_products: ["liabilities"] };
+}
+
+// Update mode: re-open Link for a login you already have, so the person can add or remove the accounts it shares.
+// Same login, same fee, no duplicate. The access token stays here; it is only used to ask Plaid for the link token.
+async function updateModeLinkRequest(env, itemId, relayAddress) {
+  const storedText = await env.TOKENS.get("item:" + itemId);
+  if (!storedText) throw new Error("LOGIN_NOT_FOUND");
+  const { access_token } = JSON.parse(storedText);
+  const { products, required_if_supported_products, ...base } = linkTokenRequest("bank", relayAddress);
+  return { ...base, access_token, update: { account_selection_enabled: true } };
 }
 
 // Cached balances (/accounts/get) cost nothing extra; Plaid updates them along with transactions.
@@ -314,8 +335,9 @@ export default {
     const path = new URL(request.url).pathname;
     try {
       if (path === "/link-token" && request.method === "POST") {
-        const { kind } = await request.json();
-        const { link_token } = await callPlaid(env, "/link/token/create", linkTokenRequest(kind, new URL(request.url).origin));
+        const { kind, item_id } = await request.json();
+        const linkRequest = item_id ? await updateModeLinkRequest(env, String(item_id), new URL(request.url).origin) : linkTokenRequest(kind, new URL(request.url).origin);
+        const { link_token } = await callPlaid(env, "/link/token/create", linkRequest);
         return jsonReply({ link_token });
       }
       if (path === "/exchange" && request.method === "POST") {
