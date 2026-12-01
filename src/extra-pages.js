@@ -229,7 +229,7 @@ function pendingDetailsHtml(settings, cardKey) {
   const store = loadTransactionStore();
   const listed = pendingChargesForCard(store, settings, cardKey);
   if (listed.length === 0) return `<div class="small">Pending charges are counted in this card's open amount. The bank does not share the details.</div>`;
-  return `<details class="pending-details"><summary class="small">${listed.length} pending charge${listed.length === 1 ? "" : "s"}, counted in open</summary>${listed.map((charge) => chargeRowHtml(settings, store, charge)).join("")}</details>`;
+  return `<details class="pending-details"><summary class="small">${listed.length} pending charge${listed.length === 1 ? "" : "s"}</summary>${listed.map((charge) => chargeRowHtml(settings, store, charge)).join("")}</details>`;
 }
 
 function shortMonthDay(dateText) {
