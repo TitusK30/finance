@@ -373,7 +373,7 @@ function showCards(settings) {
     const pendingHint = pendingAmount > 0 ? `<div class="small pending-hint">incl. ${formatMoney(pendingAmount)} pending</div>` : "";
     const closedDueRow = closed.length ? dateRow("Due", closed[0].due_date, today, 7, 14) : `<div class="date-row"><span>Nothing due</span></div>`;
     const openDueRow = open.length ? dateRow("Due", open[0].due_date, today, -1, -1) : "";
-    return `<div class="tile card-tile"><div class="tile-row card-tile-head"><span class="card-tile-name">${cardLogoBadgeHtml(settings, cardKey)}${escapeHtml(card.display_name)}</span></div>
+    return `<div class="tile card-tile"><div class="tile-row card-tile-head"><span class="card-tile-name">${cardLogoBadgeHtml(settings, cardKey) || `<span class="card-dot" style="--card-color:${payerColor(settings, cardKey)}"></span>`}${escapeHtml(card.display_name)}</span></div>
       <div class="statement-pair">
         <div class="statement-panel closed-panel"><div class="stat-label">CLOSED</div><div class="big-number">${moneyHtml(closedTotal)}</div>${closedDueRow}</div>
         <div class="statement-panel open-panel"><div class="stat-label">OPEN</div><div class="big-number">${moneyHtml(openTotal)}</div>

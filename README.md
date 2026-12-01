@@ -97,7 +97,7 @@ Tap **↻** (or open the app after 30 minutes away).
 | Retirement and HSA | Linked investment and HSA accounts |
 | Net worth | Recalculated from your accounts |
 | Transactions | Saved on the phone, used by the Spending page |
-| Logos | Store logos on charges and bills, and each bank's logo on its cards, both sent by Plaid. Anything without a logo shows its first letter in a colored circle |
+| Logos | Store logos on charges and bills, and each bank's logo on its cards, both sent by Plaid. Anything without a logo keeps its usual look |
 
 - **Automatic:** on opening or returning to the app, it refreshes quietly if the last refresh was over 30 minutes ago. It never shows errors and keeps your old numbers if it cannot connect.
 - **Manual (↻):** shows progress and errors, and asks which account is which if it cannot tell. Your answer is remembered by the account's last 4 digits.
@@ -274,7 +274,7 @@ src/forecast.js          day-by-day cash forecast
 src/summaries.js         statements, utilization, net worth
 src/spending.js          transactions: merge, categories, pending math
 src/bills.js             matches charges to your bills and subscriptions
-src/logos.js             logo badges (Plaid logos, or a letter when there is none)
+src/logos.js             logo badges (Plaid logos only)
 src/spending-page.js     Spending page
 src/spending-tools.js    Search, filter, pace, budgets, merchant rules, recurring detector (math)
 src/spending-extras.js   Their tiles and sheets on the Spending page

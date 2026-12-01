@@ -1,5 +1,5 @@
 // Logos for cards, bills and charges. Every logo sits in the same round badge; anything without one
-// gets a letter in a calm color, so every row looks alike. Logos come only from Plaid (merchant logos on
+// keeps its usual look. Logos come only from Plaid (merchant logos on
 // transactions, bank logos on logins): nothing is copied or drawn here.
 
 const LOGO_COLORS = ["#5aa2ff", "#4ade80", "#a78bfa", "#fb923c", "#f472b6", "#2dd4bf", "#facc15", "#94a3b8"];
@@ -25,11 +25,12 @@ function logoInitial(name) {
   return match ? match[0].toUpperCase() : "•";
 }
 
-// A round badge: the logo when there is one, else the first letter. If the image fails to load, the letter shows.
+// A round logo badge, or "" when there is no logo: callers then keep their usual look (date block, color dot, nothing).
+// If the image fails to load, the badge removes itself.
 function logoBadgeHtml(name, logoSource, color, sizeClass = "") {
   const safeSource = safeLogoSource(logoSource);
-  const letter = escapeHtml(logoInitial(name));
-  return `<span class="logo-badge${sizeClass ? " " + sizeClass : ""}${safeSource ? " has-logo" : ""}" style="--logo-color:${color || logoColorFor(name)}" aria-hidden="true"><b>${letter}</b>${safeSource ? `<img src="${escapeHtml(safeSource)}" alt="" loading="lazy" decoding="async" onerror="this.parentNode.classList.remove('has-logo');this.remove()">` : ""}</span>`;
+  if (!safeSource) return "";
+  return `<span class="logo-badge has-logo${sizeClass ? " " + sizeClass : ""}" aria-hidden="true"><img src="${escapeHtml(safeSource)}" alt="" loading="lazy" decoding="async" onerror="this.parentNode.remove()"></span>`;
 }
 
 // Bank logos per card, saved on this phone after each refresh: { cardKey: { logo, bank } }.
@@ -49,10 +50,31 @@ function cardLogosFromRefresh(settings, refresh, previous) {
   return logos;
 }
 
+// Some banks send no logo of their own. Their card payments do carry one (Plaid tags "CHASE CREDIT CRD AUTOPAY" with
+// the Chase logo), so the newest card payment that names the card's bank lends its logo.
+function issuerLogoFromCharges(transactions, cardName, isPayment) {
+  const issuerWord = String(cardName || "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").trim().split(/\s+/)[0];
+  if (!issuerWord || issuerWord.length < 3) return "";
+  const namesIssuer = new RegExp("\\b" + issuerWord + "\\b");
+  const newest = transactions
+    .filter((transaction) => safeLogoSource(transaction.logo_url) && isPayment(transaction))
+    .filter((transaction) => namesIssuer.test((String(transaction.merchant_name || "") + " " + String(transaction.name || "")).toLowerCase()))
+    .sort((first, second) => String(second.date).localeCompare(String(first.date)))[0];
+  return newest ? newest.logo_url : "";
+}
+
+let issuerLogoMemo = { at: 0, logos: {} };
+function cardLogoOf(settings, cardKey) {
+  const bankLogo = (loadCardLogos()[cardKey] || {}).logo;
+  if (safeLogoSource(bankLogo)) return bankLogo;
+  if (Date.now() - issuerLogoMemo.at > 5000) issuerLogoMemo = { at: Date.now(), logos: {}, transactions: Object.values(loadTransactionStore().transactions || {}) };
+  const cardName = (settings.credit_cards[cardKey] || {}).display_name;
+  if (!(cardKey in issuerLogoMemo.logos)) issuerLogoMemo.logos[cardKey] = issuerLogoFromCharges(issuerLogoMemo.transactions, cardName, isCardPayment);
+  return issuerLogoMemo.logos[cardKey];
+}
+
 function cardLogoBadgeHtml(settings, cardKey, sizeClass = "") {
-  const card = settings.credit_cards[cardKey] || {};
-  const position = Math.max(0, Object.keys(settings.credit_cards).indexOf(cardKey));
-  return logoBadgeHtml(card.display_name, (loadCardLogos()[cardKey] || {}).logo, LOGO_COLORS[position % 6], sizeClass);
+  return logoBadgeHtml((settings.credit_cards[cardKey] || {}).display_name, cardLogoOf(settings, cardKey), "", sizeClass);
 }
 
 // The newest Plaid logo for each bill or subscription, taken from the charges matched to it.
@@ -66,4 +88,4 @@ function billLogosByName(store, billMatches) {
   return logos;
 }
 
-if (typeof module !== "undefined") module.exports = { safeLogoSource, logoColorFor, logoInitial, cardLogosFromRefresh, billLogosByName };
+if (typeof module !== "undefined") module.exports = { issuerLogoFromCharges, safeLogoSource, logoColorFor, logoInitial, cardLogosFromRefresh, billLogosByName };
