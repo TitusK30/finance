@@ -13,7 +13,6 @@ const ALERT_KINDS = {
   pricechange: { name: "Bill price changed", icon: "&#128200;", color: "#fb923c", page: "bills", detail: () => "A bill or subscription charged a new amount twice in a row" },
   loanmissed: { name: "Loan payment not found", icon: "&#127974;", color: "#ff6b6b", page: "car", detail: () => "A loan payment the bank does not show (loans with bank text set)" },
   payday: { name: "Payday", icon: "&#128176;", color: "#4ade80", page: "home", detail: () => "On each payday" },
-  review: { name: "Month in review is ready", icon: "&#128197;", color: "#38bdf8", page: "home", detail: () => "Days 1 to 7 of each month" },
 };
 
 // Your choices, filled in with the defaults for anything not set yet.
@@ -86,7 +85,6 @@ function alertsFromFacts(facts, prefs, todayDate) {
     if (isOn("loanmissed")) add("loanmissed", `${missed.name}|${missed.dueDate}`, `${missed.name} payment not found`, `Due ${alertDay(missed.dueDate)}. The bank shows no matching payment.`, "bad");
   }
   if (isOn("payday") && facts.payday) add("payday", todayDate, "It's payday", "Your paycheck is expected today.", "good");
-  if (isOn("review") && facts.reviewMonth) add("review", facts.reviewMonth, `${facts.reviewMonth} in review is ready`, "See how last month went on Home.", "good");
 
   const rank = { bad: 0, warn: 1, info: 2, good: 3 };
   return alerts.sort((first, second) => rank[first.tone] - rank[second.tone]);

@@ -72,6 +72,24 @@ function balanceChanges(currentBalances) {
   return { previous: compareDate ? snapshots[compareDate] : null, sinceText: !compareDate ? "" : daysBetween(compareDate, today) === 1 ? "since yesterday" : `since ${shortMonthDay(compareDate)}` };
 }
 
+// Bills due today that the bank has not shown as a charge yet. The live checking balance often drops before the
+// charge itself comes through, so a bill is treated as paid when checking fell by exactly its amount (or all of
+// today's bills together) since the last day this phone saw.
+function billsNotYetInBalance(settings, billsDueToday) {
+  if (billsDueToday.length === 0) return billsDueToday;
+  let snapshots = {};
+  try { snapshots = JSON.parse(localStorage.getItem(BALANCE_SNAPSHOTS_KEY)) || {}; } catch (error) { snapshots = {}; }
+  const earlierDates = Object.keys(snapshots).filter((date) => date < todayText()).sort();
+  const before = earlierDates.length ? snapshots[earlierDates[earlierDates.length - 1]] : null;
+  if (!before || typeof before.checking !== "number") return billsDueToday;
+  const checkingDrop = Math.round((before.checking - settings.starting_balances.checking_balance) * 100) / 100;
+  const sameAmount = (amount) => Math.abs(amount - checkingDrop) < 0.01;
+  const allTogether = billsDueToday.reduce((sum, bill) => sum + bill.amount, 0);
+  if (sameAmount(allTogether)) return [];
+  const alreadyPaid = billsDueToday.find((bill) => sameAmount(bill.amount));
+  return alreadyPaid ? billsDueToday.filter((bill) => bill !== alreadyPaid) : billsDueToday;
+}
+
 function changeLineHtml(now, before, sinceText) {
   if (now == null || before == null) return "";
   const change = Math.round((now - before) * 100) / 100;
@@ -93,7 +111,7 @@ function showBalances(settings) {
 }
 
 // ---- Customize Home: the order of the blocks and which are hidden live in settings.home_layout.
-const HOME_BLOCK_NAMES = { review: "Month in review (first week of a month)", outlook: "Left to spend", earned: "Earned this month", transfer: "Savings transfer advice", balances: "Balances", score: "Credit score", cards: "Credit cards", chart: "Checking chart", calendar: "Next 40 days" }; // this order is the default Home order
+const HOME_BLOCK_NAMES = { outlook: "Left to spend", earned: "Earned this month", transfer: "Savings transfer advice", balances: "Balances", score: "Credit score", cards: "Credit cards", chart: "Checking chart", calendar: "Next 40 days" }; // this order is the default Home order
 // A saved layout ({ order, hidden }) checked against the known blocks; new blocks join at the end.
 function blockLayoutOf(savedLayout, blockNames) {
   const layout = savedLayout || {};
@@ -104,8 +122,6 @@ function homeLayoutOf(settings) {
   const layout = blockLayoutOf(settings.home_layout, HOME_BLOCK_NAMES);
   // Earned this month moved here from Spending: a saved Home order without it gets it right under Left to spend.
   const savedOrder = (settings.home_layout || {}).order || [];
-  // Month in review is new: a saved Home order without it gets it at the top.
-  if (savedOrder.length && !savedOrder.includes("review")) layout.order = ["review", ...layout.order.filter((key) => key !== "review")];
   if (savedOrder.length && !savedOrder.includes("earned")) {
     layout.order = layout.order.filter((key) => key !== "earned");
     layout.order.splice(layout.order.indexOf("outlook") + 1, 0, "earned");
@@ -124,7 +140,7 @@ function applyHomeLayout(settings) {
 }
 
 // Icon and color for each Home block in the Customize sheet.
-const HOME_BLOCK_LOOKS = { review: ["&#128198;", "#8b9cf7"], outlook: ["&#128181;", "#4ade80"], earned: ["&#128176;", "#34d399"], balances: ["&#128176;", "#5aa2ff"], score: ["&#128200;", "#a78bfa"], transfer: ["&#128257;", "#2dd4bf"], chart: ["&#128202;", "#5aa2ff"], cards: ["&#128179;", "#fb923c"], calendar: ["&#128467;&#65039;", "#f472b6"] };
+const HOME_BLOCK_LOOKS = { outlook: ["&#128181;", "#4ade80"], earned: ["&#128176;", "#34d399"], balances: ["&#128176;", "#5aa2ff"], score: ["&#128200;", "#a78bfa"], transfer: ["&#128257;", "#2dd4bf"], chart: ["&#128202;", "#5aa2ff"], cards: ["&#128179;", "#fb923c"], calendar: ["&#128467;&#65039;", "#f472b6"] };
 
 // Customize Home: drag a row by its handle to move it, flip the switch to show or hide it. Changes apply right away.
 function openCustomizeHome() {
@@ -517,7 +533,7 @@ function showEverything() {
   const typedPay = expectedPaychecks(loadTransactionStore(), settings, todayText());
   setPaidEarlyDates([...paidEarlyPaydays(loadTransactionStore(), settings, todayText()), ...typedPay.replacedPaydays]);
   const billsUnseenThisMonth = (matchBills(settings, loadTransactionStore(), loadBillMarks(), todayText()).byMonth[todayText().slice(0, 7)] || { unseen: [] }).unseen;
-  setUnpaidBillsDueToday(billsUnseenThisMonth.filter((bill) => bill.kind === "bill" && bill.expected === todayText()));
+  setUnpaidBillsDueToday(billsNotYetInBalance(settings, billsUnseenThisMonth.filter((bill) => bill.kind === "bill" && bill.expected === todayText())));
   setTypedPaychecks(typedPay.list.filter((entry) => !entry.in_balance)); // one the bank balance already holds must not be added again
   const forecast = buildForecast(settings, MINIMUM_ADVICE_DAYS);
   showStatusLine(settings);
@@ -525,7 +541,6 @@ function showEverything() {
   showBalances(settings);
   try { showMonthOutlook(settings); } catch (error) { document.getElementById("month-outlook").innerHTML = ""; }
   try { showHomeEarned(settings); } catch (error) { document.getElementById("home-earned").innerHTML = ""; }
-  try { showMonthReview(settings); } catch (error) { document.getElementById("month-review").innerHTML = ""; }
   showTransferAdvice(settings, transferAdviceDays(settings) === MINIMUM_ADVICE_DAYS ? forecast : buildForecast(settings, transferAdviceDays(settings)));
   showBalanceChart(settings, forecast);
   showCards(settings);
@@ -1144,3 +1159,26 @@ document.addEventListener("click", (event) => {
   void row.offsetWidth;
   row.classList.add("is-glowing");
 });
+
+// Top bar: always reachable. It slides away while you scroll down a long page and comes back when you scroll up
+// a little or tap an empty part of the page, like most phone apps.
+(function keepTopBarReachable() {
+  const topBar = document.getElementById("top-bar");
+  if (!topBar) return;
+  let lastScrollY = window.scrollY;
+  const showTopBar = () => topBar.classList.remove("is-tucked");
+  window.addEventListener("scroll", () => {
+    if (document.documentElement.classList.contains("sheet-open")) return;
+    const scrollY = window.scrollY;
+    const movedBy = scrollY - lastScrollY;
+    if (scrollY < topBar.offsetHeight) showTopBar();
+    else if (movedBy > 8) topBar.classList.add("is-tucked");
+    else if (movedBy < -8) showTopBar();
+    if (Math.abs(movedBy) > 8 || scrollY < topBar.offsetHeight) lastScrollY = scrollY;
+  }, { passive: true });
+  document.addEventListener("click", (event) => {
+    if (!topBar.classList.contains("is-tucked")) return;
+    if (event.target.closest("button, a, input, select, textarea, label, summary, details, [data-charge-id], [data-bill-source], [data-setup-hold], [data-item-hold], .date-cover, #side-menu")) return;
+    showTopBar();
+  });
+})();

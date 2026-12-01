@@ -209,7 +209,8 @@ button:active, .list-row:active { transform: scale(0.96); }
 .up-text { color: var(--c-ff6b6b); }
 .down-text { color: #4cd37f; }
 
-html, body { overflow-x: hidden; }
+html { overflow-x: hidden; }
+body { overflow-x: clip; } /* clip, not hidden: hidden turns body into its own scroller and the sticky top bar stops sticking */
 .date-cover { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.6); }
 .date-box { width: min(86vw, 360px); padding: 20px; border-radius: 16px; background: var(--sheet-background); }
 .date-question { margin-bottom: 14px; font-size: 17px; }
@@ -2457,3 +2458,7 @@ a.setup-row, label.setup-row { text-decoration: none; color: var(--main-text); }
 
 /* Linked logins: the small "Choose accounts" pill beside each login (update mode). */
 .login-fix { margin-left: auto; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--bar-track); background: var(--tile-background); color: var(--accent); font-size: 13px; }
+
+/* Top bar tucks up while scrolling down a page; scroll up or tap the page to bring it back. */
+#top-bar { transition: transform 0.25s ease; }
+#top-bar.is-tucked { transform: translateY(-100%); }
