@@ -112,7 +112,7 @@ function showBalances(settings) {
 }
 
 // ---- Customize Home: the order of the blocks and which are hidden live in settings.home_layout.
-const HOME_BLOCK_NAMES = { outlook: "Left to spend", changes: "Since yesterday", transfer: "Checking forecast", balances: "Balances", score: "Credit score", cards: "Credit cards", calendar: "Next 40 days" }; // this order is the default Home order
+const HOME_BLOCK_NAMES = { outlook: "Left to spend", transfer: "Checking forecast", balances: "Balances", changes: "Since yesterday", score: "Credit score", cards: "Credit cards", calendar: "Next 40 days" }; // this order is the default Home order
 // A saved layout ({ order, hidden }) checked against the known blocks; new blocks join at the end.
 function blockLayoutOf(savedLayout, blockNames) {
   const layout = savedLayout || {};
@@ -123,10 +123,9 @@ function homeLayoutOf(settings) {
   const layout = blockLayoutOf(settings.home_layout, HOME_BLOCK_NAMES);
   const savedOrder = (settings.home_layout || {}).order || [];
   // Since yesterday is new: a saved Home order without it gets it right under Left to spend too.
-  if (savedOrder.length && !savedOrder.includes("changes")) {
-    layout.order = layout.order.filter((key) => key !== "changes");
-    layout.order.splice(layout.order.indexOf("outlook") + 1, 0, "changes");
-  }
+  // Since yesterday always sits right under Balances.
+  layout.order = layout.order.filter((key) => key !== "changes");
+  layout.order.splice(layout.order.indexOf("balances") + 1, 0, "changes");
   return layout;
 }
 
@@ -506,8 +505,18 @@ function showStatusLine(settings = loadSettings()) {
   if (!banner.hidden) banner.innerHTML = `<div class="tile stale-banner"><span>Bank numbers are ${Math.floor(hoursOld / 24)} days old, so the forecast may be off.</span><button data-stale-refresh>Refresh</button></div>`;
 }
 document.addEventListener("click", (event) => { if (event.target.closest("[data-stale-refresh]")) refreshFromBank(); });
+document.addEventListener("click", (event) => {
+  if (!event.target.closest("[data-open-since-yesterday]")) return;
+  const cover = document.createElement("div");
+  cover.className = "date-cover category-picker";
+  cover.innerHTML = `<div class="date-box yd-sheet"><div class="sheet-title-row"><div class="date-question">Since yesterday</div><button class="sheet-header-action" data-close-since>Done</button></div>${sinceYesterdayHtml}</div>`;
+  cover.addEventListener("click", (clickEvent) => { if (clickEvent.target === cover || clickEvent.target.closest("[data-close-since]")) cover.remove(); });
+  document.body.appendChild(cover);
+});
 
 // Since yesterday: a checking chip up top, then what happened (money in, new charges) and what is due in the next 3 days.
+// Since yesterday: a tap row under Balances that opens a small summary sheet.
+let sinceYesterdayHtml = "";
 function showHomeChanges(settings, forecast) {
   const box = document.getElementById("home-changes");
   const store = loadTransactionStore();
@@ -543,8 +552,9 @@ function showHomeChanges(settings, forecast) {
   tiles.push(tile("balance-savings", "Money in", moneyIn.length ? `<span class="change-up">+${moneyHtml(sumOf(moneyIn))}</span>` : moneyHtml(0), moneyIn.length === 1 ? moneyIn[0].title : moneyIn.length ? `${moneyIn.length} deposits` : "none yet"));
   tiles.push(tile("yd-tile-due", "Due next 3 days", moneyHtml(sumOf(comingUp)), comingUp.length ? `${comingUp.length} bill${comingUp.length === 1 ? "" : "s"} \u00b7 ${comingUp[0].title}` : "nothing due"));
   const detailRows = [...happened, ...comingUp].map((row) => `<div class="tile-row small"><span>${row.title} <span class="muted">\u00b7 ${row.sub}</span></span><b>${row.amount}</b></div>`).join("");
-  box.innerHTML = `<div class="yd-tiles"><div class="small yd-heading">Since yesterday</div><div class="horizon-grid">${tiles.join("")}</div>
-    ${detailRows ? `<details class="yd-details"><summary class="small">See what happened</summary><div class="tile">${detailRows}</div></details>` : ""}</div>`;
+  sinceYesterdayHtml = `<div class="yd-tiles"><div class="horizon-grid">${tiles.join("")}</div>${detailRows ? `<div class="tile yd-list">${detailRows}</div>` : ""}</div>`;
+  const hint = checkingChange ? `Checking ${checkingChange > 0 ? "\u25b2" : "\u25bc"} ${formatMoney(Math.abs(checkingChange))}` : `${happened.length + comingUp.length} thing${happened.length + comingUp.length === 1 ? "" : "s"} to see`;
+  box.innerHTML = `<button class="tile yd-prompt" data-open-since-yesterday><span class="yd-prompt-icon">&#10024;</span><span><b>See what happened since yesterday!</b><span class="small">${hint}</span></span><span class="outlook-chevron">&#8250;</span></button>`;
 }
 setInterval(() => { if (!document.hidden && document.getElementById("data-status").textContent !== "Refreshing...") showStatusLine(); }, 30000);
 
