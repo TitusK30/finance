@@ -5,7 +5,7 @@ if (typeof require !== "undefined" && typeof isPaydayOn === "undefined") { var {
 
 // Not spending: paychecks, moving money between your own accounts, and loan or card payments.
 const NOT_SPENDING_CATEGORIES = ["INCOME", "TRANSFER_IN", "TRANSFER_OUT", "LOAN_PAYMENTS"];
-const KEEP_TRANSACTIONS_DAYS = 400;
+const KEEP_TRANSACTIONS_DAYS = 36500; // keep the whole history; if the phone ever runs out of room, saveTransactionStore drops the oldest month instead
 
 const CATEGORY_NAMES = {
   FOOD_AND_DRINK: "Food and drink",

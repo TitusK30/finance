@@ -124,7 +124,8 @@ function jsonReply(allowedOrigin, data, status = 200) {
 function linkTokenRequest(kind, relayAddress) {
   const base = { client_name: "Finance OS", language: "en", country_codes: ["US"], user: { client_user_id: "owner" }, redirect_uri: relayAddress + "/link" };
   if (kind === "investments") return { ...base, products: ["investments"] };
-  return { ...base, products: ["transactions"], required_if_supported_products: ["liabilities"] };
+  // Ask the bank for as much history as Plaid allows (two years) when a login is first linked. It costs nothing extra.
+  return { ...base, products: ["transactions"], required_if_supported_products: ["liabilities"], transactions: { days_requested: 730 } };
 }
 
 // Update mode: re-open Link for a login you already have, so the person can add or remove the accounts it shares.

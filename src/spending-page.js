@@ -14,13 +14,23 @@ function loadTransactionStore() {
   }
 }
 
+// History is kept for good. Only if the phone's storage for the app is full does the oldest month go, one at a time,
+// so new charges always save.
 function saveTransactionStore(store) {
-  try {
-    localStorage.setItem(TRANSACTIONS_KEY, JSON.stringify(store));
-  } catch (error) {
-    // Storage full: skip. Balances still work, and the next refresh tries again.
+  for (let attempt = 0; attempt < 60; attempt++) {
+    try {
+      localStorage.setItem(TRANSACTIONS_KEY, JSON.stringify(store));
+      return;
+    } catch (error) {
+      const months = [...new Set(Object.values(store.transactions).map((charge) => charge.date.slice(0, 7)))].sort();
+      if (months.length < 2) return;
+      for (const [transactionId, charge] of Object.entries(store.transactions)) if (charge.date.startsWith(months[0])) delete store.transactions[transactionId];
+    }
   }
 }
+
+// Ask the phone to treat the app's saved data as something to keep, not a cache it may clear when space runs low.
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
 // Charges you marked as bills by hand ("merchant|amount"), kept on this phone.
 function loadBillMarks() {
