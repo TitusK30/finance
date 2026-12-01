@@ -2626,17 +2626,68 @@ html[data-mode="light"] :is(.bb-warn, .bb-status.is-near) { color: #b7791f; }
 .chart-key-in, .chart-key-out { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin: 0 4px 0 8px; background: var(--good); }
 .chart-key-out { background: var(--bad); opacity: 0.75; }
 .chart-readout-events { font-size: 11px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
-.changes-card { border: 1px solid var(--home-line); display: grid; gap: 8px; }
-.changes-title { text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700; font-size: 11px; }
-.change-row { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; font-size: 14px; }
-.change-row .small { text-align: right; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.change-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted-text); }
-.change-in { background: var(--good); } .change-out, .change-due { background: var(--bad); } .change-spend { background: var(--warning); }
-.change-due { opacity: 0.6; }
-.changes-more summary { list-style: none; cursor: pointer; color: var(--accent); }
-.changes-more summary::-webkit-details-marker { display: none; }
-.changes-more[open] { display: grid; gap: 8px; }
 #data-status.is-stale { color: var(--warning); }
 .stale-banner { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent); font-size: 14px; }
 .stale-banner button { margin-left: auto; padding: 8px 14px; border-radius: 999px; border: 0; background: var(--warning); color: #111; font-weight: 700; }
 .forecast-card .chart-headline { display: none; }
+.forecast-low { padding: 0 14px; color: var(--muted-text); }
+
+/* Since yesterday */
+.yd-card { border: 1px solid var(--home-line); display: grid; gap: 14px; }
+.yd-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.yd-title { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-text); }
+.yd-chip { font-size: 12px; font-weight: 700; padding: 5px 10px; border-radius: 999px; background: rgb(var(--ink) / 0.07); color: var(--muted-text); font-variant-numeric: tabular-nums; }
+.yd-chip.is-up { color: var(--good); background: color-mix(in srgb, var(--good) 14%, transparent); }
+.yd-chip.is-down { color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, transparent); }
+.yd-group { display: grid; gap: 10px; }
+.yd-group + .yd-group { padding-top: 12px; border-top: 1px solid rgb(var(--ink) / 0.07); }
+.yd-label { font-size: 11px; font-weight: 700; color: var(--muted-text); letter-spacing: 0.04em; }
+.yd-row { --yd-color: var(--accent); display: grid; grid-template-columns: 36px 1fr auto; gap: 12px; align-items: center; }
+.yd-in { --yd-color: var(--good); } .yd-spend { --yd-color: var(--warning); } .yd-due { --yd-color: #a78bfa; }
+.yd-icon { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; background: color-mix(in srgb, var(--yd-color) 15%, transparent); color: var(--yd-color); }
+.yd-icon svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.yd-text { display: grid; gap: 2px; min-width: 0; }
+.yd-text b { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.yd-text span { font-size: 12.5px; color: var(--muted-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.yd-amount { font-size: 15px; font-variant-numeric: tabular-nums; }
+.yd-in .yd-amount { color: var(--good); }
+.yd-more summary { list-style: none; cursor: pointer; font-size: 13px; color: var(--accent); padding-left: 48px; }
+.yd-more summary::-webkit-details-marker { display: none; }
+.yd-more[open] { display: grid; gap: 10px; }
+.yd-more[open] summary { display: none; }
+.yd-quiet { font-size: 14px; color: var(--muted-text); }
+
+/* Your money */
+.money-card { border: 1px solid var(--home-line); display: grid; gap: 14px; padding: 16px; }
+.money-head { cursor: pointer; }
+.money-total-line { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.money-total { font-size: 34px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.money-total-line .balance-change { font-size: 13px; font-weight: 700; }
+.money-since { margin-top: 2px; }
+.money-bar { display: flex; gap: 3px; height: 10px; border-radius: 999px; overflow: hidden; background: rgb(var(--ink) / 0.06); }
+.money-seg { min-width: 4px; }
+.money-checking { background: #5aa2ff; } .money-savings { background: var(--good); } .money-retirement { background: #a78bfa; }
+.money-rows { display: grid; gap: 2px; }
+.money-row { display: grid; grid-template-columns: 10px 1fr auto auto 62px; gap: 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid rgb(var(--ink) / 0.06); }
+.money-row:last-child { border-bottom: 0; }
+.money-dot { width: 10px; height: 10px; border-radius: 50%; background: rgb(var(--ink) / 0.25); }
+.money-label { font-size: 15px; }
+.money-share { font-size: 12px; color: var(--muted-text); font-variant-numeric: tabular-nums; }
+.money-amount { font-size: 16px; font-variant-numeric: tabular-nums; text-align: right; }
+.money-change { text-align: right; } .money-change .balance-change { font-size: 11.5px; margin: 0; }
+.money-other { cursor: pointer; } .money-other .money-label { color: var(--muted-text); font-size: 14px; }
+#credit-score-tile:empty { display: none; }
+.money-score { margin-top: 2px; padding: 14px; border-radius: 16px; background: rgb(var(--ink) / 0.04); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.money-score > summary { list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.money-score > summary::-webkit-details-marker { display: none; }
+.money-score-number { font-size: 26px; font-weight: 800; color: var(--score-color); font-variant-numeric: tabular-nums; margin-left: auto; }
+.money-score-band { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; color: var(--score-color); background: color-mix(in srgb, var(--score-color) 15%, transparent); }
+.money-score .score-change { flex-basis: 100%; text-align: right; font-size: 12px; }
+.money-score-scale { position: relative; flex-basis: 100%; height: 6px; margin-top: 8px; border-radius: 999px; background: linear-gradient(90deg, var(--bad), #fb923c 45%, var(--warning) 67%, var(--good) 80%); opacity: 0.85; }
+.money-score-marker { position: absolute; top: 50%; width: 14px; height: 14px; border-radius: 50%; transform: translate(-50%, -50%); background: var(--tile-background); border: 3px solid var(--score-color); }
+.money-score-ends { flex-basis: 100%; display: flex; justify-content: space-between; }
+.money-score.score-empty { display: flex; justify-content: space-between; align-items: center; }
+.money-score .score-history { margin-top: 10px; }
+.money-dot.money-checking { background: #5aa2ff; } .money-dot.money-savings { background: var(--good); } .money-dot.money-retirement { background: #a78bfa; }
+.money-change .balance-change { background: none; padding: 0; border: 0; box-shadow: none; white-space: nowrap; }
+.money-change .balance-change:not(.change-up):not(.change-down) { visibility: hidden; }
