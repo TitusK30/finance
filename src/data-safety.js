@@ -27,7 +27,7 @@ function upgradeSettings(settings) {
 // ---- Backing up everything ----
 // A full backup is every "finance_" entry this phone keeps for the app, except secrets and scratch copies.
 const BACKUP_KIND = "finance_os_full_backup";
-const KEYS_NEVER_BACKED_UP = ["finance_relay_key", "finance_os_pin", "finance_os_before_refresh", "finance_settings_damaged_copy"];
+const KEYS_NEVER_BACKED_UP = ["finance_relay_key", "finance_os_pin", "finance_os_before_refresh", "finance_settings_damaged_copy", "finance_backup_phone_id"];
 
 function isBackedUpKey(key) {
   return key.startsWith("finance_") && !KEYS_NEVER_BACKED_UP.includes(key);

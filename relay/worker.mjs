@@ -353,6 +353,27 @@ export default {
         await env.TOKENS.put("sync:household", JSON.stringify({ settings, stamps: stamps || {}, saved_ms: Number(saved_ms) || Date.now() }));
         return reply({ ok: true });
       }
+      // Automatic phone backups: one per phone (the newest copy of everything that phone keeps), so a wiped or new phone
+      // can bring it all back. Kept in the same private storage as the bank links; only this relay's app key can read them.
+      if (path === "/backup" && request.method === "PUT") {
+        const bodyText = await request.text();
+        if (bodyText.length > 20000000) return reply({ error: "too big" }, 413);
+        const { phone_id, backup, charges } = JSON.parse(bodyText);
+        if (!/^[a-z0-9-]{8,64}$/.test(String(phone_id || "")) || !backup || typeof backup !== "object") return reply({ error: "bad backup" }, 400);
+        const savedMs = Date.now();
+        await env.TOKENS.put("backup:" + phone_id, JSON.stringify(backup), { metadata: { saved_ms: savedMs, charges: Number(charges) || 0 } });
+        return reply({ saved_ms: savedMs });
+      }
+      if (path === "/backup" && request.method === "GET") {
+        const phoneId = new URL(request.url).searchParams.get("phone_id");
+        if (phoneId) {
+          const storedText = await env.TOKENS.get("backup:" + phoneId);
+          return storedText ? reply({ backup: JSON.parse(storedText) }) : reply({ error: "no backup" }, 404);
+        }
+        const stored = await env.TOKENS.list({ prefix: "backup:" });
+        const backups = stored.keys.map((entry) => ({ phone_id: entry.name.slice("backup:".length), saved_ms: entry.metadata?.saved_ms || 0, charges: entry.metadata?.charges || 0 }));
+        return reply({ backups: backups.sort((first, second) => second.saved_ms - first.saved_ms) });
+      }
       if (path === "/logins" && request.method === "GET") return reply(await linkedLogins(env));
       if (path === "/remove" && request.method === "POST") {
         const { item_id } = await request.json();

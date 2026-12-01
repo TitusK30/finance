@@ -528,7 +528,7 @@ function showEverything() {
   setChargeNotes(settings && settings.charge_notes);
   document.getElementById("setup").hidden = Boolean(settings);
   document.getElementById("home-content").hidden = !settings || !basicsAreSet(settings);
-  if (!settings) { document.getElementById("start-here").hidden = true; return; }
+  if (!settings) { document.getElementById("start-here").hidden = true; setTimeout(offerRelayRestoreOnFreshPhone, 0); return; }
   showStartHere(settings);
   const typedPay = expectedPaychecks(loadTransactionStore(), settings, todayText());
   setPaidEarlyDates([...paidEarlyPaydays(loadTransactionStore(), settings, todayText()), ...typedPay.replacedPaydays]);
@@ -802,6 +802,63 @@ function openRelaySheet() {
   });
 }
 
+// ---- Automatic backup to your own relay ----
+// After a refresh (at most once a day) the phone sends everything it keeps to the relay, so nothing is lost if the
+// phone is wiped, replaced or the app is removed. A phone with no set-up yet offers to bring the newest backup back.
+const CLOUD_BACKUP_MS_KEY = "finance_cloud_backup_ms";
+const BACKUP_PHONE_ID_KEY = "finance_backup_phone_id";
+const CLOUD_BACKUP_EVERY_MS = 20 * 3600 * 1000;
+
+function backupPhoneId() {
+  let phoneId = localStorage.getItem(BACKUP_PHONE_ID_KEY);
+  if (!phoneId) {
+    phoneId = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + "-" + Math.random().toString(36).slice(2)).toLowerCase();
+    localStorage.setItem(BACKUP_PHONE_ID_KEY, phoneId);
+  }
+  return phoneId;
+}
+
+async function backUpToRelay(force = false) {
+  if (!localStorage.getItem(RELAY_ADDRESS_KEY) || !loadSettings()) return false;
+  const lastCloudBackup = Number(localStorage.getItem(CLOUD_BACKUP_MS_KEY) || 0);
+  if (!force && Date.now() - lastCloudBackup < CLOUD_BACKUP_EVERY_MS) return false;
+  const storedEntries = {};
+  for (let position = 0; position < localStorage.length; position++) {
+    const key = localStorage.key(position);
+    storedEntries[key] = localStorage.getItem(key);
+  }
+  const backup = fullBackupOf(storedEntries, todayText());
+  const charges = Object.keys(loadTransactionStore().transactions).length;
+  await askRelayFor("/backup", { method: "PUT", body: JSON.stringify({ phone_id: backupPhoneId(), backup, charges }) });
+  localStorage.setItem(CLOUD_BACKUP_MS_KEY, String(Date.now()));
+  localStorage.setItem(LAST_BACKUP_KEY, String(Date.now()));
+  return true;
+}
+
+// Brings back the newest backup on the relay (asks first). quietIfNone: on a fresh phone, say nothing when there is none.
+async function restoreFromRelay(quietIfNone = false) {
+  let backups = [];
+  try { backups = (await askRelayFor("/backup")).backups || []; } catch (error) { if (!quietIfNone) showToast(error.message); return; }
+  const newest = backups.find((entry) => entry.charges > 0) || backups[0];
+  if (!newest) { if (!quietIfNone) showToast("No backup on your relay yet. One is saved after your next refresh."); return; }
+  try {
+    const { backup } = await askRelayFor("/backup?phone_id=" + encodeURIComponent(newest.phone_id));
+    backup.saved_on = shortDateFromMs(newest.saved_ms) + (newest.charges ? ` (${newest.charges.toLocaleString()} charges)` : "");
+    await restoreFullBackup(backup);
+  } catch (error) {
+    showToast("Could not get the backup: " + error.message);
+  }
+}
+
+let offeredRelayRestore = false;
+function offerRelayRestoreOnFreshPhone() {
+  if (offeredRelayRestore || loadSettings() || !localStorage.getItem(RELAY_ADDRESS_KEY)) return;
+  offeredRelayRestore = true;
+  restoreFromRelay(true);
+}
+
+document.getElementById("relay-restore-button").addEventListener("click", () => restoreFromRelay(false));
+
 // A new key is shown once, with a Copy button, to paste into Cloudflare as the APP_KEY secret.
 function showNewAppKey(appKey) {
   return new Promise((resolve) => {
@@ -934,6 +991,7 @@ async function refreshFromBankOnce(quiet) {
     + (result.skipped.length ? " Skipped: " + result.skipped.join(", ") + "." : "")
     + (problems.length ? " Problems: " + problems.join(", ") + "." : ""));
   showEverything();
+  backUpToRelay().catch(() => {}); // quiet: it simply tries again after the next refresh
 }
 
 document.getElementById("connect-relay-button").addEventListener("click", connectToRelay);
@@ -1151,6 +1209,8 @@ function showSettingsSummary() {
   setValue("settings-pin-title", pinIsOn ? "Change PIN" : "Set a PIN");
   setValue("settings-pin-value", pinIsOn ? "Asked each time the app opens" : "Keep the app private on this phone");
   document.getElementById("remove-pin-button").hidden = !pinIsOn;
+  const lastCloudBackup = Number(localStorage.getItem(CLOUD_BACKUP_MS_KEY) || 0);
+  setValue("relay-restore-value", lastCloudBackup ? `Saved automatically · last ${shortDateFromMs(lastCloudBackup)}` : "Saved automatically after a refresh");
   setValue("settings-backup-value", lastBackup ? `Last ${shortDateFromMs(lastBackup)}${daysSinceBackup >= 30 ? " · time for a new one" : ""}` : "Save one file to Files or iCloud");
   const versionTag = ((document.querySelector('script[src*="app.js"]') || {}).src || "").split("v=")[1] || "";
   setValue("settings-version-value", versionTag ? `Get the newest files · ${versionTag}` : "Get the newest files");
