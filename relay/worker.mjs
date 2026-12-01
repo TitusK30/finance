@@ -46,7 +46,9 @@ function askRelay(path, body) {
     .then(function (response) { return response.json().then(function (data) { if (!response.ok) throw new Error(data.error || "Relay said no"); return data; }); });
 }
 var updateItemId = new URLSearchParams(location.search).get("update");
-if (updateItemId) { localStorage.setItem("relay_link_update", updateItemId); }
+var isOAuthReturn = location.search.indexOf("oauth_state_id") !== -1;
+if (updateItemId) localStorage.setItem("relay_link_update", updateItemId);
+else if (!isOAuthReturn) localStorage.removeItem("relay_link_update");
 var isUpdating = Boolean(localStorage.getItem("relay_link_update"));
 if (isUpdating) { document.getElementById("update-note").hidden = false; document.getElementById("link-button").textContent = "Choose accounts"; }
 function openPlaid(linkToken, receivedRedirectUri) {
@@ -64,7 +66,10 @@ function openPlaid(linkToken, receivedRedirectUri) {
         .then(function () { statusLine.textContent = "Linked. You can close this page."; localStorage.removeItem("relay_link_token"); })
         .catch(function (error) { statusLine.textContent = "Could not save: " + error.message; });
     },
-    onExit: function () { if (statusLine.textContent.indexOf("Linked") !== 0) statusLine.textContent = "Closed before finishing."; }
+    onExit: function () {
+      localStorage.removeItem("relay_link_update");
+      if (statusLine.textContent.indexOf("Linked") !== 0) statusLine.textContent = "Closed before finishing.";
+    }
   }).open();
 }
 document.getElementById("link-button").addEventListener("click", function () {
@@ -75,7 +80,7 @@ document.getElementById("link-button").addEventListener("click", function () {
     .then(function (data) { localStorage.setItem("relay_link_token", data.link_token); openPlaid(data.link_token); })
     .catch(function (error) { statusLine.textContent = "Could not start: " + error.message; });
 });
-if (location.search.indexOf("oauth_state_id") !== -1) {
+if (isOAuthReturn) {
   var savedToken = localStorage.getItem("relay_link_token");
   if (savedToken) openPlaid(savedToken, location.href);
 }
@@ -91,8 +96,8 @@ async function callPlaid(env, path, body) {
     headers: { "Content-Type": "application/json", "PLAID-CLIENT-ID": env.PLAID_CLIENT_ID, "PLAID-SECRET": env.PLAID_SECRET },
     body: JSON.stringify(body),
   });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error_code || "PLAID_ERROR");
+  const data = await response.json().catch(() => ({ error_code: "PLAID_UNAVAILABLE" }));
+  if (!response.ok || data.error_code) throw new Error(data.error_code || "PLAID_ERROR");
   return data;
 }
 
@@ -103,9 +108,7 @@ function sameText(first, second) {
   return differences === 0;
 }
 
-let allowedOrigin = ALLOWED_ORIGIN_FALLBACK;
-
-function jsonReply(data, status = 200) {
+function jsonReply(allowedOrigin, data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
@@ -217,31 +220,14 @@ async function holdingsFor(env, accessToken, itemAccounts, login, holdingsProble
   }
 }
 
-// Free call: when did Plaid last get fresh transactions from this bank, and does the login need attention? (No access token leaves here.)
-async function bankDataStatus(env, accessToken) {
-  try {
-    const reply = await callPlaid(env, "/item/get", { access_token: accessToken });
-    return {
-      last_transactions_update: reply.status?.transactions?.last_successful_update || null,
-      error_code: reply.item?.error?.error_code || null,
-      consent_expires: reply.item?.consent_expiration_time || null,
-    };
-  } catch (error) {
-    return null;
-  }
-}
-
 async function refreshEverything(env, wantsLiveBalances) {
   const stored = await env.TOKENS.list({ prefix: "item:" });
   const accounts = [];
   const holdings = [];
   const holdingsProblems = [];
   const problems = [];
-  const freshness = [];
-  for (const entry of stored.keys) {
+  await Promise.all(stored.keys.map(async (entry) => {
     const item = JSON.parse(await env.TOKENS.get(entry.name));
-    const status = await bankDataStatus(env, item.access_token);
-    if (status) freshness.push({ login: item.label, ...status });
     try {
       const [itemAccounts, cardDetails] = await Promise.all([accountsWithBalances(env, item.access_token, wantsLiveBalances), cardDetailsByAccount(env, item.access_token)]);
       holdings.push(...(await holdingsFor(env, item.access_token, itemAccounts, item.label, holdingsProblems)));
@@ -263,8 +249,8 @@ async function refreshEverything(env, wantsLiveBalances) {
     } catch (error) {
       problems.push({ login: item.label, error: error.message });
     }
-  }
-  return { as_of: new Date().toISOString(), accounts, holdings, holdings_problems: holdingsProblems, problems, freshness };
+  }));
+  return { as_of: new Date().toISOString(), accounts, holdings, holdings_problems: holdingsProblems, problems };
 }
 
 // Plaid errors that only mean "this login has no transactions" (for example a retirement login).
@@ -311,7 +297,7 @@ async function allTransactionChanges(env, cursorsByItem) {
   const stored = await env.TOKENS.list({ prefix: "item:" });
   const items = [];
   const problems = [];
-  for (const entry of stored.keys) {
+  await Promise.all(stored.keys.map(async (entry) => {
     const itemId = entry.name.slice("item:".length);
     const item = JSON.parse(await env.TOKENS.get(entry.name));
     try {
@@ -319,65 +305,66 @@ async function allTransactionChanges(env, cursorsByItem) {
     } catch (error) {
       if (!LOGINS_WITHOUT_TRANSACTIONS.includes(error.message)) problems.push({ login: item.label, error: error.message });
     }
-  }
+  }));
   return { items, problems };
 }
 
 export default {
   async fetch(request, env) {
-    allowedOrigin = env.ALLOWED_ORIGIN || ALLOWED_ORIGIN_FALLBACK;
-    if (request.method === "OPTIONS") return jsonReply({});
+    const reply = (data, status) => jsonReply(env.ALLOWED_ORIGIN || ALLOWED_ORIGIN_FALLBACK, data, status);
+    if (request.method === "OPTIONS") return reply({});
     if (request.method === "GET" && new URL(request.url).pathname === "/link") {
       return new Response(LINK_PAGE, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
     }
-    if (!env.APP_KEY) return jsonReply({ error: "APP_KEY not set" }, 500);
-    if (!sameText(request.headers.get("x-finance-key"), env.APP_KEY)) return jsonReply({ error: "no" }, 401);
+    if (!env.APP_KEY) return reply({ error: "APP_KEY not set" }, 500);
+    if (!sameText(request.headers.get("x-finance-key"), env.APP_KEY)) return reply({ error: "no" }, 401);
     const path = new URL(request.url).pathname;
     try {
       if (path === "/link-token" && request.method === "POST") {
         const { kind, item_id } = await request.json();
         const linkRequest = item_id ? await updateModeLinkRequest(env, String(item_id), new URL(request.url).origin) : linkTokenRequest(kind, new URL(request.url).origin);
         const { link_token } = await callPlaid(env, "/link/token/create", linkRequest);
-        return jsonReply({ link_token });
+        return reply({ link_token });
       }
       if (path === "/exchange" && request.method === "POST") {
         const { public_token, label } = await request.json();
         const { access_token, item_id } = await callPlaid(env, "/item/public_token/exchange", { public_token });
         await env.TOKENS.put("item:" + item_id, JSON.stringify({ access_token, label: String(label || "Bank").slice(0, 40) }));
-        return jsonReply({ item_id });
+        return reply({ item_id });
       }
       if (path === "/diag" && request.method === "GET") {
         // Lengths only, never the values. A Plaid client ID is 24 characters; a secret is 30.
         const clientId = env.PLAID_CLIENT_ID || "";
         const secret = env.PLAID_SECRET || "";
-        return jsonReply({ plaid_env: env.PLAID_ENV, client_id_length: clientId.length, secret_length: secret.length, client_id_has_space: clientId !== clientId.trim(), secret_has_space: secret !== secret.trim() });
+        return reply({ plaid_env: env.PLAID_ENV, client_id_length: clientId.length, secret_length: secret.length, client_id_has_space: clientId !== clientId.trim(), secret_has_space: secret !== secret.trim() });
       }
-      if (path === "/refresh" && request.method === "GET") return jsonReply(await refreshEverything(env, new URL(request.url).searchParams.get("live") === "1"));
+      if (path === "/refresh" && request.method === "GET") return reply(await refreshEverything(env, new URL(request.url).searchParams.get("live") === "1"));
       // Household sync: one shared copy of the typed settings (never bank tokens). The app merges; the relay only stores.
       if (path === "/sync" && request.method === "GET") {
         const storedText = await env.TOKENS.get("sync:household");
-        return jsonReply({ payload: storedText ? JSON.parse(storedText) : null });
+        return reply({ payload: storedText ? JSON.parse(storedText) : null });
       }
       if (path === "/sync" && request.method === "PUT") {
         const bodyText = await request.text();
-        if (bodyText.length > 5000000) return jsonReply({ error: "too big" }, 413);
+        if (bodyText.length > 5000000) return reply({ error: "too big" }, 413);
         const { settings, stamps, saved_ms } = JSON.parse(bodyText);
-        if (!settings || typeof settings !== "object") return jsonReply({ error: "no settings" }, 400);
+        if (!settings || typeof settings !== "object") return reply({ error: "no settings" }, 400);
         await env.TOKENS.put("sync:household", JSON.stringify({ settings, stamps: stamps || {}, saved_ms: Number(saved_ms) || Date.now() }));
-        return jsonReply({ ok: true });
+        return reply({ ok: true });
       }
-      if (path === "/logins" && request.method === "GET") return jsonReply(await linkedLogins(env));
+      if (path === "/logins" && request.method === "GET") return reply(await linkedLogins(env));
       if (path === "/remove" && request.method === "POST") {
         const { item_id } = await request.json();
-        return jsonReply(await removeLogin(env, String(item_id || "")));
+        return reply(await removeLogin(env, String(item_id || "")));
       }
       if (path === "/transactions" && request.method === "POST") {
         const { cursors } = await request.json();
-        return jsonReply(await allTransactionChanges(env, cursors || {}));
+        return reply(await allTransactionChanges(env, cursors || {}));
       }
-      return jsonReply({ error: "not found" }, 404);
+      return reply({ error: "not found" }, 404);
     } catch (error) {
-      return jsonReply({ error: error.message }, 502);
+      if (error instanceof SyntaxError) return reply({ error: "bad request" }, 400);
+      return reply({ error: error.message }, 502);
     }
   },
 };

@@ -245,13 +245,13 @@ Category names for rules: `FOOD_AND_DRINK`, `GROCERIES`, `AMAZON`, `TOLLS`, `GEN
 | Wrong account matched | Run a manual refresh; it asks which is which |
 | Savings or another account is not filling in | Settings → **Show linked accounts** shows how the bank labels it |
 | A number is a day behind | Some banks (Capital One cards, for example) cache balances |
-| App shows the old layout after an update | Settings → Update app, then close and reopen it |
+| App shows the old layout after an update | The app updates itself when opened or brought back to the front; if it still looks old, Settings → Update app, then close and reopen it |
 
 ### Updating your copy
 
 When the relay changes (`relay/worker.mjs`), open your Worker in Cloudflare, paste the new file over the old code and tap **Deploy**. Your secrets and saved bank links stay. Until you do, new Settings rows that need the relay say the relay is older than the app.
 
-If you change the code, `index.html` loads scripts as `src/x.js?v=VERSION`. Change `VERSION` every time you publish, or the phone keeps old files. After publishing, wait a few minutes, open the app, then **Settings → Update app**. To pull in newer versions from the original repo, use **Sync fork** on your copy's GitHub page.
+If you change the code, `index.html` loads scripts as `src/x.js?v=VERSION`. Change `VERSION` every time you publish, or the phone keeps old files. After publishing, wait a few minutes: the app sees the new version the next time it opens or comes back to the front and reloads into it (**Settings → Update app** does the same by hand). To pull in newer versions from the original repo, use **Sync fork** on your copy's GitHub page.
 
 ---
 

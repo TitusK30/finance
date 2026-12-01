@@ -624,6 +624,29 @@ if (location.search.includes("fresh=")) {
   history.replaceState(null, "", location.pathname);
 }
 
+// Updates itself: on open and whenever the app comes back to the front, it asks GitHub Pages for the newest index.html.
+// A different version tag means new files are out, so it reloads into them (saved data is never touched).
+// It waits while a sheet is open or a refresh runs, and tries each new version only once, so it can never loop.
+const RUNNING_VERSION = ((document.querySelector('script[src*="src/app.js?v="]') || {}).src || "").split("v=")[1] || "";
+const UPDATE_TRIED_KEY = "finance_update_tried";
+let lastUpdateCheckMs = 0;
+async function updateIfNewVersion() {
+  if (!RUNNING_VERSION || Date.now() - lastUpdateCheckMs < 60000) return;
+  lastUpdateCheckMs = Date.now();
+  try {
+    const page = await (await fetch(location.pathname + "?check=" + Date.now(), { cache: "no-store" })).text();
+    const newestVersion = (page.match(/src\/app\.js\?v=([0-9a-z]+)/) || [])[1];
+    if (!newestVersion || newestVersion === RUNNING_VERSION || localStorage.getItem(UPDATE_TRIED_KEY) === newestVersion) return;
+    if (document.documentElement.classList.contains("sheet-open") || refreshIsRunning) { lastUpdateCheckMs = 0; return; }
+    localStorage.setItem(UPDATE_TRIED_KEY, newestVersion);
+    location.replace(location.pathname + "?fresh=" + Date.now());
+  } catch (error) {
+    // Offline: try again next time.
+  }
+}
+window.addEventListener("load", () => setTimeout(updateIfNewVersion, 1500));
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") updateIfNewVersion(); });
+
 // A new web address makes iOS fetch the latest files. Your saved data is not touched.
 document.getElementById("update-app-button").addEventListener("click", () => {
   location.href = location.pathname + "?fresh=" + Date.now();
@@ -839,17 +862,6 @@ function showRefreshProgress(isRunning) {
   if (result) showToast(result);
 }
 
-// The bank itself can be behind: say which login has not sent fresh transactions in a day, or needs signing in again.
-function staleBankNotes(freshness) {
-  const oneDayAgo = Date.now() - 24 * 3600 * 1000;
-  return (freshness || []).flatMap((entry) => {
-    if (entry.error_code) return [`${entry.login} needs attention at the bank (${entry.error_code})`];
-    const lastUpdate = entry.last_transactions_update ? new Date(entry.last_transactions_update) : null;
-    if (lastUpdate && lastUpdate.getTime() < oneDayAgo) return [`${entry.login} bank data is from ${lastUpdate.toLocaleString("en-US", { weekday: "short", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" })}`];
-    return [];
-  });
-}
-
 // A dropped connection or a blocked answer reaches the app as a bare "Load failed"; say what to check instead.
 function refreshErrorText(error) {
   const isUnreachable = error instanceof TypeError || error instanceof SyntaxError;
@@ -918,8 +930,7 @@ async function refreshFromBankOnce(quiet) {
   localStorage.setItem(LAST_REFRESH_KEY, String(Date.now()));
   saveHoldings(refresh.holdings, todayText(), refresh.holdings_problems);
   const problems = [...(refresh.problems || []), ...transactionProblems].map((problem) => `${problem.login}: ${problem.error}`);
-  problems.push(...staleBankNotes(refresh.freshness));
-  say(`Updated ${result.changed.length} items at ${new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}.`
+  say(`Updated at ${new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}.`
     + (result.skipped.length ? " Skipped: " + result.skipped.join(", ") + "." : "")
     + (problems.length ? " Problems: " + problems.join(", ") + "." : ""));
   showEverything();
@@ -936,11 +947,7 @@ document.getElementById("show-accounts-button").addEventListener("click", async 
     const response = await fetch(address + "/refresh", { headers: { "x-finance-key": appKey } });
     const data = await response.json();
     if (!response.ok) { note.textContent = "Relay said: " + (data.error || response.status); return; }
-    // For a card that looks behind: what the bank says about its statement and payment, and the newest charge this phone holds.
-    const storedCharges = Object.values(loadTransactionStore().transactions);
-    const newestChargeDate = (accountId) => storedCharges.filter((charge) => charge.account_id === accountId).map((charge) => charge.date).sort().pop() || "none";
-    const lines = data.accounts.map((account) => account.login + ": " + account.name + " | " + account.type + " | " + account.subtype + " | ..." + account.mask
-      + (account.type === "credit" ? ` | statement ${account.statement_balance} issued ${account.statement_issue_date}, due ${account.next_due_date}, last payment ${account.last_payment_amount} on ${account.last_payment_date}, newest charge on this phone ${newestChargeDate(account.account_id)}` : ""));
+    const lines = data.accounts.map((account) => account.login + ": " + account.name + " | " + account.subtype + " | ..." + account.mask);
     (data.problems || []).forEach((problem) => lines.push(problem.login + ": PROBLEM " + problem.error));
     note.textContent = lines.length ? lines.join("\n") : "No accounts are linked yet.";
     note.style.whiteSpace = "pre-wrap";
