@@ -112,7 +112,7 @@ function showBalances(settings) {
 }
 
 // ---- Customize Home: the order of the blocks and which are hidden live in settings.home_layout.
-const HOME_BLOCK_NAMES = { outlook: "Left to spend", earned: "Earned this month", transfer: "Savings transfer advice", balances: "Balances", score: "Credit score", cards: "Credit cards", chart: "Checking chart", calendar: "Next 40 days" }; // this order is the default Home order
+const HOME_BLOCK_NAMES = { outlook: "Left to spend", changes: "Since yesterday", earned: "Earned this month", transfer: "Checking forecast", balances: "Balances", score: "Credit score", cards: "Credit cards", calendar: "Next 40 days" }; // this order is the default Home order
 // A saved layout ({ order, hidden }) checked against the known blocks; new blocks join at the end.
 function blockLayoutOf(savedLayout, blockNames) {
   const layout = savedLayout || {};
@@ -126,6 +126,11 @@ function homeLayoutOf(settings) {
   if (savedOrder.length && !savedOrder.includes("earned")) {
     layout.order = layout.order.filter((key) => key !== "earned");
     layout.order.splice(layout.order.indexOf("outlook") + 1, 0, "earned");
+  }
+  // Since yesterday is new: a saved Home order without it gets it right under Left to spend too.
+  if (savedOrder.length && !savedOrder.includes("changes")) {
+    layout.order = layout.order.filter((key) => key !== "changes");
+    layout.order.splice(layout.order.indexOf("outlook") + 1, 0, "changes");
   }
   return layout;
 }
@@ -141,7 +146,7 @@ function applyHomeLayout(settings) {
 }
 
 // Icon and color for each Home block in the Customize sheet.
-const HOME_BLOCK_LOOKS = { outlook: ["&#128181;", "#4ade80"], earned: ["&#128176;", "#34d399"], balances: ["&#128176;", "#5aa2ff"], score: ["&#128200;", "#a78bfa"], transfer: ["&#128257;", "#2dd4bf"], chart: ["&#128202;", "#5aa2ff"], cards: ["&#128179;", "#fb923c"], calendar: ["&#128467;&#65039;", "#f472b6"] };
+const HOME_BLOCK_LOOKS = { outlook: ["&#128181;", "#4ade80"], earned: ["&#128176;", "#34d399"], balances: ["&#128176;", "#5aa2ff"], score: ["&#128200;", "#a78bfa"], transfer: ["&#128202;", "#5aa2ff"], changes: ["&#128340;", "#f59e0b"], cards: ["&#128179;", "#fb923c"], calendar: ["&#128467;&#65039;", "#f472b6"] };
 
 // Customize Home: drag a row by its handle to move it, flip the switch to show or hide it. Changes apply right away.
 function openCustomizeHome() {
@@ -250,15 +255,37 @@ function transferSentence(settings, forecast) {
     : sentence;
 }
 
-function showTransferAdvice(settings, forecast) {
+// The checking forecast card: the transfer verdict up top (hold it to edit the floor and look-ahead), the chart behind a tap.
+const FORECAST_OPEN_KEY = "finance_forecast_open";
+function showTransferAdvice(settings, forecast, chartForecast) {
   const box = document.getElementById("transfer-advice");
   const floor = formatMoney(settings.minimum_checking_floor);
-  if (forecast.savings_transfer_needed > 0) {
-    box.innerHTML = `<div class="tile status-row status-bad" data-item-hold="transfer:0"><span class="status-icon">!</span><div><b>${transferSentence(settings, forecast)}</b>
-      <div class="small">Checking drops to ${formatMoney(forecast.lowest_balance)} on ${formatDate(forecast.lowest_balance_date)}, under your ${floor} floor.</div></div></div>`;
-  } else {
-    box.innerHTML = `<div class="tile status-row status-good" data-item-hold="transfer:0"><span class="status-icon">&#10003;</span><div><b>No transfer needed</b><div class="small">Checking stays above ${floor} for the next ${forecast.days.length} days.</div></div></div>`;
+  const needsTransfer = forecast.savings_transfer_needed > 0;
+  const cause = lowPointCause([forecast.today, ...forecast.days], forecast.lowest_balance_date);
+  const causeText = cause ? ` after ${escapeHtml(cause.label)} (${formatMoney(-cause.amount)})` : "";
+  const headline = needsTransfer ? transferSentence(settings, forecast) : "No transfer needed";
+  const detail = needsTransfer
+    ? `Checking drops to ${formatMoney(forecast.lowest_balance)} on ${formatDate(forecast.lowest_balance_date)}${causeText}, under your ${floor} floor.`
+    : `Lowest ${formatMoney(forecast.lowest_balance)} on ${shortMonthDay(forecast.lowest_balance_date)}${causeText} \u00b7 above ${floor} for ${forecast.days.length} days.`;
+  const isOpen = localStorage.getItem(FORECAST_OPEN_KEY) === "yes";
+  box.innerHTML = `<details class="tile forecast-card ${needsTransfer ? "status-bad" : "status-good"}"${isOpen ? " open" : ""}>
+    <summary class="status-row" data-item-hold="transfer:0"><span class="status-icon">${needsTransfer ? "!" : "&#10003;"}</span>
+      <div><b>${headline}</b><div class="small">${detail}</div></div><span class="outlook-chevron">&#8250;</span></summary>
+    <section id="balance-chart"></section></details>`;
+  box.querySelector("details").addEventListener("toggle", (event) => localStorage.setItem(FORECAST_OPEN_KEY, event.target.open ? "yes" : "no"));
+  showBalanceChart(settings, chartForecast);
+}
+
+// The biggest planned payment between the last money in and the lowest day: the reason checking dips.
+function lowPointCause(days, lowestDate) {
+  const lowestPosition = days.findIndex((day) => day.date === lowestDate);
+  let biggest = null;
+  for (let position = lowestPosition; position >= 0; position -= 1) {
+    const events = days[position].events || [];
+    for (const event of events) if (event.amount < 0 && !event.is_estimate && (!biggest || event.amount < biggest.amount)) biggest = event;
+    if (position < lowestPosition && events.some((event) => event.amount > 0)) break;
   }
+  return biggest;
 }
 
 // Chart of the predicted checking balance, one value per day (same numbers as before). Drawn as steps, because the
@@ -298,16 +325,25 @@ function showBalanceChart(settings, forecast) {
   const calloutX = Math.min(Math.max(lowestX, left + 26), right - 26);
   const calloutY = calloutAbove ? lowestY - 24 : lowestY + 12;
   const lastBalance = balances[balances.length - 1];
+  // Small marks along the bottom: green = money in (paydays), red = a planned bill or card payment.
+  const eventDots = days.map((day, position) => {
+    const events = (day.events || []).filter((event) => !event.is_estimate);
+    const moneyIn = events.some((event) => event.amount > 0), moneyOut = events.some((event) => event.amount < 0);
+    const x = xFor(position) + dayWidth / 2;
+    return (moneyIn ? `<circle cx="${x}" cy="${bottom - 5}" r="2.6" class="chart-dot-in"/>` : "") + (moneyOut ? `<circle cx="${x}" cy="${bottom - (moneyIn ? 11 : 5)}" r="2.2" class="chart-dot-out"/>` : "");
+  }).join("");
+  const lowCause = lowPointCause(days, days[lowestPosition].date);
   const chip = (label, amount, extraClass = "") => `<div class="chart-chip ${extraClass}"><span>${label}</span><b>${formatMoney(amount)}</b></div>`;
   const chartBox = document.getElementById("balance-chart");
   chartBox.innerHTML = `<div class="chart-headline"><div class="small">Lowest point</div>
       <div class="chart-low ${lowestIsSafe ? "positive" : "negative"}">${moneyHtml(balances[lowestPosition])}</div>
-      <div class="small">${formatDate(days[lowestPosition].date)} \u00b7 ${lowestIsSafe ? "above" : "below"} your ${formatMoney(floor)} floor</div></div>
+      <div class="small">${formatDate(days[lowestPosition].date)} \u00b7 ${lowestIsSafe ? "above" : "below"} your ${formatMoney(floor)} floor${lowCause ? ` \u00b7 after ${escapeHtml(lowCause.label)}` : ""}</div></div>
     <div class="chart-chips">${chip("Today", balances[0])}${chip(shortMonthDay(days[days.length - 1].date), lastBalance)}${chip("Floor", floor, "chart-chip-floor")}</div>
     <div class="chart-wrap"><svg viewBox="0 0 360 196" width="100%" class="balance-svg">
     <defs><linearGradient id="chart-fill" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" style="stop-color:var(--accent);stop-opacity:0.28"/><stop offset="100%" style="stop-color:var(--accent);stop-opacity:0.02"/></linearGradient></defs>
     ${weekBands}${gridLines}
+    <rect x="${left}" y="${top}" width="${right - left}" height="${Math.max(0, Math.min(bottom, yFor(floor)) - top)}" class="chart-safe-zone"/>
     <rect x="${left}" y="${yFor(floor)}" width="${right - left}" height="${Math.max(0, bottom - yFor(floor))}" class="chart-under-floor"/>
     <polygon points="${areaPoints}" fill="url(#chart-fill)"/>
     <line x1="${left}" y1="${yFor(floor)}" x2="${right}" y2="${yFor(floor)}" class="chart-floor"/>
@@ -317,10 +353,11 @@ function showBalanceChart(settings, forecast) {
     <circle cx="${lowestX}" cy="${lowestY}" r="5" fill="${lowestColor}" stroke="var(--tile-background)" stroke-width="2"/>
     <rect x="${calloutX - 24}" y="${calloutY}" width="48" height="16" rx="8" class="chart-callout" style="stroke:${lowestColor}"/>
     <text x="${calloutX}" y="${calloutY + 11.5}" text-anchor="middle" class="chart-label chart-callout-text" style="fill:${lowestColor}">${compact(balances[lowestPosition])}</text>
+    ${eventDots}
     ${dateLabels}
     <g class="chart-scrub" visibility="hidden"><line class="chart-scrub-line" y1="${top}" y2="${bottom}"/><circle class="chart-scrub-dot" r="4.5"/></g>
     </svg><div class="chart-readout" hidden></div></div>
-    <div class="small chart-hint">Touch and drag the chart to see any day.</div>`;
+    <div class="small chart-hint"><span class="chart-key-in"></span>in <span class="chart-key-out"></span>out \u00b7 drag for any day</div>`;
   // Touch and drag: a thin line follows your finger and a label shows that day's date and balance.
   const svg = chartBox.querySelector(".balance-svg");
   const scrub = svg.querySelector(".chart-scrub");
@@ -334,7 +371,8 @@ function showBalanceChart(settings, forecast) {
     scrub.querySelector("circle").setAttribute("cx", x); scrub.querySelector("circle").setAttribute("cy", y);
     scrub.setAttribute("visibility", "visible");
     readout.hidden = false;
-    readout.innerHTML = `<span>${formatDate(days[position].date)}</span><b class="${balances[position] < floor ? "negative" : ""}">${formatMoney(balances[position])}</b>`;
+    const dayEvents = (days[position].events || []).filter((event) => !event.is_estimate).map((event) => escapeHtml(event.label)).slice(0, 2).join(", ");
+    readout.innerHTML = `<span>${formatDate(days[position].date)}</span><b class="${balances[position] < floor ? "negative" : ""}">${formatMoney(balances[position])}</b>${dayEvents ? `<span class="chart-readout-events">${dayEvents}</span>` : ""}`;
     readout.style.left = `${Math.min(Math.max((x / 360) * 100, 18), 82)}%`;
   };
   const hideDay = () => { scrub.setAttribute("visibility", "hidden"); readout.hidden = true; };
@@ -463,6 +501,47 @@ function showStatusLine(settings = loadSettings()) {
   document.getElementById("data-status").textContent = lastRefresh
     ? `Updated ${minutesAgoText((Date.now() - lastRefresh) / 60000)}`
     : `Bank balances as of ${formatDate(settings.starting_balances.as_of_date)}`;
+  // Old bank numbers: amber after a day, and a banner with a refresh button after three days.
+  const hoursOld = lastRefresh ? (Date.now() - lastRefresh) / 3600000 : 0;
+  const isLinked = hasRelay() && lastRefresh > 0;
+  document.getElementById("data-status").classList.toggle("is-stale", isLinked && hoursOld >= 24);
+  const banner = document.getElementById("stale-banner");
+  banner.hidden = !(isLinked && hoursOld >= 72);
+  if (!banner.hidden) banner.innerHTML = `<div class="tile stale-banner"><span>Bank numbers are ${Math.floor(hoursOld / 24)} days old, so the forecast may be off.</span><button data-stale-refresh>Refresh</button></div>`;
+}
+document.addEventListener("click", (event) => { if (event.target.closest("[data-stale-refresh]")) refreshFromBank(); });
+
+// Since yesterday: what moved in checking, new charges, money in, and what is due in the next three days.
+function showHomeChanges(settings, forecast) {
+  const box = document.getElementById("home-changes");
+  const store = loadTransactionStore();
+  const today = todayText();
+  const yesterday = addDays(today, -1);
+  const checking = settings.starting_balances.checking_balance;
+  const { previous } = balanceChanges({ checking, savings: settings.starting_balances.savings_balance, retirement: settings.retirement.balance, networth: netWorth(settings) });
+  const rows = [];
+  if (previous && typeof previous.checking === "number" && Math.abs(checking - previous.checking) >= 0.01) {
+    const change = checking - previous.checking;
+    rows.push([change > 0 ? "in" : "out", `Checking ${change > 0 ? "up" : "down"} ${formatMoney(Math.abs(change))}`, `now ${formatMoney(checking)}`]);
+  }
+  for (const deposit of payDeposits(store, settings, (transaction) => transaction.date >= yesterday)) rows.push(["in", `${escapeHtml(deposit.merchant_name || deposit.name || "Deposit")} landed`, formatMoney(-deposit.amount)]);
+  const newCharges = spendingCharges(store).filter((charge) => charge.date >= yesterday && charge.amount > 0);
+  if (newCharges.length) {
+    const biggest = newCharges.reduce((top, charge) => (charge.amount > top.amount ? charge : top));
+    const total = newCharges.reduce((sum, charge) => sum + charge.amount, 0);
+    rows.push(["spend", `${newCharges.length} new charge${newCharges.length === 1 ? "" : "s"}`, `${formatMoney(total)}${newCharges.length > 1 ? ` \u00b7 biggest ${escapeHtml(biggest.merchant_name || biggest.name || "")}` : ` \u00b7 ${escapeHtml(biggest.merchant_name || biggest.name || "")}`}`]);
+  }
+  for (const day of [forecast.today, ...forecast.days].filter((day) => day.date <= addDays(today, 3))) {
+    for (const event of (day.events || []).filter((event) => event.amount < 0 && !event.is_estimate)) {
+      rows.push(["due", `${escapeHtml(event.label)} ${formatMoney(-event.amount)}`, day.date === today ? "due today" : new Date(day.date + "T12:00:00").toLocaleDateString("en-US", { weekday: "short" })]);
+    }
+  }
+  if (!rows.length && !previous) { box.innerHTML = ""; return; }
+  const rowHtml = ([kind, text, side]) => `<div class="change-row"><span class="change-dot change-${kind}"></span><span>${text}</span><span class="small">${side}</span></div>`;
+  const shown = rows.slice(0, 3), extra = rows.slice(3);
+  box.innerHTML = `<div class="tile changes-card"><div class="small changes-title">Since yesterday</div>
+    ${rows.length ? shown.map(rowHtml).join("") : `<div class="small">A quiet day: nothing new.</div>`}
+    ${extra.length ? `<details class="changes-more"><summary class="small">${extra.length} more</summary>${extra.map(rowHtml).join("")}</details>` : ""}</div>`;
 }
 setInterval(() => { if (!document.hidden && document.getElementById("data-status").textContent !== "Refreshing...") showStatusLine(); }, 30000);
 
@@ -542,8 +621,8 @@ function showEverything() {
   showBalances(settings);
   try { showMonthOutlook(settings); } catch (error) { document.getElementById("month-outlook").innerHTML = ""; }
   try { showHomeEarned(settings); } catch (error) { document.getElementById("home-earned").innerHTML = ""; }
-  showTransferAdvice(settings, transferAdviceDays(settings) === MINIMUM_ADVICE_DAYS ? forecast : buildForecast(settings, transferAdviceDays(settings)));
-  showBalanceChart(settings, forecast);
+  showTransferAdvice(settings, transferAdviceDays(settings) === MINIMUM_ADVICE_DAYS ? forecast : buildForecast(settings, transferAdviceDays(settings)), forecast);
+  try { showHomeChanges(settings, forecast); } catch (error) { document.getElementById("home-changes").innerHTML = ""; }
   showCards(settings);
   showCalendar(forecast, settings);
   fillWhatIfChoices(settings);

@@ -271,7 +271,7 @@ body { overflow-x: clip; } /* clip, not hidden: hidden turns body into its own s
 .chart-headline { margin-bottom: 4px; }
 .chart-low { font-size: 30px; font-weight: 800; letter-spacing: -0.02em; }
 /* Home: balance chart */
-#balance-chart { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 7%, var(--tile-background)), var(--tile-background) 55%); }
+#balance-chart { margin-top: 12px; }
 .chart-chips { display: flex; gap: 6px; margin: 10px 0 4px; }
 .chart-chip { flex: 1; min-width: 0; padding: 7px 10px; border-radius: 10px; background: rgb(var(--ink) / 0.04); }
 .chart-chip span { display: block; font-size: 11px; color: var(--muted-text); }
@@ -856,7 +856,7 @@ body { overflow-x: clip; } /* clip, not hidden: hidden turns body into its own s
 .status-bad { background: linear-gradient(135deg, color-mix(in srgb, var(--bad) 12%, var(--tile-background)), var(--tile-background) 70%); border-color: color-mix(in srgb, var(--bad) 40%, transparent); }
 .status-bad .status-icon { background: color-mix(in srgb, var(--bad) 22%, transparent); color: var(--bad); }
 /* Chart and score: same border as the rest */
-#balance-chart, .score-card, .outlook-tile { border: 1px solid var(--home-line); }
+.score-card, .outlook-tile { border: 1px solid var(--home-line); }
 #balance-chart .chart-low { font-variant-numeric: tabular-nums; }
 /* Credit cards on Home: a small card chip, tabular numbers, calmer panels */
 #card-list .card-tile { padding: 14px; border: 1px solid var(--home-line); margin-bottom: 10px; }
@@ -2613,3 +2613,30 @@ html[data-style="classic"] .logo-badge { border-radius: 6px; }
 .planner-v2 .planner-actions { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; margin: 0; }
 .planner-v2 .planner-actions .choice-button { margin: 0; justify-content: center; }
 html[data-mode="light"] :is(.bb-warn, .bb-status.is-near) { color: #b7791f; }
+
+/* ---- Home: forecast card, Since yesterday, stale banner ---- */
+.forecast-card { padding: 0; border: 1px solid var(--home-line); overflow: hidden; }
+.forecast-card > summary { list-style: none; grid-template-columns: auto 1fr auto; border: 0; cursor: pointer; }
+.forecast-card > summary::-webkit-details-marker { display: none; }
+.forecast-card[open] .outlook-chevron { transform: rotate(90deg); }
+.forecast-card #balance-chart { margin: 0; padding: 4px 14px 12px; }
+.chart-safe-zone { fill: var(--good); opacity: 0.05; }
+.chart-dot-in { fill: var(--good); }
+.chart-dot-out { fill: var(--bad); opacity: 0.75; }
+.chart-key-in, .chart-key-out { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin: 0 4px 0 8px; background: var(--good); }
+.chart-key-out { background: var(--bad); opacity: 0.75; }
+.chart-readout-events { font-size: 11px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+.changes-card { border: 1px solid var(--home-line); display: grid; gap: 8px; }
+.changes-title { text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700; font-size: 11px; }
+.change-row { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; font-size: 14px; }
+.change-row .small { text-align: right; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.change-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted-text); }
+.change-in { background: var(--good); } .change-out, .change-due { background: var(--bad); } .change-spend { background: var(--warning); }
+.change-due { opacity: 0.6; }
+.changes-more summary { list-style: none; cursor: pointer; color: var(--accent); }
+.changes-more summary::-webkit-details-marker { display: none; }
+.changes-more[open] { display: grid; gap: 8px; }
+#data-status.is-stale { color: var(--warning); }
+.stale-banner { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent); font-size: 14px; }
+.stale-banner button { margin-left: auto; padding: 8px 14px; border-radius: 999px; border: 0; background: var(--warning); color: #111; font-weight: 700; }
+.forecast-card .chart-headline { display: none; }

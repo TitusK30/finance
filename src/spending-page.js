@@ -131,7 +131,9 @@ function showMonthOutlook(settings) {
 function monthOutlookHtml(settings) {
   const store = loadTransactionStore();
   const yearMonth = todayText().slice(0, 7);
-  if (spendingCharges(store).length === 0) return "";
+  if (spendingCharges(store).length === 0) return hasRelay()
+    ? `<div class="tile small">Left to spend fills in after your next refresh.</div>`
+    : `<div class="tile empty-start"><span class="empty-start-icon">&#128181;</span><b>See what is left to spend</b><span>Link your bank and this shows what is left this month after bills.</span><button class="add-dashed" data-setup-open="relay">+ Connect my bank</button></div>`;
   const billMatches = matchBills(settings, store, loadBillMarks(), todayText());
   // Everything else = non-bill spending, plus money sent out by Zelle, Venmo and transfers, minus money received that way.
   const transfers = transfersInMonth(store, yearMonth, settings, (charge) => Boolean(billMatches.billCharges[charge.transaction_id]));
