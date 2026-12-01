@@ -362,22 +362,22 @@ function showCards(settings) {
     const bankAlreadyIssued = card.balances_by_statement.some((statement) => !statement.still_accumulating && (statement.statement_closed_on >= closeDate || statement.due_date === dueDateForCharge(card, closeDate)));
     return bankAlreadyIssued ? nextStatementCloseDate(card, addDaysToDateText(closeDate, 1)) : closeDate;
   };
-  const cardsByCloseDate = Object.values(settings.credit_cards).sort((first, second) => closeDateOf(second).localeCompare(closeDateOf(first)));
-  const html = cardsByCloseDate.map((card) => {
+  const cardsByCloseDate = Object.entries(settings.credit_cards).sort(([, first], [, second]) => closeDateOf(second).localeCompare(closeDateOf(first)));
+  const html = cardsByCloseDate.map(([cardKey, card]) => {
     const closeDate = closeDateOf(card);
     const closed = card.balances_by_statement.filter((statement) => !statement.still_accumulating);
     const open = card.balances_by_statement.filter((statement) => statement.still_accumulating);
     const closedTotal = closed.reduce((sum, statement) => sum + statement.amount, 0);
     const pendingAmount = pendingAmountOnCard(card);
-    const openTotal = open.reduce((sum, statement) => sum + statement.amount, 0) - pendingAmount; // posted only; pending shows on its own line
-    const pendingRow = pendingAmount > 0 ? `<div class="date-row"><span>Pending</span><b class="amber">+${formatMoney(pendingAmount)}</b></div>` : "";
+    const openTotal = open.reduce((sum, statement) => sum + statement.amount, 0); // the open statement already includes pending charges
+    const pendingHint = pendingAmount > 0 ? `<div class="small pending-hint">incl. ${formatMoney(pendingAmount)} pending</div>` : "";
     const closedDueRow = closed.length ? dateRow("Due", closed[0].due_date, today, 7, 14) : `<div class="date-row"><span>Nothing due</span></div>`;
     const openDueRow = open.length ? dateRow("Due", open[0].due_date, today, -1, -1) : "";
-    return `<div class="tile card-tile"><div class="tile-row card-tile-head"><span class="card-tile-name"><span class="mini-card-chip"></span>${escapeHtml(card.display_name)}</span><b class="big-number">${moneyHtml(card.current_balance)}</b></div>
+    return `<div class="tile card-tile"><div class="tile-row card-tile-head"><span class="card-tile-name"><span class="card-dot" style="--card-color:${payerColor(settings, cardKey)}"></span>${escapeHtml(card.display_name)}</span></div>
       <div class="statement-pair">
         <div class="statement-panel closed-panel"><div class="stat-label">CLOSED</div><div class="big-number">${moneyHtml(closedTotal)}</div>${closedDueRow}</div>
         <div class="statement-panel open-panel"><div class="stat-label">OPEN</div><div class="big-number">${moneyHtml(openTotal)}</div>
-          ${pendingRow}${dateRow("Closes", closeDate, today, -1, 7)}${openDueRow}</div></div></div>`;
+          ${pendingHint}${dateRow("Closes", closeDate, today, -1, 7)}${openDueRow}</div></div></div>`;
   });
   document.getElementById("card-list").innerHTML = html.join("");
 }
