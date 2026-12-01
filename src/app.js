@@ -915,7 +915,11 @@ document.getElementById("show-accounts-button").addEventListener("click", async 
     const response = await fetch(address + "/refresh", { headers: { "x-finance-key": appKey } });
     const data = await response.json();
     if (!response.ok) { note.textContent = "Relay said: " + (data.error || response.status); return; }
-    const lines = data.accounts.map((account) => account.login + ": " + account.name + " | " + account.type + " | " + account.subtype + " | ..." + account.mask);
+    // For a card that looks behind: what the bank says about its statement and payment, and the newest charge this phone holds.
+    const storedCharges = Object.values(loadTransactionStore().transactions);
+    const newestChargeDate = (accountId) => storedCharges.filter((charge) => charge.account_id === accountId).map((charge) => charge.date).sort().pop() || "none";
+    const lines = data.accounts.map((account) => account.login + ": " + account.name + " | " + account.type + " | " + account.subtype + " | ..." + account.mask
+      + (account.type === "credit" ? ` | statement ${account.statement_balance} issued ${account.statement_issue_date}, due ${account.next_due_date}, last payment ${account.last_payment_amount} on ${account.last_payment_date}, newest charge on this phone ${newestChargeDate(account.account_id)}` : ""));
     (data.problems || []).forEach((problem) => lines.push(problem.login + ": PROBLEM " + problem.error));
     note.textContent = lines.length ? lines.join("\n") : "No accounts are linked yet.";
     note.style.whiteSpace = "pre-wrap";
