@@ -619,6 +619,7 @@ function showEverything() {
   setTransactionCategories(settings && settings.transaction_categories);
   setChargeSplits(settings && settings.charge_splits);
   setChargeNotes(settings && settings.charge_notes);
+  setChargeFlags(settings && settings.charge_flags);
   document.getElementById("setup").hidden = Boolean(settings);
   document.getElementById("home-content").hidden = !settings || !basicsAreSet(settings);
   if (!settings) { document.getElementById("start-here").hidden = true; setTimeout(offerRelayRestoreOnFreshPhone, 0); return; }
@@ -658,7 +659,7 @@ document.getElementById("settings-file-input").addEventListener("change", async 
   if (!incomingSettings.credit_cards) { showDataNote("That file is not a settings file."); return; }
   // Keep what you typed into the Rewards and HSA pages if the file doesn't have it.
   const previousSettings = loadSettings();
-  for (const sectionName of ["rewards", "card_benefits", "hsa", "retirement", "credit_utilization", "overtime", "pto", "car_loan", "loans", "todo_items", "savings_goals", "net_worth_history", "credit_scores", "annual_card_fees", "card_expirations", "other_cards", "account_masks", "card_masks", "hidden_tabs", "expected_money", "transfers_ignore_text", "merchant_rules", "transaction_categories", "category_budgets", "other_points", "home_layout", "spending_layout", "card_order", "points_order", "budget_order", "budget_plan", "monthly_budgets", "usual_budgets", "card_products", "card_point_values", "card_playbook_pins", "card_playbook_amounts", "card_playbook_balance", "card_playbook_manual", "wishlist", "theme", "transfer_advice_days", "menu_order", "menu_labels", "page_layouts", "notifications", "save_this_month", "charge_splits", "charge_notes", "manual_assets", "paycheck_breakdown", "planner_layout", "optional_monthly_variable_spending_allowance"]) {
+  for (const sectionName of ["rewards", "card_benefits", "hsa", "retirement", "credit_utilization", "overtime", "pto", "car_loan", "loans", "todo_items", "savings_goals", "net_worth_history", "credit_scores", "annual_card_fees", "card_expirations", "other_cards", "account_masks", "card_masks", "hidden_tabs", "expected_money", "transfers_ignore_text", "merchant_rules", "transaction_categories", "category_budgets", "other_points", "home_layout", "spending_layout", "card_order", "points_order", "budget_order", "budget_plan", "monthly_budgets", "usual_budgets", "card_products", "card_point_values", "card_playbook_pins", "card_playbook_amounts", "card_playbook_balance", "card_playbook_manual", "wishlist", "theme", "transfer_advice_days", "menu_order", "menu_labels", "page_layouts", "notifications", "save_this_month", "charge_splits", "charge_notes", "manual_assets", "paycheck_breakdown", "charge_flags", "duplicates_ok", "saved_filters", "planner_layout", "optional_monthly_variable_spending_allowance"]) {
     if (!incomingSettings[sectionName] && previousSettings) incomingSettings[sectionName] = previousSettings[sectionName];
   }
   keepBankAndTypedData(incomingSettings, previousSettings);

@@ -13,6 +13,7 @@ function loadDismissedRecurring() {
 function spendingToolbarHtml() {
   return `<div class="spend-tools"><div class="spend-search${spendingFilter.search ? " has-text" : ""}"><input id="spending-search" type="search" placeholder="Search charges" autocomplete="off" autocapitalize="off" value="${escapeHtml(spendingFilter.search)}">
     <button class="spend-search-clear" data-clear-search aria-label="Clear search">&#10005;</button></div>
+    <button class="filter-chip pick-chip${spendingSelection ? " is-on" : ""}" data-start-picking aria-label="Pick many charges"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></button>
     <button id="spending-filter-button" class="filter-chip"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>Filter</button></div>`;
 }
 
@@ -27,7 +28,9 @@ function describeSpendingFilter(settings, store) {
   else if (filter.maxAmount != null) parts.push(`up to ${formatMoney(filter.maxAmount)}`);
   if (filter.pendingOnly) parts.push("pending only");
   const periodLabel = SPENDING_PERIODS.find(([key]) => key === filter.period)[1];
-  parts.push(filter.period === "shown" ? monthLabel(spendingMonthShown) : periodLabel);
+  if (filter.search.trim().startsWith("#")) parts.push("every month");
+  else if (filter.period === "range") parts.push(`${filter.fromDate ? shortMonthDay(filter.fromDate) : "start"} to ${filter.toDate ? shortMonthDay(filter.toDate) : "today"}`);
+  else parts.push(filter.period === "shown" ? monthLabel(spendingMonthShown) : periodLabel);
   return parts.join(" · ");
 }
 
@@ -43,14 +46,18 @@ function refreshSpendingResults(settings) {
   results.hidden = !on;
   main.hidden = on;
   if (!on) { results.innerHTML = ""; return; }
+  if (spendingSelection) setTimeout(markSelectedRows, 0);
   const store = loadTransactionStore();
   const matches = filterCharges(spendingCharges(store), spendingFilter, spendingMonthShown, todayText());
   const totals = chargeTotals(matches);
   const rows = matches.slice(0, 150).map((charge) => chargeRowHtml(settings, store, charge)).join("");
+  const searchText = spendingFilter.search.trim();
+  const otherMonthsCount = searchText && !searchText.startsWith("#") && spendingFilter.period === "shown" ? filterCharges(spendingCharges(store), { ...spendingFilter, period: "all" }, spendingMonthShown, todayText()).length - matches.length : 0;
+  const resultActions = `<div class="result-actions">${otherMonthsCount > 0 ? `<button data-search-all-months>${otherMonthsCount} more in other months</button>` : ""}<button data-save-filter>&#11088; Save this filter</button></div>`;
   results.innerHTML = `<div class="tile"><div class="small">${escapeHtml(describeSpendingFilter(settings, store))}</div>
       <div class="huge-number">${formatMoney(totals.total)}</div>
       <div class="split-columns"><div><div class="small">Charges</div><div class="split-number">${totals.count}</div></div>
-        <div class="split-right"><div class="small">Average · biggest</div><div class="split-number">${formatMoney(totals.average)} · ${formatMoney(totals.biggest)}</div></div></div></div>
+        <div class="split-right"><div class="small">Average · biggest</div><div class="split-number">${formatMoney(totals.average)} · ${formatMoney(totals.biggest)}</div></div></div>${resultActions}</div>
     <div class="tile">${rows || `<div class="small">No charges match.</div>`}${matches.length > 150 ? `<div class="small">Showing the newest 150 of ${matches.length}. Narrow the filter to see the rest.</div>` : ""}</div>`;
 }
 
@@ -87,6 +94,9 @@ function openSpendingFilter(settings) {
     const high = cover.querySelector("#spend-filter-max");
     if (low) draft.minAmount = low.value === "" ? null : Number(low.value);
     if (high) draft.maxAmount = high.value === "" ? null : Number(high.value);
+    const fromBox = cover.querySelector("#spend-filter-from"), toBox = cover.querySelector("#spend-filter-to");
+    if (fromBox) draft.fromDate = fromBox.value;
+    if (toBox) draft.toDate = toBox.value;
   };
   const chip = (isOn, attribute, value, color, label) => `<button class="choice-button${isOn ? " is-current" : ""}" ${attribute}="${escapeHtml(value)}" style="--dot:${color}"><i class="choice-dot"></i><b>${escapeHtml(label)}</b></button>`;
   const draw = () => {
@@ -97,9 +107,11 @@ function openSpendingFilter(settings) {
       <div class="choice-list">${spendingCategoryChoices(settings).map((category) => chip(draft.categories.has(category), "data-category", category, CATEGORY_COLORS[category] || "#9ca3af", categoryDisplayName(category))).join("")}</div>
       <div class="filter-label">Amount</div>
       <div class="filter-amounts"><input id="spend-filter-min" type="number" inputmode="decimal" placeholder="From ($)" value="${draft.minAmount ?? ""}"><input id="spend-filter-max" type="number" inputmode="decimal" placeholder="To ($)" value="${draft.maxAmount ?? ""}"></div>
+      <div class="sheet-quick">${[["", 20, "Under $20"], [20, 100, "$20 to $100"], [100, "", "$100 and up"]].map(([low, high, label]) => `<button data-amount-quick="${low}|${high}" class="${String(draft.minAmount ?? "") === String(low) && String(draft.maxAmount ?? "") === String(high) ? "is-on" : ""}">${label}</button>`).join("")}</div>
       <div class="choice-list">${chip(draft.pendingOnly, "data-pending-toggle", "yes", "var(--warning)", "Pending only")}</div>
       <div class="filter-label">Months</div>
       <div class="choice-list">${SPENDING_PERIODS.map(([key, label]) => chip(draft.period === key, "data-period", key, "var(--accent)", label)).join("")}</div>
+      ${draft.period === "range" ? `<div class="filter-amounts"><input id="spend-filter-from" type="date" value="${escapeHtml(draft.fromDate || "")}"><input id="spend-filter-to" type="date" value="${escapeHtml(draft.toDate || "")}"></div>` : ""}
       <div class="choice-list filter-actions"><button class="choice-button is-wide is-apply" data-filter-apply><b>Show</b></button><button class="choice-button is-wide" data-filter-reset><b>Clear filters</b></button></div></div>`;
   };
   draw();
@@ -109,8 +121,10 @@ function openSpendingFilter(settings) {
     const categoryButton = event.target.closest("[data-category]");
     const periodButton = event.target.closest("[data-period]");
     const pendingButton = event.target.closest("[data-pending-toggle]");
-    if (cardButton || categoryButton || periodButton || pendingButton) {
+    const quickAmount = event.target.closest("[data-amount-quick]");
+    if (cardButton || categoryButton || periodButton || pendingButton || quickAmount) {
       readAmounts();
+      if (quickAmount) { const [low, high] = quickAmount.dataset.amountQuick.split("|"); draft.minAmount = low === "" ? null : Number(low); draft.maxAmount = high === "" ? null : Number(high); }
       if (cardButton) toggle(draft.cards, cardButton.dataset.card);
       if (categoryButton) toggle(draft.categories, categoryButton.dataset.category);
       if (periodButton) draft.period = periodButton.dataset.period;

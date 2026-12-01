@@ -59,7 +59,11 @@ function cardNameForAccount(settings, store, accountId) {
 
 function chargeRowHtml(settings, store, charge, markButton = "") {
   const pendingTag = charge.pending ? ` <span class="pending-tag">pending</span>` : "";
-  const splitTag = charge.is_split_part ? ` <span class="pending-tag split-tag">split</span>` : "";
+  const splitTag = (charge.is_split_part ? ` <span class="pending-tag split-tag">split</span>` : "")
+    + (charge.pending_amount != null && !charge.pending ? ` <span class="pending-tag info-tag">was ${formatMoney(charge.pending_amount)}</span>` : "")
+    + (charge.refunded ? ` <span class="pending-tag good-tag">${formatMoney(charge.refunded)} back</span>` : "")
+    + (charge.refund_of ? ` <span class="pending-tag good-tag">refund</span>` : "")
+    + (charge.payback_share ? ` <span class="pending-tag good-tag">${formatMoney(charge.payback_share)} owed to you</span>` : "");
   const cardName = cardNameForAccount(settings, store, charge.account_id);
   const { note, tags } = chargeNoteOf(charge);
   const noteLine = note || tags.length ? `<span class="charge-note">&#128221; ${escapeHtml([note, ...tags.map((tag) => "#" + tag)].filter(Boolean).join(" "))}</span>` : "";
@@ -307,13 +311,20 @@ function showHomeEarned(settings) {
 
 // ---- Customize Spending: the order of the blocks and which are hidden live in settings.spending_layout.
 // Earned this month lives on Earnings (and Home); budgets and Left to spend live on Budget (and Home).
-const SPENDING_BLOCK_NAMES = { hero: "Total spent", pending: "Pending", categories: "Categories",
+const SPENDING_BLOCK_NAMES = { hero: "Total spent", review: "Needs a look", owed: "Owed to you", pending: "Pending", categories: "Categories",
   bills: "Bills and subscriptions", transfers: "Transfers", savings: "Savings", recurring: "Looks recurring", questions: "Questions" }; // this order is the default Spending order
-const SPENDING_BLOCK_LOOKS = { hero: ["&#128184;", "#5aa2ff"], pending: ["&#9203;", "#fbbf24"],
+const SPENDING_BLOCK_LOOKS = { hero: ["&#128184;", "#5aa2ff"], review: ["&#128064;", "#f87171"], owed: ["&#128184;", "#34d399"], pending: ["&#9203;", "#fbbf24"],
   categories: ["&#128722;", "#fb923c"], bills: ["&#129534;", "#fbbf24"], transfers: ["&#128257;", "#5aa2ff"], savings: ["&#127974;", "#5aa2ff"], recurring: ["&#128260;", "#fbbf24"],
   questions: ["&#128172;", "#818cf8"] };
 function spendingLayoutOf(settings) {
-  return blockLayoutOf(settings.spending_layout, SPENDING_BLOCK_NAMES);
+  const layout = blockLayoutOf(settings.spending_layout, SPENDING_BLOCK_NAMES);
+  // Needs a look and Owed to you are newer: a saved order without them gets them right under Total spent.
+  const savedOrder = (settings.spending_layout || {}).order || [];
+  for (const key of ["owed", "review"]) if (savedOrder.length && !savedOrder.includes(key)) {
+    layout.order = layout.order.filter((existing) => existing !== key);
+    layout.order.splice(layout.order.indexOf("hero") + 1, 0, key);
+  }
+  return layout;
 }
 document.addEventListener("click", (event) => {
   if (!event.target.closest("[data-customize-spending]")) return;
@@ -645,18 +656,19 @@ function showSpendingPage(settings) {
       </div>
       ${stillToPayLine}${monthResultLine}</div>`;
   // Every block by its key; Customize Spending decides the order and which are shown.
-  const spendingBlocks = { hero: heroTile, pending: pendingTile, categories: categoryRows,
+  const spendingBlocks = { hero: heroTile, review: reviewBlockHtml(settings, store, allCharges), owed: owedBlockHtml(settings, store), pending: pendingTile, categories: categoryRows,
     bills: billsTile, transfers: transfersTile, savings: savingsTile, recurring: recurringTile,
     questions: spendingQuestionsHtml({ settings, store, month, merchantRows, allCharges, charges, billsTotal, transfersNetOut: transfers.totalOut - transfers.totalIn,
       spentTotal: everythingElseTotal + billsTotal, billsStillToPayTotal: stillToPay, savingsMoves, isBill }) };
   const layout = spendingLayoutOf(settings);
   page.innerHTML = `<h2>Spending</h2>
     <div class="tile-row month-nav">${monthButton("‹", olderMonth)}<b>${monthLabel(spendingMonthShown)}</b>${monthButton("›", newerMonth)}</div>
-    ${spendingToolbarHtml()}<div id="spending-results" hidden></div>
+    ${spendingToolbarHtml()}${savedFiltersHtml(settings)}<div id="spending-results" hidden></div>
     <div id="spending-main">${layout.order.filter((key) => !layout.hidden.includes(key)).map((key) => spendingBlocks[key]).join("")}
     ${yearInReviewRowHtml()}<button class="pto-plan-button tool-row-button" data-open-reports style="--tool-color:#5aa2ff"><span class="planner-tile-icon">&#128202;</span><span><b>Reports and export</b><em>Any dates, a year in review, a spreadsheet</em></span><span class="planner-tool-chevron">&#8250;</span></button>
     <button class="customize-home" data-customize-spending>&#9881;&#65039; Customize Spending</button></div>`;
   refreshSpendingResults(settings);
+  if (spendingSelection) markSelectedRows();
 }
 
 document.addEventListener("click", (event) => {
@@ -737,6 +749,8 @@ async function chooseCategoryForCharge(transactionId) {
   if (overrides[transactionId]) choices.push({ title: "Back to automatic", detail: "Use the keyword rules again", value: "__auto__", wide: true });
   const hasNote = chargeNoteOf(charge).note || chargeNoteOf(charge).tags.length;
   choices.unshift({ title: hasNote ? "\u{1F4DD} Edit note and tags" : "\u{1F4DD} Add a note or tags", detail: "", value: "__note__", wide: true });
+  const payback = (settings.charge_flags || {})[transactionId] && settings.charge_flags[transactionId].payback;
+  if (charge.amount > 0) choices.unshift({ title: payback ? `\u{1F4B8} ${payback.who} pays you back` : "\u{1F4B8} Someone pays me back", detail: payback ? "Change, mark paid back or stop" : "A friend's share, a work expense", value: "__payback__", wide: true });
   if (charge.amount > 0) choices.unshift({ title: "\u2702\uFE0F Split across categories", detail: "Part groceries, part household", value: "__split__", wide: true });
   if ((settings.charge_splits || {})[transactionId]) choices.unshift({ title: "Undo split", detail: "Back to one category", value: "__unsplit__", wide: true });
   // "Mark as bill" lives in this sheet (hold a charge); a charge you marked by hand offers "Not a bill" instead.
@@ -747,6 +761,7 @@ async function chooseCategoryForCharge(transactionId) {
   if (picked === "__split__") { splitCharge(transactionId); return; }
   if (picked === "__unsplit__") { undoSplit(transactionId); return; }
   if (picked === "__note__") { editChargeNote(transactionId); return; }
+  if (picked === "__payback__") { openPaybackChoices(transactionId); return; }
   if (picked === "__mark_bill__" || picked === "__unmark_bill__") {
     const key = billMarkKey(charge);
     const marks = loadBillMarks().filter((existing) => existing !== key);

@@ -45,9 +45,20 @@ function applyTransactionChanges(store, relayReply, todayText) {
     updated.cursors[item.item_id] = item.next_cursor;
     for (const account of item.accounts || []) updated.accounts[account.account_id] = { ...account, login: item.login };
     for (const transaction of [...item.added, ...item.modified]) {
-      // A posted charge replaces the pending one it came from.
-      if (transaction.pending_transaction_id) delete updated.transactions[transaction.pending_transaction_id];
-      updated.transactions[transaction.transaction_id] = transaction;
+      // A posted charge replaces the pending one it came from. It keeps the pending amount when the final one differs
+      // (a tip, a gas hold), the pending date as the purchase date, and the pending id so your notes and choices carry over.
+      const saved = { ...transaction };
+      const pendingBefore = transaction.pending_transaction_id && updated.transactions[transaction.pending_transaction_id];
+      if (pendingBefore) {
+        delete updated.transactions[transaction.pending_transaction_id];
+        if (Math.abs(pendingBefore.amount - saved.amount) >= 0.01) saved.pending_amount = pendingBefore.pending_amount ?? pendingBefore.amount;
+        if (!saved.authorized_date) saved.authorized_date = pendingBefore.authorized_date || pendingBefore.date;
+        saved.was_pending_id = transaction.pending_transaction_id;
+      }
+      const existing = updated.transactions[transaction.transaction_id];
+      if (existing && existing.pending_amount != null && saved.pending_amount == null) saved.pending_amount = existing.pending_amount;
+      if (existing && existing.was_pending_id && !saved.was_pending_id) saved.was_pending_id = existing.was_pending_id;
+      updated.transactions[transaction.transaction_id] = saved;
     }
     for (const removedId of item.removed) delete updated.transactions[removedId];
   }
@@ -81,13 +92,94 @@ function setTransactionCategories(overrides) {
 // Split charges: { transaction_id: [{ category, amount }] }. Each part moves that much to another category;
 // whatever is left stays in the charge's own category, so the parts always add up to the charge.
 let chargeSplits = {};
+// Your choices are saved under a charge's id; once a pending charge posts, the posted one still finds them.
+function savedFor(savedById, charge) {
+  if (!charge || !savedById) return undefined;
+  return (charge.transaction_id && savedById[charge.transaction_id]) || (charge.was_pending_id && savedById[charge.was_pending_id]) || undefined;
+}
+
+// Your marks on charges (settings.charge_flags): { duplicate: true } leaves a double charge out of spending;
+// { payback: { who, amount, settled } } is money someone pays you back, so only your share counts as spending.
+let chargeFlags = {};
+function setChargeFlags(flags) {
+  chargeFlags = flags || {};
+}
+function chargeFlagOf(charge) {
+  return savedFor(chargeFlags, charge) || {};
+}
+function paybackShareOf(charge) {
+  const payback = chargeFlagOf(charge).payback;
+  if (!payback || !(charge.amount > 0)) return 0;
+  return roundCents(Math.min(charge.amount, Math.max(0, Number(payback.amount) || charge.amount)));
+}
+
+// The day you bought it: the bank's purchase date when it is a few days before the posted date,
+// so a charge made on the 30th that posts on the 2nd stays in the month you made it.
+function purchaseDateOf(transaction) {
+  const authorized = transaction.authorized_date;
+  if (!authorized || authorized >= transaction.date) return transaction.date;
+  return daysApartOf(authorized, transaction.date) <= 10 ? authorized : transaction.date;
+}
+function daysApartOf(firstDate, secondDate) {
+  return Math.round(Math.abs(Date.parse(secondDate + "T00:00:00Z") - Date.parse(firstDate + "T00:00:00Z")) / 86400000);
+}
+
+// A short key that names the store, the same for a purchase and its refund: the bank's clean merchant name when there is one
+// ("Amazon" for both "AMZN Mktp" and "AMAZON REFUND"), else the first two words of the raw text without numbers.
+function merchantKeyOf(transaction) {
+  if (transaction.merchant_name) return plainMerchantText({ name: transaction.merchant_name }).trim();
+  return plainMerchantText({ name: transaction.name }).replace(/[0-9]+/g, " ").replace(/\b(sq|tst|sp|pp|paypal|pos|purchase|debit|card)\b/g, " ").trim().split(/\s+/).slice(0, 2).join(" ");
+}
+
+// A refund (money back from a store) is tied to the purchase it undoes: same store, on or after it, within 90 days,
+// not more than the purchase. An exact amount wins, else the newest purchase. The refund then counts in that purchase's
+// category, and the purchase shows how much came back. Works on copies, never on the saved charges.
+function linkRefunds(charges) {
+  const purchasesByStore = {};
+  for (const charge of charges) if (charge.amount > 0) (purchasesByStore[merchantKeyOf(charge)] = purchasesByStore[merchantKeyOf(charge)] || []).push(charge);
+  for (const refund of charges.filter((charge) => charge.amount < 0)) {
+    const key = merchantKeyOf(refund);
+    if (!key) continue;
+    const fits = (purchasesByStore[key] || []).filter((purchase) => purchase.date <= refund.date && daysApartOf(purchase.date, refund.date) <= 90
+      && roundCents(purchase.amount - (purchase.refunded || 0)) >= roundCents(-refund.amount));
+    if (!fits.length) continue;
+    const original = fits.find((purchase) => Math.abs(purchase.amount + refund.amount) < 0.01) || fits.sort((first, second) => second.date.localeCompare(first.date))[0];
+    refund.refund_of = original.transaction_id;
+    refund.refund_category = categoryOf(original);
+    original.refunded = roundCents((original.refunded || 0) - refund.amount);
+  }
+  return charges;
+}
+
+// Charges that look charged twice: same account, store and amount within 2 days, in the last 45 days.
+// okPairs holds the pairs you said are both real.
+function possibleDuplicates(charges, okPairs, todayDate) {
+  const since = new Date(Date.parse(todayDate + "T00:00:00Z") - 45 * 86400000).toISOString().slice(0, 10);
+  const groups = {};
+  for (const charge of charges) {
+    if (!(charge.amount > 0) || charge.date < since) continue;
+    const key = `${charge.account_id}|${Math.round(charge.amount * 100)}|${merchantKeyOf(charge)}`;
+    (groups[key] = groups[key] || []).push(charge);
+  }
+  const pairs = [];
+  for (const group of Object.values(groups)) {
+    group.sort((first, second) => first.date.localeCompare(second.date));
+    for (let position = 1; position < group.length; position += 1) {
+      const first = group[position - 1], second = group[position];
+      const pairKey = [first.transaction_id, second.transaction_id].sort().join("|");
+      if (daysApartOf(first.date, second.date) <= 2 && !(okPairs || []).includes(pairKey)) pairs.push({ first, second, pairKey });
+    }
+  }
+  return pairs;
+}
+
 function setChargeSplits(splits) {
   chargeSplits = splits || {};
 }
 
 function chargeParts(charge) {
   const ownCategory = categoryOf(charge);
-  const typedParts = ((charge.transaction_id && chargeSplits[charge.transaction_id]) || []).filter((part) => part && part.category && part.amount > 0);
+  const typedParts = (savedFor(chargeSplits, charge) || []).filter((part) => part && part.category && part.amount > 0);
   if (!typedParts.length || !(charge.amount > 0)) return [{ category: ownCategory, amount: charge.amount }];
   const movedTotal = roundCents(typedParts.reduce((sum, part) => sum + part.amount, 0));
   if (movedTotal > charge.amount) return [{ category: ownCategory, amount: charge.amount }]; // charge changed under the split: ignore it
@@ -103,7 +195,7 @@ function setChargeNotes(notes) {
 }
 
 function chargeNoteOf(charge) {
-  const entry = (charge && charge.transaction_id && chargeNotes[charge.transaction_id]) || {};
+  const entry = savedFor(chargeNotes, charge) || {};
   return { note: String(entry.note || ""), tags: Array.isArray(entry.tags) ? entry.tags.map(String) : [] };
 }
 
@@ -126,7 +218,9 @@ function spendingCategoryChoices(settings) {
 }
 
 function categoryOf(transaction) {
-  if (transaction.transaction_id && transactionCategoryOverrides[transaction.transaction_id]) return transactionCategoryOverrides[transaction.transaction_id];
+  const chosen = savedFor(transactionCategoryOverrides, transaction);
+  if (chosen) return chosen;
+  if (transaction.refund_category) return transaction.refund_category; // a refund counts where its purchase did
   const text = plainMerchantText(transaction);
   const customRule = customMerchantRules.find((rule) => rule.text && text.includes(rule.text));
   if (customRule) return customRule.category;
@@ -163,10 +257,18 @@ function isMoneyMovedNotSpent(transaction) {
 }
 
 // Everything that counts as spending (card and bank purchases, refunds as negatives), newest first.
+// Each one is a copy: dated by when you bought it, less any share someone pays you back, with refunds tied to their purchase.
+// A charge you marked as a duplicate, or one paid back in full, is left out.
 function spendingCharges(store) {
-  return Object.values(store.transactions)
-    .filter((transaction) => !NOT_SPENDING_CATEGORIES.includes(transaction.category) && !isMoneyMovedNotSpent(transaction))
-    .sort((first, second) => second.date.localeCompare(first.date));
+  const charges = Object.values(store.transactions)
+    .filter((transaction) => !NOT_SPENDING_CATEGORIES.includes(transaction.category) && !isMoneyMovedNotSpent(transaction) && !chargeFlagOf(transaction).duplicate)
+    .map((transaction) => {
+      const theirShare = paybackShareOf(transaction);
+      const purchaseDate = purchaseDateOf(transaction);
+      return { ...transaction, date: purchaseDate, posted_date: transaction.date, amount: roundCents(transaction.amount - theirShare), payback_share: theirShare || undefined, full_amount: theirShare ? transaction.amount : undefined };
+    })
+    .filter((charge) => !(charge.payback_share && charge.amount === 0));
+  return linkRefunds(charges).sort((first, second) => second.date.localeCompare(first.date));
 }
 
 // Paychecks and other income deposited to your bank accounts in a month. A deposit counts when the bank calls it income,
@@ -422,4 +524,4 @@ function mergeReplacedCardAccount(store, oldMask, newMask) {
   return updated;
 }
 
-if (typeof module !== "undefined") module.exports = { isInterest, isPaycheckSized, mergeReplacedCardAccount, isRefund, refundsInMonth, payDeposits, setChargeSplits, chargeParts, setChargeNotes, chargeNoteOf, tagsFromText, setSavingsAccountWords, isCardPayment, isSavingsMove, isMoneyMovedNotSpent, savingsMovesInMonth, plainMerchantText, setTransactionCategories, categoryDisplayName, spendingCategoryChoices, expectedPaychecks, paydayDepositMatches, paidEarlyPaydays, setMerchantRules, mergeHistoryBackup, transfersInMonth, earnedInMonth, usualPayDeposit, categoryOf, pendingAmountOnCard, emptyTransactionStore, applyTransactionChanges, spendingCharges, monthsWithSpending, monthlyBreakdown, monthComparison, previousYearMonth, pendingCharges, pendingTotalsByAccount, accountIdForCard, pendingChargesForCard, merchantName, CATEGORY_NAMES };
+if (typeof module !== "undefined") module.exports = { setChargeFlags, chargeFlagOf, paybackShareOf, purchaseDateOf, merchantKeyOf, linkRefunds, possibleDuplicates, savedFor, isInterest, isPaycheckSized, mergeReplacedCardAccount, isRefund, refundsInMonth, payDeposits, setChargeSplits, chargeParts, setChargeNotes, chargeNoteOf, tagsFromText, setSavingsAccountWords, isCardPayment, isSavingsMove, isMoneyMovedNotSpent, savingsMovesInMonth, plainMerchantText, setTransactionCategories, categoryDisplayName, spendingCategoryChoices, expectedPaychecks, paydayDepositMatches, paidEarlyPaydays, setMerchantRules, mergeHistoryBackup, transfersInMonth, earnedInMonth, usualPayDeposit, categoryOf, pendingAmountOnCard, emptyTransactionStore, applyTransactionChanges, spendingCharges, monthsWithSpending, monthlyBreakdown, monthComparison, previousYearMonth, pendingCharges, pendingTotalsByAccount, accountIdForCard, pendingChargesForCard, merchantName, CATEGORY_NAMES };

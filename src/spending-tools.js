@@ -2,14 +2,14 @@
 // Pure math. It never touches the page or the network.
 if (typeof require !== "undefined" && typeof categoryOf === "undefined") { var { categoryOf, merchantName, plainMerchantText, previousYearMonth, categoryDisplayName, monthlyBreakdown, chargeNoteOf } = require("./spending.js"); }
 
-const SPENDING_PERIODS = [["shown", "Month shown"], ["this", "This month"], ["last", "Last month"], ["all", "All history"]];
+const SPENDING_PERIODS = [["shown", "Month shown"], ["this", "This month"], ["last", "Last month"], ["all", "All history"], ["range", "Pick dates"]];
 
 function centsOf(amount) {
   return Math.round(amount * 100) / 100;
 }
 
 function emptySpendingFilter() {
-  return { cards: [], categories: [], minAmount: null, maxAmount: null, pendingOnly: false, period: "shown", search: "" };
+  return { cards: [], categories: [], minAmount: null, maxAmount: null, pendingOnly: false, period: "shown", fromDate: "", toDate: "", search: "" };
 }
 
 function spendingFilterIsOn(filter) {
@@ -17,12 +17,17 @@ function spendingFilterIsOn(filter) {
 }
 
 // Charges that pass every part of the filter. Every word typed in search must appear in the charge's text or category name.
+// A search that starts with # looks for that tag in every month. "Pick dates" keeps charges from fromDate to toDate.
 function filterCharges(charges, filter, shownMonth, todayDate) {
-  const words = plainMerchantText({ name: filter.search }).split(" ").filter(Boolean);
+  const searchText = String(filter.search || "").trim();
+  const tagWanted = searchText.startsWith("#") ? searchText.slice(1).toLowerCase().trim() : "";
+  const words = tagWanted ? [] : plainMerchantText({ name: searchText }).split(" ").filter(Boolean);
   const thisMonth = todayDate.slice(0, 7);
-  const monthWanted = { shown: shownMonth, this: thisMonth, last: previousYearMonth(thisMonth), all: null }[filter.period];
+  const monthWanted = tagWanted ? null : { shown: shownMonth, this: thisMonth, last: previousYearMonth(thisMonth), all: null, range: null }[filter.period];
   return charges.filter((charge) => {
     if (monthWanted && !charge.date.startsWith(monthWanted)) return false;
+    if (!tagWanted && filter.period === "range" && ((filter.fromDate && charge.date < filter.fromDate) || (filter.toDate && charge.date > filter.toDate))) return false;
+    if (tagWanted && !chargeNoteOf(charge).tags.some((tag) => tag.startsWith(tagWanted))) return false;
     if (filter.cards.length && !filter.cards.includes(charge.account_id)) return false;
     const category = categoryOf(charge);
     if (filter.categories.length && !filter.categories.includes(category)) return false;
