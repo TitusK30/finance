@@ -188,12 +188,25 @@ function refundsInMonth(store, yearMonth) {
     .sort((first, second) => second.date.localeCompare(first.date));
 }
 
+// Interest and dividends are money the account earns, not pay.
+function isInterest(transaction) {
+  const text = (String(transaction.merchant_name || "") + " " + String(transaction.name || "")).toLowerCase();
+  return /INTEREST|DIVIDEND/.test(String(transaction.category_detail || "")) || /\binterest\b|\bint (paid|pymt|earned)|\bdividend/.test(text);
+}
+
+// A real paycheck is at least half the usual take-home. Anything smaller (interest, a small refund, a cash-back
+// deposit, a friend paying you back) can never stand in for a payday.
+function isPaycheckSized(deposit, settings) {
+  const usualPay = Number(settings && settings.paycheck && settings.paycheck.usual_take_home_amount) || 0;
+  return usualPay <= 0 || -deposit.amount >= usualPay * 0.5;
+}
+
 function payDeposits(store, settings, isWanted) {
   const hintWords = ((settings && settings.paycheck && settings.paycheck.deposit_text_contains) || []).map((word) => String(word).toLowerCase());
   return Object.values(store.transactions).filter((transaction) => {
     if (transaction.amount >= 0 || !isWanted(transaction)) return false; // a pending paycheck counts: it is already in the bank's available balance
     const account = store.accounts[transaction.account_id];
-    if (!account || account.type !== "depository" || isSavingsMove(transaction) || isRefund(transaction)) return false; // money back (savings, refunds) is not pay
+    if (!account || account.type !== "depository" || isSavingsMove(transaction) || isRefund(transaction) || isInterest(transaction)) return false; // money back (savings, refunds) and interest are not pay
     const text = (String(transaction.merchant_name || "") + " " + String(transaction.name || "")).toLowerCase();
     return transaction.category === "INCOME" || /payroll|direct dep/.test(text) || hintWords.some((word) => text.includes(word));
   }).sort((first, second) => second.date.localeCompare(first.date));
@@ -213,7 +226,7 @@ function paydayDepositMatches(store, settings, today) {
   const matches = {};
   if (!settings || !settings.paycheck) return matches;
   const shift = (dateText, days) => new Date(Date.parse(dateText + "T00:00:00Z") + days * 86400000).toISOString().slice(0, 10);
-  const deposits = payDeposits(store, settings, (transaction) => transaction.date >= shift(today, -24) && transaction.date <= today).reverse();
+  const deposits = payDeposits(store, settings, (transaction) => transaction.date >= shift(today, -24) && transaction.date <= today && isPaycheckSized(transaction, settings)).reverse();
   const paydays = [];
   for (let offset = -28; offset <= 8; offset++) if (isPaydayOn(settings.paycheck, shift(today, offset))) paydays.push(shift(today, offset));
   for (const deposit of deposits) {
@@ -244,7 +257,7 @@ function expectedPaychecks(store, settings, today) {
   const shift = (dateText, days) => new Date(Date.parse(dateText + "T00:00:00Z") + days * 86400000).toISOString().slice(0, 10);
   for (const entry of typed) {
     if (entry.date < shift(today, -7)) continue;
-    const realDepositArrived = payDeposits(store, settings, (transaction) => transaction.date >= shift(entry.date, -4) && transaction.date <= shift(entry.date, 4)).length > 0;
+    const realDepositArrived = payDeposits(store, settings, (transaction) => transaction.date >= shift(entry.date, -4) && transaction.date <= shift(entry.date, 4) && isPaycheckSized(transaction, settings)).length > 0;
     if (realDepositArrived) continue;
     result.list.push(entry);
     let closestPayday = null;
@@ -405,4 +418,4 @@ function mergeReplacedCardAccount(store, oldMask, newMask) {
   return updated;
 }
 
-if (typeof module !== "undefined") module.exports = { mergeReplacedCardAccount, isRefund, refundsInMonth, payDeposits, setChargeSplits, chargeParts, setChargeNotes, chargeNoteOf, tagsFromText, setSavingsAccountWords, isCardPayment, isSavingsMove, isMoneyMovedNotSpent, savingsMovesInMonth, plainMerchantText, setTransactionCategories, categoryDisplayName, spendingCategoryChoices, expectedPaychecks, paydayDepositMatches, paidEarlyPaydays, setMerchantRules, mergeHistoryBackup, transfersInMonth, earnedInMonth, usualPayDeposit, categoryOf, pendingAmountOnCard, emptyTransactionStore, applyTransactionChanges, spendingCharges, monthsWithSpending, monthlyBreakdown, monthComparison, previousYearMonth, pendingCharges, pendingTotalsByAccount, accountIdForCard, pendingChargesForCard, merchantName, CATEGORY_NAMES };
+if (typeof module !== "undefined") module.exports = { isInterest, isPaycheckSized, mergeReplacedCardAccount, isRefund, refundsInMonth, payDeposits, setChargeSplits, chargeParts, setChargeNotes, chargeNoteOf, tagsFromText, setSavingsAccountWords, isCardPayment, isSavingsMove, isMoneyMovedNotSpent, savingsMovesInMonth, plainMerchantText, setTransactionCategories, categoryDisplayName, spendingCategoryChoices, expectedPaychecks, paydayDepositMatches, paidEarlyPaydays, setMerchantRules, mergeHistoryBackup, transfersInMonth, earnedInMonth, usualPayDeposit, categoryOf, pendingAmountOnCard, emptyTransactionStore, applyTransactionChanges, spendingCharges, monthsWithSpending, monthlyBreakdown, monthComparison, previousYearMonth, pendingCharges, pendingTotalsByAccount, accountIdForCard, pendingChargesForCard, merchantName, CATEGORY_NAMES };
