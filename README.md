@@ -97,7 +97,7 @@ Tap **↻** (or open the app after 30 minutes away).
 | Retirement and HSA | Linked investment and HSA accounts |
 | Net worth | Recalculated from your accounts |
 | Transactions | Saved on the phone, used by the Spending page |
-| Logos | Store logos on charges and bills, and each bank's logo on its cards, both sent by Plaid. Anything without a logo keeps its usual look |
+| Logos | Store logos on charges and bills, sent by Plaid. Anything without a logo keeps its usual look. Cards keep the purple card chip |
 
 - **Automatic:** on opening or returning to the app, it refreshes quietly if the last refresh was over 30 minutes ago. It never shows errors and keeps your old numbers if it cannot connect.
 - **Manual (↻):** shows progress and errors, and asks which account is which if it cannot tell. Your answer is remembered by the account's last 4 digits.

@@ -373,7 +373,7 @@ function showCards(settings) {
     const pendingHint = pendingAmount > 0 ? `<div class="small pending-hint">incl. ${formatMoney(pendingAmount)} pending</div>` : "";
     const closedDueRow = closed.length ? dateRow("Due", closed[0].due_date, today, 7, 14) : `<div class="date-row"><span>Nothing due</span></div>`;
     const openDueRow = open.length ? dateRow("Due", open[0].due_date, today, -1, -1) : "";
-    return `<div class="tile card-tile"><div class="tile-row card-tile-head"><span class="card-tile-name">${cardLogoBadgeHtml(settings, cardKey) || `<span class="card-dot" style="--card-color:${payerColor(settings, cardKey)}"></span>`}${escapeHtml(card.display_name)}</span></div>
+    return `<div class="tile card-tile"><div class="tile-row card-tile-head"><span class="card-tile-name"><span class="mini-card-chip"></span>${escapeHtml(card.display_name)}</span></div>
       <div class="statement-pair">
         <div class="statement-panel closed-panel"><div class="stat-label">CLOSED</div><div class="big-number">${moneyHtml(closedTotal)}</div>${closedDueRow}</div>
         <div class="statement-panel open-panel"><div class="stat-label">OPEN</div><div class="big-number">${moneyHtml(openTotal)}</div>
@@ -997,7 +997,6 @@ async function refreshFromBankOnce(quiet) {
   // Each refresh also records today's net worth, so the Track history builds itself.
   if (result.changed.length > 0) result.settings.net_worth_history = addEntryForDate(result.settings.net_worth_history, { date: todayText(), net_worth: netWorth(result.settings) });
   saveSettings(result.settings);
-  try { localStorage.setItem(CARD_LOGOS_KEY, JSON.stringify(cardLogosFromRefresh(result.settings, refresh, loadCardLogos()))); } catch (error) { /* logos are a nicety: never block a refresh */ }
   localStorage.setItem(LAST_REFRESH_KEY, String(Date.now()));
   saveHoldings(refresh.holdings, todayText(), refresh.holdings_problems);
   const problems = [...(refresh.problems || []), ...transactionProblems].map((problem) => `${problem.login}: ${problem.error}`);

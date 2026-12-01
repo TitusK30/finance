@@ -307,7 +307,7 @@ function showCreditPage(settings) {
     const isOverGoal = !plan.limitIsMissing && plan.projectedStatement > plan.targetAmount;
     const estimateMark = plan.openBalanceIsGuess ? " est." : "";
     const cardColor = REWARD_COLORS[Math.max(0, Object.keys(settings.credit_cards).indexOf(cardKey)) % REWARD_COLORS.length];
-    return `<div class="tile credit-tile" data-card-key="${cardKey}" style="--tile-accent:${cardColor}"><div class="tile-row"><b class="logo-title">${cardLogoBadgeHtml(settings, cardKey)}${escapeHtml(card.display_name)}</b><b class="percent-badge ${isOverGoal ? "negative" : "positive"}">${plan.limitIsMissing ? "No limit" : plan.projectedPercent + "%"}</b></div>
+    return `<div class="tile credit-tile" data-card-key="${cardKey}" style="--tile-accent:${cardColor}"><div class="tile-row"><b>${escapeHtml(card.display_name)}</b><b class="percent-badge ${isOverGoal ? "negative" : "positive"}">${plan.limitIsMissing ? "No limit" : plan.projectedPercent + "%"}</b></div>
       <div class="credit-subline"><span>Closes ${shortMonthDay(plan.closeDate)} \u00b7 in ${plan.daysUntilClose} day${plan.daysUntilClose === 1 ? "" : "s"}</span><button class="meter-toggle${openCreditMeters().includes(cardKey) ? " is-open" : ""}" data-meter-toggle="${cardKey}" data-setup-hold="cardtarget:${cardKey}">Goal ${Math.round(target.percent * 10) / 10}%<i>&#8250;</i></button></div>
       ${creditMeterHtml(card, plan, target, cardKey)}
       ${closedAndOpenBlocks(card)}
