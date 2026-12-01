@@ -214,22 +214,18 @@ function budgetsTileHtml(settings, month, yearMonth = budgetMonthOnScreen()) {
   const monthPacePercent = Math.round((today / daysInShownMonth) * 100);
   const projections = Object.fromEntries(budgetProjections(rows, today, daysInShownMonth).map((row) => [row.category, row.projected]));
   const wholeDollars = (amount) => "$" + Math.round(Math.abs(amount)).toLocaleString("en-US");
-  // Which card to use for each budget, from the card playbook (Cards tab).
-  let cardForKind = {};
-  try { cardForKind = playbookMainCardByKind(settings); } catch (error) { cardForKind = {}; }
   const stateColor = (row) => row.state === "over" ? "#e88b8b" : CATEGORY_COLORS[row.category] || "var(--accent)";
   const cards = rows.map((row) => {
     const projected = projections[row.category];
     const headingOver = isCurrentMonth && row.state !== "over" && projected > row.limit;
-    const landsPercent = isCurrentMonth ? Math.min(100, Math.round((projected / row.limit) * 100)) : 0;
-    const rightNote = !isCurrentMonth ? `${row.percent}% used`
-      : headingOver ? `<span class="budget-heading-over">heading to ${wholeDollars(projected)}</span>`
-      : row.left > 0 ? `about ${wholeDollars(row.left / daysLeftIncludingToday)} a day` : "";
-    return `<div class="charge-row budget-card budget-${row.state}${headingOver ? " budget-heading" : ""}" data-budget-key="${escapeHtml(row.category)}" style="--budget-color:${stateColor(row)};--category-color:${CATEGORY_COLORS[row.category] || "#9ca3af"}">
-      <div class="budget-head"><span class="budget-name"><i class="budget-dot"></i>${escapeHtml(row.name)}</span><span class="budget-left-amount">${row.left >= 0 ? `${wholeDollars(row.left)} <em>left</em>` : `${wholeDollars(row.left)} <em>over</em>`}</span></div>
-      <div class="budget-track">${landsPercent > row.percent ? `<i class="budget-lands" style="width:${landsPercent}%"></i>` : ""}<div class="budget-fill" style="width:${Math.min(100, row.percent)}%"></div>${isCurrentMonth ? `<i class="budget-pace" style="left:${monthPacePercent}%"></i>` : ""}</div>
-      <div class="budget-foot"><span>${wholeDollars(row.spent)} of ${wholeDollars(row.limit)}</span><span>${rightNote}</span></div>
-      ${cardForKind[rewardKindForCategory(row.category)] ? `<div class="budget-card-pay">&#128179; ${escapeHtml(cardForKind[rewardKindForCategory(row.category)].name)} &middot; ${cardForKind[rewardKindForCategory(row.category)].rate}x</div>` : ""}
+    const landsPercent = headingOver ? Math.min(100, Math.round((projected / row.limit) * 100)) : 0;
+    // One quiet line under the bar, and only when it matters: over, or heading over at today's pace.
+    const warning = row.state === "over" ? ""
+      : headingOver ? `<span class="bb-warn">Heading to ${wholeDollars(projected)}</span>` : "";
+    return `<div class="charge-row budget-card bb-row budget-${row.state}${headingOver ? " budget-heading" : ""}" role="button" data-budget-key="${escapeHtml(row.category)}" style="--budget-color:${stateColor(row)};--category-color:${CATEGORY_COLORS[row.category] || "#9ca3af"}">
+      <div class="bb-row-top"><span class="budget-name"><i class="budget-dot"></i>${escapeHtml(row.name)}</span><span class="bb-left">${row.left >= 0 ? `${wholeDollars(row.left)} <em>left</em>` : `${wholeDollars(row.left)} <em>over</em>`}</span></div>
+      <div class="budget-track">${landsPercent ? `<i class="budget-lands" style="width:${landsPercent}%"></i>` : ""}<div class="budget-fill" style="width:${Math.min(100, row.percent)}%"></div>${isCurrentMonth ? `<i class="budget-pace" style="left:${monthPacePercent}%"></i>` : ""}</div>
+      <div class="bb-row-foot"><span>${wholeDollars(row.spent)} of ${wholeDollars(row.limit)}</span>${warning}</div>
       <button class="remove-link" data-remove-budget="${escapeHtml(row.category)}">remove</button></div>`;
   }).join("");
   const totalSpent = rows.reduce((sum, row) => sum + row.spent, 0);
@@ -237,33 +233,33 @@ function budgetsTileHtml(settings, month, yearMonth = budgetMonthOnScreen()) {
   const totalLeft = totalLimit - totalSpent;
   const counts = { ok: 0, near: 0, over: 0 };
   rows.forEach((row) => { counts[row.state]++; });
+  const headingCount = rows.filter((row) => isCurrentMonth && row.state !== "over" && projections[row.category] > row.limit).length;
   const usedPercent = totalLimit > 0 ? Math.round((totalSpent / totalLimit) * 100) : 0;
-  const summary = rows.length ? `<div class="budget-summary">
-      <div class="budget-ring" style="--ring-percent:${Math.min(100, usedPercent)};--ring-color:${totalLeft < 0 ? "#e88b8b" : usedPercent > monthPacePercent + 5 && isCurrentMonth ? "#e6b85c" : "#7fe3bb"}"><b>${usedPercent}%</b><small>used</small></div>
-      <div class="budget-summary-text"><div class="budget-summary-left ${totalLeft < 0 ? "negative" : ""}">${wholeDollars(totalLeft)} <em>${totalLeft >= 0 ? "left" : "over"}</em></div>
-        <div class="small">${wholeDollars(totalSpent)} of ${wholeDollars(totalLimit)}${isCurrentMonth ? ` · ${daysLeftIncludingToday} day${daysLeftIncludingToday === 1 ? "" : "s"} left${totalLeft > 0 ? ` · about ${wholeDollars(totalLeft / daysLeftIncludingToday)} a day` : ""}` : ` in ${monthLabel(yearMonth).split(" ")[0]}`}</div>
-        <div class="budget-counts">${counts.ok ? `<span class="is-ok">${counts.ok} on track</span>` : ""}${counts.near ? `<span class="is-near">${counts.near} close</span>` : ""}${counts.over ? `<span class="is-over">${counts.over} over</span>` : ""}</div></div></div>` : "";
-  // Spending this month in categories with no budget: tap one to give it a budget.
-  const budgeted = new Set(rows.map((row) => row.category));
-  const unbudgeted = month.categories.filter((entry) => !budgeted.has(entry.category) && entry.total > 0).sort((first, second) => second.total - first.total).slice(0, 6);
-  const unbudgetedHtml = unbudgeted.length ? `<div class="budget-section-label">No budget yet</div><div class="budget-unset">${unbudgeted.map((entry) => `<button data-budget-for="${escapeHtml(entry.category)}" style="--category-color:${CATEGORY_COLORS[entry.category] || "#9ca3af"}"><i class="budget-dot"></i>${escapeHtml(entry.name)} <b>${wholeDollars(entry.total)}</b><span>+</span></button>`).join("")}</div>` : "";
-  // Which set this month uses: its own plan, your usual budgets, or (before usual budgets were set) the last month's.
-  const source = budgetSourceForMonth(settings, yearMonth);
   const shownName = monthLabel(yearMonth).split(" ")[0];
-  const sourceButtons = [
-    source === "month" && settings.usual_budgets ? `<button data-budget-use-usual="${yearMonth}">Use usual instead</button>` : "",
-    source !== "usual" && rows.length ? `<button data-budget-make-usual="${yearMonth}">Make these my usual</button>` : "",
-  ].join("");
-  const sourceLine = rows.length ? `<div class="budget-source"><span>${source === "month" ? `&#128197; ${shownName} plan, just this month` : source === "usual" ? "&#128257; Your usual budgets" : "&#128257; Same as last month"}</span>${sourceButtons}</div>` : "";
+  // The one number for the month: what is left in your budgets, with a ring of what is used and one status word.
+  // status is shown as the first chip under the number
+  const status = counts.over ? ["is-over", `${counts.over} over`] : headingCount ? ["is-near", `${headingCount} running high`] : ["is-ok", isCurrentMonth ? "On track" : "Stayed in budget"];
+  const subLine = isCurrentMonth ? `of ${wholeDollars(totalLimit)} · ${daysLeftIncludingToday} day${daysLeftIncludingToday === 1 ? "" : "s"} left${totalLeft > 0 ? ` · ${wholeDollars(totalLeft / daysLeftIncludingToday)} a day` : ""}` : `of ${wholeDollars(totalLimit)} in ${shownName}`;
+  const hero = rows.length ? `<div class="bb-hero">
+      <div class="budget-ring" style="--ring-percent:${Math.min(100, usedPercent)};--ring-color:${totalLeft < 0 ? "#e88b8b" : usedPercent > monthPacePercent + 5 && isCurrentMonth ? "#e6b85c" : "#7fe3bb"}"><b>${usedPercent}%</b></div>
+      <div class="bb-hero-text"><div class="bb-hero-number ${totalLeft < 0 ? "negative" : ""}">${wholeDollars(totalLeft)} <em>${totalLeft >= 0 ? "left" : "over"}</em></div><div class="bb-hero-sub">${subLine}</div></div>
+      </div>` : "";
+  // Which set this month uses (its own plan, your usual, or last month's): one chip; tap it for the choices.
+  const source = budgetSourceForMonth(settings, yearMonth);
+  const sourceText = source === "month" ? `${shownName} only` : source === "usual" ? "Your usual budgets" : "Same as last month";
   const nextMonthKey = new Date(Date.UTC(year, monthNumber, 1)).toISOString().slice(0, 7);
-  const nextMonthReady = (settings.monthly_budgets || {})[nextMonthKey] ? `<div class="small budget-next-ready">&#128197; ${monthLabel(nextMonthKey).split(" ")[0]} plan is ready: it starts on the 1st.</div>` : "";
-  const note = !rows.length ? "None set yet" : counts.over ? `<span class="negative">${counts.over} over budget</span>` : `<span class="positive">All on track</span>`;
-  const totals = rows.length ? `<span class="budget-amounts"><b>${wholeDollars(totalLeft)}</b> ${totalLeft >= 0 ? "left" : "over"}</span>` : "";
-  const hint = rows.length ? `<div class="small budget-hint">Hold to change · hold and drag to move · swipe to delete${isCurrentMonth ? ". White tick = today, outline = where it lands." : "."}</div>` : "";
-  // On the Budget tab the budgets are a board that is always open; planning has its own block below it.
-  return `<div class="tile budget-tile budget-board no-swipe-parent">${rows.length ? "" : `<div class="budget-empty"><b>No budgets for ${monthLabel(yearMonth).split(" ")[0]} yet</b><span>Add one, or let Plan my budgets suggest them from your pay and usual spending.</span></div>`}
-    ${summary}${sourceLine}<div class="budget-cards">${cards}</div>${nextMonthReady}${unbudgetedHtml}
-    <button class="add-dashed budget-add-row" data-add-budget="yes">+ Add a budget</button>${hint}</div>`;
+  const nextMonthReady = (settings.monthly_budgets || {})[nextMonthKey] ? `<span class="bb-chip bb-chip-soft">${monthLabel(nextMonthKey).split(" ")[0]} is planned</span>` : "";
+  const sourceLine = rows.length ? `<div class="bb-meta"><span class="bb-status ${status[0]}">${status[1]}</span><button class="bb-chip" data-budget-source="${yearMonth}">${sourceText} <span>&#9662;</span></button>${nextMonthReady}</div>` : "";
+  // Spending this month in categories with no budget: folded, tap one to give it a budget.
+  const budgeted = new Set(rows.map((row) => row.category));
+  const unbudgeted = month.categories.filter((entry) => !budgeted.has(entry.category) && entry.total > 0).sort((first, second) => second.total - first.total);
+  const unbudgetedTotal = unbudgeted.reduce((sum, entry) => sum + entry.total, 0);
+  const unbudgetedHtml = unbudgeted.length ? `<details class="bb-unset"><summary><span>Not budgeted</span><b>${wholeDollars(unbudgetedTotal)}</b><em>${unbudgeted.length} categor${unbudgeted.length === 1 ? "y" : "ies"}</em></summary>
+      <div class="budget-unset">${unbudgeted.map((entry) => `<button data-budget-for="${escapeHtml(entry.category)}" style="--category-color:${CATEGORY_COLORS[entry.category] || "#9ca3af"}"><i class="budget-dot"></i>${escapeHtml(entry.name)} <b>${wholeDollars(entry.total)}</b><span>+</span></button>`).join("")}</div></details>` : "";
+  const empty = rows.length ? "" : `<div class="budget-empty"><b>No budgets for ${shownName} yet</b><span>Plan them from your pay and usual spending, or add one yourself.</span></div>`;
+  return `<div class="tile budget-tile budget-board bb no-swipe-parent"><div class="hero-label bb-title">Budgets</div>${hero}${empty}${sourceLine}
+    <div class="budget-cards">${cards}</div>${unbudgetedHtml}
+    ${rows.length ? "" : `<div class="bb-actions"><button data-plan-budgets="yes" class="is-main">&#10024; Plan my budgets</button></div>`}<button class="bb-add-link" data-add-budget="yes">+ Add a budget</button></div>`;
 }
 
 // How much went to one category in a month (bills left out, like the budget bars).
@@ -311,13 +307,14 @@ function openBudgetSheet(category) {
   const shownMonthName = monthLabel(shownMonth).split(" ")[0];
   const draw = () => {
     cover.innerHTML = `<div class="date-box"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:${color}"><i class="budget-dot" style="--category-color:${color}"></i></span><span>${escapeHtml(categoryDisplayName(category))} budget</span></div>
-      ${shownMonthSpent > 0 ? `<div class="small budget-sheet-spent">Spent in ${shownMonthName} so far: <b>${formatMoney(shownMonthSpent)}</b></div>` : ""}
+      ${budgetSheetFactsHtml(settings, category, current, shownMonth, shownMonthSpent)}
       <div class="budget-scope"><button class="${scope === "usual" ? "is-on" : ""}" data-budget-scope="usual">Usual (every month)</button><button class="${scope === "month" ? "is-on" : ""}" data-budget-scope="month">Only ${shownMonthName}</button></div>
       <div class="filter-label">${scope === "usual" ? "Usual monthly limit" : `Limit for ${shownMonthName} only`} ($)</div>
       <div class="budget-stepper"><button data-budget-step="-25">&minus;25</button><input id="budget-sheet-amount" inputmode="decimal" placeholder="for example 300" value="${escapeHtml(typed)}" autocomplete="off"><button data-budget-step="25">+25</button></div>
       ${quickAmounts.length ? `<div class="budget-quick">${quickAmounts.map(([label, spent, amount]) => `<button data-budget-suggest="${amount}"><b>$${amount.toLocaleString("en-US")}</b><span>${label}: spent $${Math.round(spent).toLocaleString("en-US")}</span></button>`).join("")}</div>` : ""}
       ${errorText ? `<div class="editor-error">${escapeHtml(errorText)}</div>` : ""}
-      <div class="choice-list filter-actions"><button class="choice-button is-wide is-apply" data-budget-save><b>Save</b></button><button class="choice-button is-wide" data-budget-cancel><b>Cancel</b></button></div></div>`;
+      <div class="choice-list filter-actions"><button class="choice-button is-wide is-apply" data-budget-save><b>Save</b></button><button class="choice-button is-wide" data-budget-cancel><b>Cancel</b></button></div>
+      ${current ? `<button class="budget-sheet-remove" data-budget-sheet-remove>Remove this budget</button>` : ""}</div>`;
   };
   draw();
   cover.addEventListener("click", (event) => {
@@ -342,10 +339,48 @@ function openBudgetSheet(category) {
       showToast(scope === "usual" ? `${categoryDisplayName(category)}: ${formatMoney(limit)} usual budget.` : `${categoryDisplayName(category)}: ${formatMoney(limit)} for ${shownMonthName} only.`);
       return;
     }
+    if (event.target.closest("[data-budget-sheet-remove]")) {
+      cover.remove();
+      saveBudget(settings, category, 0, scope);
+      showToast(`${categoryDisplayName(category)} budget removed.`);
+      return;
+    }
     if (event.target.closest("[data-budget-cancel]") || event.target === cover) cover.remove();
   });
   document.body.appendChild(cover);
 }
+
+// The top of the budget sheet: spent and left, a safe amount a day, where it lands by month end, and the card to use.
+function budgetSheetFactsHtml(settings, category, limit, yearMonth, spent) {
+  const wholeDollars = (amount) => "$" + Math.round(Math.abs(amount)).toLocaleString("en-US");
+  const isCurrentMonth = yearMonth === todayText().slice(0, 7);
+  const [year, monthNumber] = yearMonth.split("-").map(Number);
+  const daysInMonth = new Date(year, monthNumber, 0).getDate();
+  const today = Number(todayText().slice(8, 10));
+  const facts = [[`Spent in ${monthLabel(yearMonth).split(" ")[0]}`, wholeDollars(spent)]];
+  if (limit > 0) {
+    facts.push([limit - spent >= 0 ? "Left" : "Over", wholeDollars(limit - spent), limit - spent >= 0 ? "positive" : "negative"]);
+    if (isCurrentMonth) {
+      const daysLeft = daysInMonth - today + 1;
+      const projected = (spent / Math.max(1, today)) * daysInMonth;
+      if (limit > spent) facts.push(["A day to stay on track", wholeDollars((limit - spent) / daysLeft)]);
+      facts.push(["Lands by month end", wholeDollars(projected), projected > limit ? "negative" : ""]);
+    }
+  }
+  let cardLine = "";
+  try {
+    const card = playbookMainCardByKind(settings)[rewardKindForCategory(category)];
+    if (card) cardLine = `<div class="budget-sheet-card">&#128179; Pay with <b>${escapeHtml(card.name)}</b> &middot; ${card.rate}x</div>`;
+  } catch (error) { cardLine = ""; }
+  return `<div class="budget-sheet-facts">${facts.map(([label, value, tone]) => `<div><span>${label}</span><b class="${tone || ""}">${value}</b></div>`).join("")}</div>${cardLine}`;
+}
+
+// Tap a budget row to open it (hold still works, and hold and drag still moves it).
+document.addEventListener("click", (event) => {
+  const row = event.target.closest("#page-budget .budget-card[data-budget-key]");
+  if (!row || row.classList.contains("swiped") || event.target.closest(".swipe-delete, .remove-link")) return;
+  openBudgetSheet(row.dataset.budgetKey);
+});
 
 // Planner: what these budgets earn back a month if paid with the card playbook's picks (Cards tab).
 function plannerRewardsLine(settings, suggestions) {
@@ -397,78 +432,89 @@ function openBudgetPlanner() {
     plan = budgetPlannerData(settings, monthKey);
     const saved = (settings.budget_plan || {})[monthKey] || {};
     if (draftsByMonth[monthKey]) { state = draftsByMonth[monthKey]; return; }
-    state = draftsByMonth[monthKey] = { pay: saved.pay ?? plan.autoPay, bills: saved.bills ?? plan.autoBills, save: saved.save ?? 300, setByYou: { ...(saved.setByYou || {}) }, held: { ...(saved.held || {}) }, extras: [...(saved.extras || [])] };
+    state = draftsByMonth[monthKey] = { pay: saved.pay ?? plan.autoPay, bills: saved.bills ?? plan.autoBills, save: saved.save ?? 300, setByYou: { ...(saved.setByYou || {}) }, held: { ...(saved.held || {}) }, extras: [...(saved.extras || [])], spread: Boolean(saved.spread) };
   };
   const categoryIsYours = (entry) => entry.category in state.setByYou;
   const totals = () => {
     const scheduledTotal = plan.scheduled.reduce((sum, fee) => sum + fee.amount, 0);
     const extrasTotal = state.extras.reduce((sum, extra) => sum + extra.amount, 0);
     const everythingElse = Math.max(0, state.pay - state.bills - state.save - scheduledTotal - extrasTotal);
-    // After your first change, the other categories hold still (state.held), so the total moves by exactly what you change.
-    return { everythingElse, scheduledTotal, extrasTotal, suggestions: suggestBudgets(plan.averages, everythingElse, { ...state.held, ...state.setByYou }) };
+    // Budgets start at what you usually spend (rounded up to $5); money past that stays "extra" until you add it to savings
+    // or spread it over the budgets. Amounts you set (or that hold still after a change, state.held) always count as they are.
+    const fixed = { ...state.held, ...state.setByYou };
+    const usualNeed = plan.averages.reduce((sum, entry) => sum + (entry.category in fixed ? fixed[entry.category] : Math.ceil(entry.average / 5) * 5), 0);
+    const toBudget = state.spread ? everythingElse : Math.min(everythingElse, usualNeed);
+    let suggestions = suggestBudgets(plan.averages, toBudget, fixed);
+    // With room for everything, each budget is simply its usual amount rounded up to $5 (no rounding change piled on one).
+    if (!state.spread && everythingElse >= usualNeed) suggestions = suggestions.map((entry) => entry.isSetByYou ? entry : { ...entry, suggested: Math.ceil(entry.average / 5) * 5 });
+    return { everythingElse, scheduledTotal, extrasTotal, suggestions };
   };
   const cover = document.createElement("div");
-  cover.className = "date-cover category-picker filter-sheet planner-sheet tool-sheet"; // tool-sheet: title and buttons stay put, the middle scrolls
-  const moneyBox = (key, label) => `<label class="planner-field"><span>${label}</span><span class="add-pay-money"><i>$</i><input data-planner-input="${key}" type="number" inputmode="decimal" value="${Math.round(state[key])}"></span></label>`;
-  // What the picked month uses today, so it is clear what saving will change.
+  cover.className = "date-cover category-picker filter-sheet planner-sheet tool-sheet planner-v2"; // tool-sheet: title and buttons stay put, the middle scrolls
+  const moneyInput = (key) => `<span class="pv-input"><i>$</i><input data-planner-input="${key}" type="number" inputmode="decimal" value="${Math.round(state[key])}" aria-label="${key}"></span>`;
+  // The month switch sits under the title: this month or next, with one quiet line on what that month uses today.
   const monthStatus = () => {
     const source = budgetSourceForMonth(settings, monthKey);
     const count = Object.keys(budgetsForMonth(settings, monthKey)).length;
-    if (!count) return `${monthName(monthKey)} has no budgets yet.`;
-    return source === "month" ? `${monthName(monthKey)} has its own budgets (${count}). Saving replaces them.`
-      : source === "usual" ? `${monthName(monthKey)} uses your usual budgets (${count}).` : `${monthName(monthKey)} uses your latest budgets (${count}).`;
+    if (!count) return `${monthName(monthKey)} has no budgets yet`;
+    return source === "month" ? `${monthName(monthKey)} has its own plan (${count})` : source === "usual" ? `${monthName(monthKey)} uses your usual (${count})` : `${monthName(monthKey)} uses your latest (${count})`;
   };
   const drawWhen = () => {
-    cover.querySelector(".planner-when").innerHTML = `<div class="planner-when-label">Planning for</div>
-      <div class="pay-segment planner-months">${[thisMonth, nextMonth].map((yearMonth) => `<button class="${yearMonth === monthKey ? "is-on" : ""}" data-planner-month="${yearMonth}"><b>${monthName(yearMonth)}</b><small>${yearMonth === thisMonth ? "this month" : "next month"}</small></button>`).join("")}</div>
-      <div class="planner-when-status">${monthStatus()}</div>`;
+    cover.querySelector(".planner-when").innerHTML = `<div class="pv-months">${[thisMonth, nextMonth].map((yearMonth) => `<button class="${yearMonth === monthKey ? "is-on" : ""}" data-planner-month="${yearMonth}">${monthName(yearMonth)}</button>`).join("")}</div><div class="pv-status">${monthStatus()}</div>`;
   };
-  // Where the plan goes: only the planned month, or your usual budgets for every month without its own plan.
+  // Footer: where the plan goes (just this month, or every month) and Save.
   const drawSaveAs = () => {
-    const option = (value, icon, title) => `<button class="planner-save-option${saveAs === value ? " is-on" : ""}" data-planner-save-as="${value}"><span class="planner-save-radio"></span><b>${icon} ${title}</b></button>`;
-    cover.querySelector(".planner-save-as").innerHTML = `<div class="planner-when-label">Use this plan for</div>
-      <div class="planner-save-options">${option("month", "&#128197;", `${monthName(monthKey)} only`)}${option("usual", "&#128257;", "Every month")}</div>
-      <div class="planner-save-hint">${saveAs === "usual" ? `Becomes your usual budgets: from ${monthName(thisMonth)} on, any month without its own plan uses these.` : `Only ${monthLabel(monthKey)}. Other months keep their budgets.`}</div>`;
-    cover.querySelector("[data-planner-apply] b").textContent = saveAs === "usual" ? "Save as my usual budgets" : `Save for ${monthName(monthKey)} only`;
+    cover.querySelector(".planner-save-as").innerHTML = `<div class="pv-save-as">${[["month", `${monthName(monthKey)} only`], ["usual", "Every month"]].map(([value, label]) => `<button class="${saveAs === value ? "is-on" : ""}" data-planner-save-as="${value}">${label}</button>`).join("")}</div>`;
+    cover.querySelector("[data-planner-apply] b").textContent = saveAs === "usual" ? "Save as my usual" : `Save for ${monthName(monthKey)}`;
   };
-  const drawTop = () => {
-    drawWhen();
-    cover.querySelector(".planner-top").innerHTML = `<div class="planner-chips"><span class="earn-chip">${plan.paydays} payday${plan.paydays === 1 ? "" : "s"} in ${monthName(monthKey)}</span>${plan.isThisMonth ? `<span class="earn-chip earn-chip-soft">Earned so far ${wholeDollars(plan.earnedThisMonth)}</span>` : ""}</div>
-      <div class="planner-grid">${moneyBox("pay", "Monthly pay")}${moneyBox("bills", "Bills and subs")}${moneyBox("save", "Save / month")}</div>`;
+  const drawTop = () => { drawWhen(); };
+  // 2. Where the money to spend comes from: pay, minus bills, savings and one-time costs. Drawn on its own so typing keeps focus.
+  const drawMoney = () => {
+    const result = totals();
+    const oneTimeRows = [...plan.scheduled.map((fee) => `<div class="pv-sub"><span>&#128197; ${escapeHtml(fee.name)}</span><b>&minus;${wholeDollars(fee.amount)}</b></div>`),
+      ...state.extras.map((extraCost, position) => `<button class="pv-sub" data-plan-extra="${position}"><span>${(ONE_TIME_KINDS.find(([kind]) => kind === extraCost.kind) || ONE_TIME_KINDS[3])[2]} ${escapeHtml(extraCost.name)}</span><b>&minus;${wholeDollars(extraCost.amount)}</b></button>`)].join("");
+    const money = `<div class="pv-label">Money for ${monthName(monthKey)}</div><div class="pv-card pv-money">
+      <label class="pv-line"><span>Pay<small>${plan.paydays} payday${plan.paydays === 1 ? "" : "s"}${plan.isThisMonth ? ` · ${wholeDollars(plan.earnedThisMonth)} in so far` : ""}</small></span>${moneyInput("pay")}</label>
+      <label class="pv-line"><span>Bills and subscriptions</span><span class="pv-minus">&minus;</span>${moneyInput("bills")}</label>
+      <label class="pv-line"><span>Savings</span><span class="pv-minus">&minus;</span>${moneyInput("save")}</label>
+      <div class="pv-line pv-onetime"><span>One-time costs</span><b>${result.scheduledTotal + result.extrasTotal > 0 ? `&minus;${wholeDollars(result.scheduledTotal + result.extrasTotal)}` : "$0"}</b></div>
+      ${oneTimeRows}<button class="pv-add" data-planner-add-oneoff>+ Gift, trip or fee</button>
+      <div class="pv-line pv-result"><span>To spend</span><b data-pv-to-spend></b></div></div><div class="pv-note" data-pv-note></div>`;
+    cover.querySelector(".planner-money").innerHTML = money;
   };
+
   const drawResult = () => {
     const result = totals();
+    const plannedTotal = result.suggestions.reduce((sum, entry) => sum + entry.suggested, 0);
+    const extra = Math.round(result.everythingElse - plannedTotal);
     const usualTotal = plan.averages.reduce((sum, entry) => sum + entry.average, 0);
     const shortBy = Math.round(usualTotal - result.everythingElse);
-    const categoryRows = result.suggestions.map((entry) => `<div class="planner-row" data-plan-category="${escapeHtml(entry.category)}"><span><i style="background:${CATEGORY_COLORS[entry.category] || "#9ca3af"}"></i>${escapeHtml(entry.name)}${categoryIsYours(entry) ? '<small class="planner-yours">yours</small>' : ""}</span><em>usually ${wholeDollars(entry.average)}</em><b>${wholeDollars(entry.suggested)}</b></div>`).join("");
-    const scheduledRows = plan.scheduled.map((fee) => `<div class="planner-row planner-oneoff is-scheduled"><span><i class="planner-emoji">&#128197;</i>${escapeHtml(fee.name)}<small class="planner-yours">scheduled</small></span><em>${monthName(monthKey).slice(0, 3)} ${fee.day}</em><b>${wholeDollars(fee.amount)}</b></div>`).join("");
-    const extraRows = state.extras.map((extra, position) => `<div class="planner-row planner-oneoff" data-plan-extra="${position}"><span><i class="planner-emoji">${(ONE_TIME_KINDS.find(([kind]) => kind === extra.kind) || ONE_TIME_KINDS[3])[2]}</i>${escapeHtml(extra.name)}</span><em>one time</em><b>${wholeDollars(extra.amount)}</b></div>`).join("");
-    // Live tally: what the category amounts add up to against what is left, pinned while you scroll and edit.
-    const plannedTotal = result.suggestions.reduce((sum, entry) => sum + entry.suggested, 0);
-    const setByYouTotal = result.suggestions.filter(categoryIsYours).reduce((sum, entry) => sum + entry.suggested, 0);
-    const notPlanned = Math.round(result.everythingElse - plannedTotal);
     const filledPercent = result.everythingElse > 0 ? Math.min(100, (plannedTotal / result.everythingElse) * 100) : (plannedTotal > 0 ? 100 : 0);
-    cover.querySelector(".planner-result").innerHTML = `<div class="planner-total${notPlanned < 0 ? " is-over" : ""}">
-        <div class="planner-total-pair"><div><span>Left for everything else</span><b>${wholeDollars(result.everythingElse)}</b></div><div class="planner-plan-total"><span>Your plan total</span><b>${wholeDollars(plannedTotal)}</b></div></div>
-        <div class="planner-tally-bar"><i style="width:${filledPercent}%"></i></div>
-        <div class="planner-tally"><span>${setByYouTotal > 0 ? `<em>You set ${wholeDollars(setByYouTotal)}</em>` : "Hold a category to change it"}</span><span>${notPlanned < 0 ? `Over by <b>${wholeDollars(-notPlanned)}</b>` : notPlanned === 0 ? "<b>Every dollar planned</b>" : `<b>${wholeDollars(notPlanned)}</b> not planned`}</span></div>
-        ${Object.keys(state.held).length && Math.abs(notPlanned) >= 5 ? `<button class="planner-resplit" data-planner-resplit>Fit the others to ${wholeDollars(result.everythingElse)}</button>` : ""}
-      </div>
-      ${notPlanned < 0 ? `<div class="planner-note">Your amounts add up to ${wholeDollars(-notPlanned)} more than what's left. Lower a category, or change pay, bills or savings.</div>` : shortBy > 0 ? `<div class="planner-note">That's ${wholeDollars(shortBy)} less than you usually spend on these.</div>` : `<div class="planner-note is-good">That covers your usual spending with ${wholeDollars(-shortBy)} to spare.</div>`}
-      ${plannerRewardsLine(settings, result.suggestions)}
-      <div class="planner-list">${categoryRows || '<div class="small">No spending history yet.</div>'}</div>
-      <div class="planner-subhead">One-time costs in ${monthName(monthKey)}${result.scheduledTotal + result.extrasTotal > 0 ? ` <b>${wholeDollars(result.scheduledTotal + result.extrasTotal)}</b>` : ""}</div>
-      <div class="planner-list">${scheduledRows}${extraRows}${scheduledRows || extraRows ? "" : '<div class="small planner-empty">No annual fees due this month.</div>'}</div>
-      <button class="planner-add-oneoff" data-planner-add-oneoff>+ Add a one-time cost (gift, trip, fee...)</button>`;
+    // 1. The one number: what is budgeted out of what there is to spend, and what to do with the rest.
+    const extraLine = result.everythingElse <= 0 ? `<span class="negative">Nothing left after bills and savings</span>` : extra < 0 ? `<span class="negative">Over by <b>${wholeDollars(-extra)}</b></span>`
+      : extra < 5 ? `<span class="positive">Every dollar has a job</span>` : `<span><b>${wholeDollars(extra)}</b> extra</span>`;
+    const extraActions = extra >= 5 ? `<span class="pv-extra-actions"><button data-planner-extra="save">Save it</button><button data-planner-extra="spread">Spread it</button></span>`
+      : Object.keys(state.held).length && extra <= -5 ? `<span class="pv-extra-actions"><button data-planner-resplit>Fit the others</button></span>` : "";
+    const hero = `<div class="pv-hero${extra < 0 ? " is-over" : ""}"><div class="pv-hero-top"><div><span>Budgeted</span><b>${wholeDollars(plannedTotal)}</b></div><div class="pv-hero-of"><span>To spend</span><b>${wholeDollars(result.everythingElse)}</b></div></div>
+      <div class="pv-bar"><i style="width:${filledPercent}%"></i></div><div class="pv-hero-foot">${extraLine}${state.spread ? `<button class="pv-link" data-planner-extra="usual">Back to usual</button>` : extraActions}</div></div>`;
+    // 3. The budgets themselves: tap or hold one to set it.
+    const categoryRows = result.suggestions.map((entry) => `<button class="pv-row" data-plan-category="${escapeHtml(entry.category)}"><i style="background:${CATEGORY_COLORS[entry.category] || "#9ca3af"}"></i><span>${escapeHtml(entry.name)}<small>${categoryIsYours(entry) ? "set by you" : `usually ${wholeDollars(entry.average)}`}</small></span><b>${wholeDollars(entry.suggested)}</b></button>`).join("");
+    cover.querySelector("[data-pv-to-spend]").textContent = wholeDollars(result.everythingElse);
+    cover.querySelector("[data-pv-note]").textContent = shortBy > 0 ? `That's ${wholeDollars(shortBy)} less than you usually spend.` : "";
+    cover.querySelector(".planner-hero").innerHTML = hero;
+    cover.querySelector(".planner-result").innerHTML = `
+      <div class="pv-label">Budgets <em>tap one to change it</em></div><div class="pv-card pv-list">${categoryRows || '<div class="small pv-empty">No spending history yet.</div>'}</div>
+      ${plannerRewardsLine(settings, result.suggestions)}`;
   };
   const drawAll = () => {
     cover.innerHTML = `<div class="date-box"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:#8b9cf7">&#10024;</span><span>Plan my budgets</span></div>
       <div class="planner-when"></div>
-      <div class="tool-scroll"><div class="planner-top"></div><div class="planner-result"></div>
-      <div class="small insight-foot">Hold a category to change it; the others stay put, so your plan total moves by the same amount. "Fit the others" spreads what's left over them. Usual amounts come from ${plan.months.length === 1 ? monthLabel(plan.months[0]).split(" ")[0] : `your last ${plan.months.length} full months`}. A starting point, not financial advice.</div></div>
+      <div class="tool-scroll"><div class="planner-hero"></div><div class="planner-money"></div><div class="planner-result"></div>
+      <div class="small insight-foot">Budgets start at what you usually spend (from ${plan.months.length === 1 ? monthLabel(plan.months[0]).split(" ")[0] : `your last ${plan.months.length} full months`}). Change one and the others stay put. A starting point, not financial advice.</div></div>
       <div class="tool-footer planner-footer"><div class="planner-save-as"></div>
-      <div class="choice-list filter-actions planner-actions"><button class="choice-button is-apply" data-planner-apply><b>Save</b></button><button class="choice-button" data-planner-cancel><b>Cancel</b></button></div></div></div>`;
+      <div class="choice-list filter-actions planner-actions"><button class="choice-button" data-planner-cancel><b>Cancel</b></button><button class="choice-button is-apply" data-planner-apply><b>Save</b></button></div></div></div>`;
     drawTop();
+    drawMoney();
     drawResult();
     drawSaveAs();
   };
@@ -501,7 +547,7 @@ function openBudgetPlanner() {
         const updated = { kind: values.kind, name: values.name || kindName, amount: Math.round(values.amount) };
         if (existing) state.extras[position] = updated; else state.extras.push(updated);
       },
-    }, () => { drawResult(); showToast(existing ? "One-time cost updated." : "One-time cost added."); });
+    }, () => { drawMoney(); drawResult(); showToast(existing ? "One-time cost updated." : "One-time cost added."); });
   };
   let holdTimer = null;
   let holdStart = null;
@@ -529,8 +575,24 @@ function openBudgetPlanner() {
   });
   cover.addEventListener("click", (event) => {
     const monthButton = event.target.closest("[data-planner-month]");
-    if (monthButton) { monthKey = monthButton.dataset.plannerMonth; loadMonth(); drawTop(); drawResult(); drawSaveAs(); showToast(`Planning ${monthLabel(monthKey)}.`); return; }
+    if (monthButton) { monthKey = monthButton.dataset.plannerMonth; loadMonth(); drawTop(); drawMoney(); drawResult(); drawSaveAs(); showToast(`Planning ${monthLabel(monthKey)}.`); return; }
     if (event.target.closest("[data-planner-add-oneoff]")) { editOneTime(null); return; }
+    const extraButton = event.target.closest("[data-planner-extra]");
+    if (extraButton) {
+      const choice = extraButton.dataset.plannerExtra;
+      if (choice === "save") {
+        const result = totals();
+        const extra = Math.floor((result.everythingElse - result.suggestions.reduce((sum, entry) => sum + entry.suggested, 0)) / 5) * 5;
+        state.save += extra;
+        showToast(`Added ${wholeDollars(extra)} to savings: ${wholeDollars(state.save)} this month.`);
+      } else if (choice === "spread") { state.spread = true; state.held = {}; showToast("Spread the extra over your budgets."); }
+      else { state.spread = false; state.held = {}; showToast("Back to your usual amounts."); }
+      drawMoney();
+      drawResult();
+      return;
+    }
+    const planRow = event.target.closest("[data-plan-category], [data-plan-extra]");
+    if (planRow) { if (planRow.dataset.planCategory) editCategory(planRow.dataset.planCategory); else editOneTime(Number(planRow.dataset.planExtra)); return; }
     if (event.target.closest("[data-planner-resplit]")) { state.held = {}; drawResult(); showToast("Fit the other categories to what's left."); return; }
     const saveAsButton = event.target.closest("[data-planner-save-as]");
     if (saveAsButton) { saveAs = saveAsButton.dataset.plannerSaveAs; drawSaveAs(); showToast(saveAs === "usual" ? "This plan will become your usual budgets." : `This plan is for ${monthName(monthKey)} only.`); return; }
@@ -543,7 +605,7 @@ function openBudgetPlanner() {
         if (settings.monthly_budgets) { delete settings.monthly_budgets[thisMonth]; delete settings.monthly_budgets[monthKey]; } // so this month and the planned one follow the new usual set
       } else setBudgetsForMonth(settings, monthKey, pickedBudgets);
       settings.budget_order = picked.map((entry) => entry.category);
-      settings.budget_plan = { ...(settings.budget_plan || {}), [monthKey]: { pay: state.pay, bills: state.bills, save: state.save, setByYou: state.setByYou, held: state.held, extras: state.extras } };
+      settings.budget_plan = { ...(settings.budget_plan || {}), [monthKey]: { pay: state.pay, bills: state.bills, save: state.save, setByYou: state.setByYou, held: state.held, extras: state.extras, spread: state.spread } };
       saveSettings(settings);
       cover.remove();
       showSpendingKeepingOpen(settings);
@@ -573,10 +635,29 @@ function showSpendingKeepingOpen(settings) {
 document.addEventListener("click", async (event) => {
   const removeButton = event.target.closest("[data-remove-budget]");
   const addButton = event.target.closest("[data-add-budget]");
-  const useUsualButton = event.target.closest("[data-budget-use-usual]");
-  const makeUsualButton = event.target.closest("[data-budget-make-usual]");
-  if (useUsualButton || makeUsualButton) {
+  const sourceChip = event.target.closest("[data-budget-source]");
+  let useUsualButton = event.target.closest("[data-budget-use-usual]");
+  let makeUsualButton = event.target.closest("[data-budget-make-usual]");
+  if (sourceChip) {
+    // The chip on the budgets card: what this month's budgets follow, and the two ways to change that.
     event.preventDefault();
+    const settings = loadSettings();
+    const month = sourceChip.dataset.budgetSource;
+    const source = budgetSourceForMonth(settings, month);
+    const name = monthLabel(month).split(" ")[0];
+    const choices = [
+      source === "month" && settings.usual_budgets ? { title: "Use my usual budgets", detail: `Drop ${name}'s own plan`, value: "usual", wide: true } : null,
+      source !== "usual" ? { title: "Make these my usual", detail: "Every month without its own plan uses them", value: "make", wide: true } : null,
+      { title: "Plan a month", detail: "This month or next, from your pay and bills", value: "plan", wide: true },
+    ].filter(Boolean);
+    const picked = await askChoice(source === "month" ? `${name} has its own budgets` : source === "usual" ? `${name} uses your usual budgets` : `${name} uses last month's budgets`, choices, "category-picker");
+    if (picked === "plan") { openBudgetPlanner(); return; }
+    if (!picked) return;
+    useUsualButton = picked === "usual" ? { dataset: { budgetUseUsual: month } } : null;
+    makeUsualButton = picked === "make" ? { dataset: { budgetMakeUsual: month } } : null;
+  }
+  if (useUsualButton || makeUsualButton) {
+    if (event.preventDefault) event.preventDefault();
     const settings = loadSettings();
     const month = (useUsualButton || makeUsualButton).dataset.budgetUseUsual || makeUsualButton.dataset.budgetMakeUsual;
     if (useUsualButton) { delete settings.monthly_budgets[month]; showToast(`${monthLabel(month).split(" ")[0]} now uses your usual budgets.`); }

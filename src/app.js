@@ -6,6 +6,7 @@ function transferAdviceDays(settings) {
 }
 
 function formatMoney(amount) {
+  if (Math.abs(amount) < 0.005) amount = 0; // never "-$0.00"
   return amount.toLocaleString("en-US", { style: "currency", currency: "USD" });
 }
 

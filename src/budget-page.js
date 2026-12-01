@@ -36,7 +36,7 @@ function showBudgetPage(settings) {
   const billMatches = matchBills(settings, store, loadBillMarks(), todayText());
   const month = monthlyBreakdown(nonBillCharges(settings, store, billMatches), yearMonth);
   document.getElementById("budget-left").innerHTML = yearMonth === thisMonth ? monthOutlookHtml(settings) : budgetMonthResultHtml(settings, store, billMatches, yearMonth);
-  document.getElementById("budget-list").innerHTML = `<h2 class="budget-section-title">Budgets</h2>${budgetsTileHtml(settings, month, yearMonth)}`;
+  document.getElementById("budget-list").innerHTML = budgetsTileHtml(settings, month, yearMonth);
   document.getElementById("budget-plan").innerHTML = budgetPlanCardHtml(settings);
   document.getElementById("budget-wishlist").innerHTML = wishlistHtml(settings);
 }
@@ -65,18 +65,16 @@ function budgetMonthResultHtml(settings, store, billMatches, yearMonth) {
       <div><span>Spent</span><i style="--w:${(spent / scale) * 100}%;--c:#e6b85c"></i><b>${wholeDollars(spent)}</b></div></div></div>`;
 }
 
-// Plan my budgets: one card that says what this month and next month use now, and opens the planner.
+// Plan my budgets: one row like the other tools, with what this month and next month use now.
 function budgetPlanCardHtml(settings) {
   const thisMonth = todayText().slice(0, 7);
   const statusOf = (yearMonth) => {
     const count = Object.keys(budgetsForMonth(settings, yearMonth)).length;
     const source = budgetSourceForMonth(settings, yearMonth);
-    if (!count) return ["none", "no budgets yet"];
-    return source === "month" ? ["own", `its own plan (${count})`] : source === "usual" ? ["usual", `your usual (${count})`] : ["usual", `last month's (${count})`];
+    return !count ? "not planned" : source === "month" ? "own plan" : source === "usual" ? "usual" : "last month's";
   };
-  const chip = (yearMonth) => { const [kind, text] = statusOf(yearMonth); return `<span class="plan-status is-${kind}"><b>${monthLabel(yearMonth).split(" ")[0]}</b>${text}</span>`; };
-  return `<button class="tile budget-plan-card" data-plan-budgets="yes"><span class="budget-plan-icon">&#10024;</span><span class="budget-plan-text"><b>Plan my budgets</b><em>From your pay, bills and usual spending</em>
-    <span class="plan-statuses">${chip(thisMonth)}${chip(nextYearMonth(thisMonth))}</span></span><span class="planner-tool-chevron">&#8250;</span></button>`;
+  const short = (yearMonth) => monthLabel(yearMonth).split(" ")[0].slice(0, 3);
+  return `<button class="pto-plan-button tool-row-button" data-plan-budgets="yes" style="--tool-color:#8b9cf7"><span class="planner-tile-icon">&#10024;</span><span><b>Plan my budgets</b><em>${short(thisMonth)}: ${statusOf(thisMonth)} &middot; ${short(nextYearMonth(thisMonth))}: ${statusOf(nextYearMonth(thisMonth))}</em></span><span class="planner-tool-chevron">&#8250;</span></button>`;
 }
 
 document.addEventListener("click", (event) => {
@@ -108,21 +106,21 @@ function wishlistHtml(settings) {
   const high = open.reduce((sum, wish) => sum + Math.max(wish.high || 0, wish.low || 0), 0);
   let rates = null;
   try { rates = plannerPayRates(settings); } catch (error) { rates = null; }
-  const groups = WISH_WHEN.map(([key, label, color]) => {
-    const inGroup = open.filter((wish) => (wish.when || "someday") === key).sort((first, second) => wishMiddle(first) - wishMiddle(second));
-    if (!inGroup.length) return "";
-    const groupTotal = inGroup.reduce((sum, wish) => sum + wishMiddle(wish), 0);
-    return `<div class="wish-group" style="--wish-color:${color}"><div class="wish-group-head"><span><i></i>${label}</span><em>about $${Math.round(groupTotal).toLocaleString("en-US")}</em></div>
-      ${inGroup.map((wish) => {
-        const hours = rates ? workCost(wishMiddle(wish), rates).hours : null;
-        return `<div class="wish-row swipe-item" data-wish="${wish.position}" data-item-hold="wish:${wish.position}"><div class="wish-main"><b>${escapeHtml(wish.name)}</b>${wish.note ? `<span>${escapeHtml(wish.note)}</span>` : hours ? `<span>about ${hours} hrs of work</span>` : ""}</div>
-          <b class="wish-price">${wishPriceText(wish)}</b><button class="remove-link" data-remove-wish="${wish.position}">remove</button></div>`;
-      }).join("")}</div>`;
+  const whenOrder = WISH_WHEN.map(([key]) => key);
+  const sorted = [...open].sort((first, second) => whenOrder.indexOf(first.when || "someday") - whenOrder.indexOf(second.when || "someday") || wishMiddle(first) - wishMiddle(second));
+  // One calm row per wish: a dot in its "when" color, the name, when and the price; the note or work hours sit quietly under it.
+  const rows = sorted.map((wish) => {
+    const [, whenLabel, color] = WISH_WHEN.find(([key]) => key === (wish.when || "someday")) || WISH_WHEN[2];
+    const hours = rates ? workCost(wishMiddle(wish), rates).hours : null;
+    const detail = [whenLabel, wish.note ? escapeHtml(wish.note) : hours ? `${hours} hrs of work` : ""].filter(Boolean).join(" &middot; ");
+    return `<div class="wish-row wl-row swipe-item" data-wish="${wish.position}" data-item-hold="wish:${wish.position}" style="--wish-color:${color}"><i class="wl-dot"></i><div class="wish-main"><b>${escapeHtml(wish.name)}</b><span>${detail}</span></div>
+      <b class="wish-price">${wishPriceText(wish)}</b><button class="remove-link" data-remove-wish="${wish.position}">remove</button></div>`;
   }).join("");
-  const header = open.length ? `<div class="wish-summary"><div><b>${open.length}</b> thing${open.length === 1 ? "" : "s"} you want</div><div class="wish-total">${high > low ? `$${Math.round(low).toLocaleString("en-US")}&ndash;$${Math.round(high).toLocaleString("en-US")}` : `$${Math.round(low).toLocaleString("en-US")}`}</div></div>`
-    : `<div class="wish-empty"><b>Nothing on your wishlist yet</b><span>Jot down what you want (a bed, new shoes, a car) with a rough price and when you'd like it.</span></div>`;
-  const gotList = got.length ? `<details class="wish-got"><summary>Got it <b>${got.length}</b></summary>${got.map((wish) => `<div class="wish-row swipe-item is-got" data-item-hold="wish:${wish.position}"><div class="wish-main"><b>${escapeHtml(wish.name)}</b></div><b class="wish-price">${wishPriceText(wish)}</b><button class="remove-link" data-remove-wish="${wish.position}">remove</button></div>`).join("")}</details>` : "";
-  return `<h2 class="budget-section-title">Wishlist</h2><div class="tile wish-tile no-swipe-parent">${header}${groups}${gotList}<button class="add-dashed" data-add-wish>+ Add a wish</button></div>`;
+  const totalText = high > low ? `$${Math.round(low).toLocaleString("en-US")}&ndash;$${Math.round(high).toLocaleString("en-US")}` : `$${Math.round(low).toLocaleString("en-US")}`;
+  const header = `<div class="wl-head"><div><div class="hero-label">Wishlist</div>${open.length ? `<div class="wl-total">${totalText}</div>` : ""}</div>${open.length ? `<span class="wl-count">${open.length} thing${open.length === 1 ? "" : "s"}</span>` : ""}</div>`;
+  const empty = open.length ? "" : `<div class="wish-empty"><span>Jot down what you want, with a rough price and when you'd like it.</span></div>`;
+  const gotList = got.length ? `<details class="wish-got"><summary>Got it <b>${got.length}</b></summary>${got.map((wish) => `<div class="wish-row wl-row swipe-item is-got" data-item-hold="wish:${wish.position}"><i class="wl-dot"></i><div class="wish-main"><b>${escapeHtml(wish.name)}</b></div><b class="wish-price">${wishPriceText(wish)}</b><button class="remove-link" data-remove-wish="${wish.position}">remove</button></div>`).join("")}</details>` : "";
+  return `<div class="tile wish-tile wl no-swipe-parent">${header}${empty}<div class="wl-list">${rows}</div>${gotList}<button class="bb-add-link" data-add-wish>+ Add a wish</button></div>`;
 }
 
 function editWish(position) {
