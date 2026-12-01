@@ -2767,3 +2767,128 @@ html[data-mode="light"] :is(.bb-warn, .bb-status.is-near) { color: #b7791f; }
 .yd-detail-row .muted { font-size: 12.5px; color: var(--muted-text); }
 .yd-detail-row > b { font-variant-numeric: tabular-nums; }
 [data-retire-block="tools"] { margin-bottom: 10px; }
+
+/* ---- Budget tab round 2 ---- */
+/* One-time budgets (gift, trip) under the regular ones */
+.bb-oneoffs { margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--spend-line); }
+.bb-oneoff-label { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-text); margin: 0 2px 2px; }
+#page-budget .oneoff-row { --budget-color: #f472b6; padding: 11px 2px; border-top: 1px solid var(--spend-line); cursor: pointer; }
+#page-budget .oneoff-row:first-of-type { border-top: 0; }
+#page-budget .oneoff-row:active { background: rgb(var(--ink) / 0.03); }
+#page-budget .oneoff-row.budget-over { --budget-color: #e88b8b; }
+#page-budget .oneoff-row .budget-track { height: 6px; margin: 8px 0 6px; border-radius: 3px; }
+#page-budget .oneoff-row .budget-fill { background: var(--budget-color); border-radius: 3px; }
+.oneoff-icon { display: inline-grid; place-items: center; width: 24px; height: 24px; margin-right: 8px; border-radius: 8px; font-size: 13px; background: color-mix(in srgb, #f472b6 16%, transparent); vertical-align: middle; }
+
+/* The budget sheet: one big number, a thin bar, one line; then the limit */
+.bs2 .date-box { display: grid; gap: 14px; }
+.bs-title { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 700; padding: 2px 2px 0; }
+.bs-title .budget-dot { width: 12px; height: 12px; }
+.bs-tag { margin-left: auto; font-style: normal; font-size: 12px; font-weight: 600; color: var(--muted-text); }
+.bs-hero { padding: 16px; border-radius: 18px; background: linear-gradient(150deg, color-mix(in srgb, var(--sheet-accent) 14%, transparent), rgb(var(--ink) / 0.03)); }
+.bs-big { font-size: 34px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.05; }
+.bs-big em { font-size: 15px; font-weight: 600; font-style: normal; color: var(--muted-text); letter-spacing: 0; }
+.bs-bar { height: 6px; margin: 12px 0 8px; border-radius: 3px; background: rgb(var(--ink) / 0.08); overflow: hidden; }
+.bs-bar i { display: block; height: 100%; border-radius: 3px; background: var(--sheet-accent); transition: width 0.4s ease; }
+.bs-line { font-size: 13px; color: var(--muted-text); font-variant-numeric: tabular-nums; }
+.bs-card { justify-self: start; padding: 7px 12px; border-radius: 999px; font-size: 13px; color: var(--muted-text); background: rgb(var(--ink) / 0.05); }
+.bs-card b { color: var(--main-text); }
+.bs-edit { display: grid; gap: 10px; }
+.bs-edit-label { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted-text); margin: 0 2px; }
+.bs2 .budget-stepper { grid-template-columns: 52px 1fr 52px; }
+.bs2.filter-sheet .budget-stepper button { font-size: 22px; border-radius: 14px; }
+.bs2 .budget-stepper input { font-size: 24px; font-weight: 700; border-radius: 14px; }
+.bs-quick { display: flex; gap: 8px; }
+.bs2.filter-sheet .bs-quick button { margin: 0; padding: 8px 12px; border-radius: 999px; border: 1px solid rgb(var(--ink) / 0.12); background: none; color: var(--muted-text); font-size: 13px; }
+.bs-quick b { color: var(--main-text); margin-left: 2px; }
+.bs2.filter-sheet .bs-scope { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; margin: 0; padding: 12px 14px; border-radius: 14px; border: 0; background: rgb(var(--ink) / 0.04); color: inherit; text-align: left; font: inherit; }
+.bs-scope span { display: grid; gap: 2px; }
+.bs-scope b { font-size: 15px; }
+.bs-scope em { font-style: normal; font-size: 12px; color: var(--muted-text); }
+.bs-scope .settings-switch { flex: none; pointer-events: none; }
+.bs2 .bs-save { margin: 0; }
+.bs2 .budget-sheet-remove { margin: -4px 0 0; }
+.bs-charges { display: grid; gap: 2px; }
+.bs-charges > div { display: flex; justify-content: space-between; gap: 10px; padding: 9px 2px; border-top: 1px solid rgb(var(--ink) / 0.06); font-size: 14px; }
+.bs-charges > div:first-child { border-top: 0; }
+.bs-charges span { display: grid; min-width: 0; }
+.bs-charges em { font-style: normal; font-size: 12px; color: var(--muted-text); }
+.bs-more, .bs-empty { font-size: 13px; color: var(--muted-text); }
+
+/* Pick charges for a one-time budget */
+.oneoff-picked { margin: -4px 2px 10px; font-size: 13px; color: var(--muted-text); }
+.oneoff-picked b { color: var(--main-text); }
+.oneoff-list { display: grid; gap: 6px; padding-bottom: 12px; }
+.oneoff-picker .oneoff-pick { display: grid; grid-template-columns: 22px 1fr auto; gap: 12px; align-items: center; width: 100%; margin: 0; padding: 11px 12px; border-radius: 14px; border: 1px solid transparent; background: rgb(var(--ink) / 0.04); color: inherit; text-align: left; font: inherit; }
+.oneoff-pick > i { width: 20px; height: 20px; border-radius: 50%; border: 2px solid rgb(var(--ink) / 0.25); transition: all 0.15s ease; }
+.oneoff-pick.is-on { border-color: color-mix(in srgb, #f472b6 50%, transparent); background: color-mix(in srgb, #f472b6 9%, transparent); }
+.oneoff-pick.is-on > i { border-color: #f472b6; background: #f472b6; box-shadow: inset 0 0 0 3px var(--sheet-background); }
+.oneoff-pick span { display: grid; gap: 2px; min-width: 0; }
+.oneoff-pick span b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.oneoff-pick em { font-style: normal; font-size: 12px; color: var(--muted-text); }
+
+/* Plan my budgets: a hint under one-time costs */
+.planner-v2 .pv-hint { padding: 2px 16px 0 40px; font-size: 12px; color: var(--muted-text); }
+
+/* Left to spend: Break even / Budget switch */
+.outlook-mode { display: inline-grid; grid-template-columns: 1fr 1fr; gap: 2px; margin: 10px 0 2px; padding: 3px; border-radius: 999px; background: rgb(var(--ink) / 0.06); }
+.outlook-mode button { margin: 0; padding: 5px 12px; border: 0; border-radius: 999px; background: none; color: var(--muted-text); font: inherit; font-size: 12px; font-weight: 600; }
+.outlook-mode button.is-on { background: rgb(var(--ink) / 0.12); color: var(--main-text); }
+.seg-outside, .dot-outside { background: #e6b85c; }
+.dot-budget { background: rgb(var(--ink) / 0.35); }
+.outlook-aside { opacity: 0.7; font-size: 13px; }
+
+/* Can I buy it? */
+#page-budget .planner-card.wi { display: grid; gap: 10px; padding: 18px 16px 16px; background-image: none; }
+.wi-amount { display: flex; align-items: baseline; justify-content: center; gap: 4px; padding: 6px 0 2px; }
+.wi-amount span { font-size: 28px; font-weight: 700; color: var(--muted-text); }
+#page-budget .wi-amount input { width: 70%; max-width: 240px; margin: 0; padding: 0; border: 0; background: none; color: var(--main-text); font-size: 44px; font-weight: 800; letter-spacing: -0.02em; text-align: center; font-variant-numeric: tabular-nums; }
+#page-budget .wi-amount input:focus { outline: none; }
+#page-budget input.wi-name { width: 100%; box-sizing: border-box; margin: 0; padding: 12px 14px; border-radius: 14px; border: 0; background: rgb(var(--ink) / 0.05); color: var(--main-text); font-size: 16px; text-align: center; }
+.wi-label { margin: 4px 2px 0; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-text); }
+.wi-chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+.wi-chips::-webkit-scrollbar { display: none; }
+#page-budget .wi-chips button, .wi-date { flex: none; position: relative; margin: 0; padding: 9px 14px; border-radius: 999px; border: 1px solid rgb(var(--ink) / 0.12); background: none; color: var(--muted-text); font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; }
+#page-budget .wi-chips button.is-on, .wi-date.is-on { border-color: color-mix(in srgb, var(--tool-color) 60%, transparent); background: color-mix(in srgb, var(--tool-color) 16%, transparent); color: var(--main-text); }
+.wi-date { display: inline-flex; align-items: center; overflow: hidden; }
+#page-budget .wi-date input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; border: 0; }
+#page-budget .planner-add.wi-go { margin-top: 6px; border-radius: 16px; }
+#what-if-result .wi-result { display: flex; gap: 14px; align-items: center; padding: 16px; margin-top: 10px; border-radius: 20px; background: linear-gradient(150deg, color-mix(in srgb, var(--good) 14%, transparent), transparent); }
+#what-if-result .wi-result.is-warn { background: linear-gradient(150deg, color-mix(in srgb, var(--warning) 16%, transparent), transparent); }
+.wi-result-icon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; font-weight: 800; font-size: 18px; color: var(--good); background: color-mix(in srgb, var(--good) 18%, transparent); }
+.wi-result.is-warn .wi-result-icon { color: var(--warning); background: color-mix(in srgb, var(--warning) 18%, transparent); }
+.wi-result > div { display: grid; gap: 4px; }
+.wi-result > div > b { font-size: 17px; line-height: 1.3; }
+.wi-result > div > span { font-size: 13px; color: var(--muted-text); }
+.wi-result > div > span b { color: var(--main-text); }
+#what-if-result .wi-items { padding: 4px 14px; }
+.wi-item { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-top: 1px solid var(--spend-line); }
+.wi-item:first-child { border-top: 0; }
+.wi-item > span { flex: 1; display: grid; gap: 2px; min-width: 0; }
+.wi-item em { font-style: normal; font-size: 12px; color: var(--muted-text); }
+.wi-item .remove-link { display: none; }
+.wi-items-hint { padding: 4px 0 8px; font-size: 11px; color: var(--muted-text); text-align: center; }
+
+/* Wishlist v3: grouped by when, soft cards with a color letter tile */
+.wish-tile.wl2 { padding: 16px; }
+.wl2-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 8px; }
+.wl2-head .hero-label { margin: 0 0 4px; }
+.wl2-total { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.wl2-sub { font-size: 12px; color: var(--muted-text); margin-top: 2px; }
+.wl2-add { flex: none; display: grid; place-items: center; width: 40px; height: 40px; margin: 0; padding: 0; border-radius: 50%; border: 0; font-size: 24px; line-height: 1; color: #fff; background: linear-gradient(135deg, #f472b6, #a78bfa); box-shadow: 0 6px 18px -6px color-mix(in srgb, #f472b6 70%, transparent); }
+.wl2-add:active { transform: scale(0.94); }
+.wl2-group { margin-top: 14px; }
+.wl2-group-label { display: flex; align-items: center; gap: 7px; margin: 0 2px 8px; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted-text); }
+.wl2-group-label i { width: 7px; height: 7px; border-radius: 50%; background: var(--wish-color); }
+.wl2-group-label em { font-style: normal; font-weight: 600; opacity: 0.7; letter-spacing: 0; }
+.wish-tile .wish-row.wl2-card { display: flex; align-items: center; gap: 12px; margin: 0 0 8px; padding: 12px; border-radius: 16px; border: 0; box-shadow: none; background: linear-gradient(120deg, color-mix(in srgb, var(--wish-color) 10%, transparent), rgb(var(--ink) / 0.03) 70%); transition: transform 0.15s ease; }
+.wish-tile .wish-row.wl2-card:active { transform: scale(0.985); }
+.wl2-badge { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; font-weight: 800; font-size: 16px; color: #fff; background: linear-gradient(140deg, var(--wish-color, #94a3b8), color-mix(in srgb, var(--wish-color, #94a3b8) 55%, #000)); }
+.wl2-card .wish-main span { font-size: 12px; color: var(--muted-text); }
+.wl2-card .wish-price { font-size: 15px; font-weight: 700; }
+.wish-tile.wl2 .wish-got { margin-top: 6px; }
+.wish-row.wl2-card.is-got { --wish-color: #94a3b8; opacity: 0.55; }
+html[data-style="classic"] .wl2-badge, html[data-style="classic"] .wl2-add { border-radius: 6px; }
+#page-budget #what-if-paid-with[hidden] { display: none !important; }
+#page-budget .wi-amount input { width: 5ch; field-sizing: content; min-width: 1.2ch; max-width: 70%; text-align: left; }
+.bs-hero.is-over { --sheet-accent: #e88b8b; }

@@ -141,7 +141,8 @@ function monthOutlookHtml(settings) {
   const billMatches = matchBills(settings, store, loadBillMarks(), todayText());
   // Everything else = non-bill spending, plus money sent out by Zelle, Venmo and transfers, minus money received that way.
   const transfers = transfersInMonth(store, yearMonth, settings, (charge) => Boolean(billMatches.billCharges[charge.transaction_id]));
-  const everythingElse = monthlyBreakdown(nonBillCharges(settings, store, billMatches), yearMonth).total + transfers.totalOut - transfers.totalIn;
+  const monthSpending = monthlyBreakdown(nonBillCharges(settings, store, billMatches), yearMonth);
+  const everythingElse = monthSpending.total + transfers.totalOut - transfers.totalIn;
   const billsCharged = Object.values(store.transactions).filter((charge) => billMatches.billCharges[charge.transaction_id] && charge.date.startsWith(yearMonth) && charge.amount > 0).reduce((sum, charge) => sum + charge.amount, 0);
   const billsUnpaid = billsStillToPay(billMatches, yearMonth).reduce((sum, bill) => sum + bill.amount, 0);
   const earnedSoFar = earnedInMonth(store, yearMonth, settings).total;
@@ -166,11 +167,18 @@ function monthOutlookHtml(settings) {
       <div class="seg seg-unpaid" style="width:${percent(billsUnpaid)}%"></div>${savingAmount > 0 ? `<div class="seg seg-save" style="width:${percent(savingAmount)}%"></div>` : ""}<div class="seg seg-left" style="width:${percent(left)}%"></div></div>`;
   const legend = (className, label, amount) => `<div class="outlook-legend-item"><span class="dot ${className}"></span><span class="outlook-legend-label">${label}</span><b>${money(amount)}</b><span class="outlook-legend-share">${shareOfEarned(amount)}</span></div>`;
   const isOpen = localStorage.getItem(OUTLOOK_OPEN_KEY) === "yes";
+  // Two ways to read the month: Break even (pay minus everything going out) or Budget (your budgets minus what you spent).
+  const budgetLimits = { ...budgetsForMonth(settings, yearMonth) };
+  for (const extra of oneTimeBudgetsFor(settings, yearMonth)) budgetLimits[extra.category] = (budgetLimits[extra.category] || 0) + extra.amount;
+  const budgetTotal = Object.values(budgetLimits).reduce((sum, limit) => sum + (limit > 0 ? limit : 0), 0);
+  const mode = budgetTotal > 0 && localStorage.getItem(OUTLOOK_MODE_KEY) === "budget" ? "budget" : "even";
+  const modeSwitch = budgetTotal > 0 ? `<div class="outlook-mode" role="group" aria-label="How to count what is left">${[["even", "Break even"], ["budget", "Budget"]].map(([value, label]) => `<button class="${mode === value ? "is-on" : ""}" data-outlook-mode="${value}" aria-pressed="${mode === value}">${label}</button>`).join("")}</div>` : "";
+  if (mode === "budget") return budgetOutlookHtml({ budgetLimits, budgetTotal, monthSpending, everythingElse, breakEvenLeft: left, daysLeft, isOpen, modeSwitch, money });
   // Tap the tile to open or close it. Closed, it shows just the number left and a thin version of the bar.
   return `<details class="tile outlook-tile ${left >= 0 ? "outlook-good" : "outlook-over"}"${isOpen ? " open" : ""}>
-    <summary><div class="outlook-head"><div><div class="small">Left to spend this month</div>
+    <summary><div class="outlook-head"><div><div class="small">Left to break even</div>
       <div class="huge-number ${left >= 0 ? "positive" : "negative"}">${moneyHtml(Math.round(left * 100) / 100)}</div></div><span class="outlook-chevron">&#8250;</span></div>
-      <div class="outlook-mini">${segments}</div></summary>
+      ${modeSwitch}<div class="outlook-mini">${segments}</div></summary>
     <div class="outlook-body">
     ${perDayLine}
     <div class="outlook-save"><span>Save this month</span><div class="outlook-save-chips">${[0, 100, 250, 500].map((amount) => `<button class="${amount === savingAmount ? "is-on" : ""}" data-outlook-save="${amount}">${amount ? "$" + amount : "Net $0"}</button>`).join("")}<button class="${[0, 100, 250, 500].includes(savingAmount) ? "" : "is-on"}" data-outlook-save="other">${[0, 100, 250, 500].includes(savingAmount) ? "Other" : "$" + Math.round(savingAmount).toLocaleString("en-US")}</button></div></div>
@@ -188,6 +196,42 @@ function monthOutlookHtml(settings) {
       <div class="tile-row outlook-total"><span>Left to spend (estimate)</span><b class="${left >= 0 ? "positive" : "negative"}">${money(left)}</b></div>
     </div></div></details>`;
 }
+// Budget view of the same tile: what is left in your budgets (one-time ones included), with the same look.
+function budgetOutlookHtml({ budgetLimits, budgetTotal, monthSpending, everythingElse, breakEvenLeft, daysLeft, isOpen, modeSwitch, money }) {
+  const spentInBudgets = monthSpending.categories.filter((entry) => budgetLimits[entry.category] > 0).reduce((sum, entry) => sum + entry.total, 0);
+  const outside = Math.max(0, everythingElse - spentInBudgets);
+  const left = budgetTotal - everythingElse;
+  const scale = Math.max(budgetTotal, everythingElse, 1);
+  const percent = (amount) => Math.max(0, Math.min(100, (amount / scale) * 100));
+  const share = (amount) => `${Math.round((Math.max(amount, 0) / Math.max(budgetTotal, 1)) * 100)}% of budget`;
+  const segments = `<div class="outlook-bar"><div class="seg seg-else" style="width:${percent(spentInBudgets)}%"></div><div class="seg seg-outside" style="width:${percent(outside)}%"></div><div class="seg seg-left" style="width:${percent(left)}%"></div></div>`;
+  const legend = (className, label, amount, note) => `<div class="outlook-legend-item"><span class="dot ${className}"></span><span class="outlook-legend-label">${label}</span><b>${money(amount)}</b><span class="outlook-legend-share">${note}</span></div>`;
+  const perDayLine = left > 0 ? `<div class="outlook-per-day">About <b>${money(left / daysLeft)}</b> a day for the ${daysLeft} day${daysLeft === 1 ? "" : "s"} left</div>` : `<div class="outlook-per-day negative">Over your budgets by ${money(-left)}</div>`;
+  return `<details class="tile outlook-tile ${left >= 0 ? "outlook-good" : "outlook-over"}"${isOpen ? " open" : ""}>
+    <summary><div class="outlook-head"><div><div class="small">Left in your budgets</div>
+      <div class="huge-number ${left >= 0 ? "positive" : "negative"}">${moneyHtml(Math.round(left * 100) / 100)}</div></div><span class="outlook-chevron">&#8250;</span></div>
+      ${modeSwitch}<div class="outlook-mini">${segments}</div></summary>
+    <div class="outlook-body">${perDayLine}${segments}
+    <div class="outlook-legend">
+      ${legend("dot-else", "In budgets", spentInBudgets, share(spentInBudgets))}${legend("dot-outside", "Outside budgets", outside, share(outside))}
+      ${legend("dot-budget", "Budgeted", budgetTotal, `${Object.keys(budgetLimits).length} budgets`)}${legend("dot-left", "Left", Math.max(left, 0), share(left))}
+    </div>
+    <div class="outlook-rows">
+      <div class="tile-row"><span>Budgeted this month</span><b>${money(budgetTotal)}</b></div>
+      <div class="tile-row"><span>Spent so far, bills left out</span><b>&minus;${money(everythingElse)}</b></div>
+      <div class="tile-row outlook-total"><span>Left in your budgets</span><b class="${left >= 0 ? "positive" : "negative"}">${money(left)}</b></div>
+      <div class="tile-row outlook-aside"><span>To break even after bills</span><b>${money(breakEvenLeft)}</b></div>
+    </div></div></details>`;
+}
+const OUTLOOK_MODE_KEY = "finance_outlook_mode"; // "budget" or "even", this phone only
+document.addEventListener("click", (event) => {
+  const modeButton = event.target.closest("[data-outlook-mode]");
+  if (!modeButton) return;
+  event.preventDefault(); // inside the tile's summary: switch the view, don't fold the tile
+  localStorage.setItem(OUTLOOK_MODE_KEY, modeButton.dataset.outlookMode);
+  showMonthOutlook(loadSettings());
+  showToast(modeButton.dataset.outlookMode === "budget" ? "Showing what is left in your budgets." : "Showing what is left to break even.");
+});
 document.addEventListener("toggle", (event) => { if (event.target.classList && event.target.classList.contains("outlook-tile")) localStorage.setItem(OUTLOOK_OPEN_KEY, event.target.open ? "yes" : "no"); }, true);
 
 // Save-this-month chips on the Left to spend tile: pick an amount and Left to spend adjusts; "Other" types any amount.
@@ -744,6 +788,10 @@ async function chooseCategoryForCharge(transactionId) {
   const choices = spendingCategoryChoices(settings).map((category) => ({ title: categoryDisplayName(category), detail: "", value: category, current: category === current, color: CATEGORY_COLORS[category] || "#9ca3af" }));
   const otherPosition = choices.findIndex((choice) => choice.value === "OTHER");
   choices.splice(otherPosition, 1);
+  // This month's one-time budgets (a gift, a trip) come first, so a charge can go straight into one.
+  const oneTimeNames = oneTimeCategoryNames(settings);
+  const oneTimeChoices = oneTimeBudgetsFor(settings, charge.date.slice(0, 7)).map((extra) => ({ title: `${extra.name}`, detail: "One-time budget", value: extra.category, current: extra.category === current, color: "#f472b6", wide: true }));
+  choices.splice(0, choices.length, ...oneTimeChoices, ...choices.filter((choice) => !oneTimeNames.has(choice.value)));
   choices.push({ title: "New category\u2026", detail: "Type a name", value: "__new__", wide: true });
   if (overrides[transactionId]) choices.push({ title: "Back to automatic", detail: "Use the keyword rules again", value: "__auto__", wide: true });
   const hasNote = chargeNoteOf(charge).note || chargeNoteOf(charge).tags.length;
@@ -773,7 +821,12 @@ async function chooseCategoryForCharge(transactionId) {
   const openTiles = [...document.querySelectorAll("#page-spending details")].map((tile) => tile.open);
   let category = picked;
   if (picked === "__new__") {
-    category = (prompt("Name for the new category") || "").trim();
+    category = await new Promise((resolve) => {
+      let typedName = "";
+      openSetupItemSheet({ title: "New category", icon: "&#127991;&#65039;", accent: "#5aa2ff", saveLabel: "Create",
+        fields: [{ id: "name", label: "Name", placeholder: "for example: Pets" }],
+        save: (values) => { typedName = String(values.name || "").trim(); if (!typedName) return "Type a name."; } }, () => resolve(typedName));
+    });
     if (!category) return;
   }
   settings.transaction_categories = { ...overrides };

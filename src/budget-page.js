@@ -106,21 +106,28 @@ function wishlistHtml(settings) {
   const high = open.reduce((sum, wish) => sum + Math.max(wish.high || 0, wish.low || 0), 0);
   let rates = null;
   try { rates = plannerPayRates(settings); } catch (error) { rates = null; }
-  const whenOrder = WISH_WHEN.map(([key]) => key);
-  const sorted = [...open].sort((first, second) => whenOrder.indexOf(first.when || "someday") - whenOrder.indexOf(second.when || "someday") || wishMiddle(first) - wishMiddle(second));
-  // One calm row per wish: a dot in its "when" color, the name, when and the price; the note or work hours sit quietly under it.
-  const rows = sorted.map((wish) => {
-    const [, whenLabel, color] = WISH_WHEN.find(([key]) => key === (wish.when || "someday")) || WISH_WHEN[2];
-    const hours = rates ? workCost(wishMiddle(wish), rates).hours : null;
-    const detail = [whenLabel, wish.note ? escapeHtml(wish.note) : hours ? `${hours} hrs of work` : ""].filter(Boolean).join(" &middot; ");
-    return `<div class="wish-row wl-row swipe-item" data-wish="${wish.position}" data-item-hold="wish:${wish.position}" style="--wish-color:${color}"><i class="wl-dot"></i><div class="wish-main"><b>${escapeHtml(wish.name)}</b><span>${detail}</span></div>
-      <b class="wish-price">${wishPriceText(wish)}</b><button class="remove-link" data-remove-wish="${wish.position}">remove</button></div>`;
+  // Grouped by when you'd like it (Soon, This year, Someday). Each wish is a soft card: a color tile with its first letter,
+  // the name, one quiet line (your note, or the hours of work it costs) and the price.
+  const groups = WISH_WHEN.map(([key, label, color]) => {
+    const inGroup = open.filter((wish) => (wish.when || "someday") === key).sort((first, second) => wishMiddle(first) - wishMiddle(second));
+    if (!inGroup.length) return "";
+    const cards = inGroup.map((wish) => {
+      const hours = rates ? workCost(wishMiddle(wish), rates).hours : null;
+      const detail = wish.note ? escapeHtml(wish.note) : hours ? `${hours} hrs of work` : "";
+      return `<div class="wish-row wl2-card swipe-item" data-wish="${wish.position}" data-item-hold="wish:${wish.position}" style="--wish-color:${color}">
+        <span class="wl2-badge" aria-hidden="true">${escapeHtml((wish.name || "?").trim().charAt(0).toUpperCase())}</span>
+        <div class="wish-main"><b>${escapeHtml(wish.name)}</b>${detail ? `<span>${detail}</span>` : ""}</div>
+        <b class="wish-price">${wishPriceText(wish)}</b><button class="remove-link" data-remove-wish="${wish.position}">remove</button></div>`;
+    }).join("");
+    return `<div class="wl2-group" style="--wish-color:${color}"><div class="wl2-group-label"><i></i>${label}<em>${inGroup.length}</em></div>${cards}</div>`;
   }).join("");
-  const totalText = high > low ? `$${Math.round(low).toLocaleString("en-US")}&ndash;$${Math.round(high).toLocaleString("en-US")}` : `$${Math.round(low).toLocaleString("en-US")}`;
-  const header = `<div class="wl-head"><div><div class="hero-label">Wishlist</div>${open.length ? `<div class="wl-total">${totalText}</div>` : ""}</div>${open.length ? `<span class="wl-count">${open.length} thing${open.length === 1 ? "" : "s"}</span>` : ""}</div>`;
-  const empty = open.length ? "" : `<div class="wish-empty"><span>Jot down what you want, with a rough price and when you'd like it.</span></div>`;
-  const gotList = got.length ? `<details class="wish-got"><summary>Got it <b>${got.length}</b></summary>${got.map((wish) => `<div class="wish-row wl-row swipe-item is-got" data-item-hold="wish:${wish.position}"><i class="wl-dot"></i><div class="wish-main"><b>${escapeHtml(wish.name)}</b></div><b class="wish-price">${wishPriceText(wish)}</b><button class="remove-link" data-remove-wish="${wish.position}">remove</button></div>`).join("")}</details>` : "";
-  return `<div class="tile wish-tile wl no-swipe-parent">${header}${empty}<div class="wl-list">${rows}</div>${gotList}<button class="bb-add-link" data-add-wish>+ Add a wish</button></div>`;
+  const dollars = (amount) => "$" + Math.round(amount).toLocaleString("en-US");
+  const totalText = high > low ? `${dollars(low)}&ndash;${dollars(high)}` : dollars(low);
+  const header = `<div class="wl2-head"><div><div class="hero-label">Wishlist</div><div class="wl2-total">${open.length ? totalText : "Nothing yet"}</div>${open.length ? `<div class="wl2-sub">${open.length} thing${open.length === 1 ? "" : "s"} you want</div>` : ""}</div>
+    <button class="wl2-add" data-add-wish aria-label="Add a wish">+</button></div>`;
+  const empty = open.length ? "" : `<div class="wish-empty"><span>Jot down what you want, a rough price and when. Tap one later to plan saving for it.</span></div>`;
+  const gotList = got.length ? `<details class="wish-got"><summary>Got it <b>${got.length}</b></summary>${got.map((wish) => `<div class="wish-row wl2-card swipe-item is-got" data-item-hold="wish:${wish.position}"><span class="wl2-badge" aria-hidden="true">&#10003;</span><div class="wish-main"><b>${escapeHtml(wish.name)}</b></div><b class="wish-price">${wishPriceText(wish)}</b><button class="remove-link" data-remove-wish="${wish.position}">remove</button></div>`).join("")}</details>` : "";
+  return `<div class="tile wish-tile wl2 no-swipe-parent">${header}${empty}${groups}${gotList}</div>`;
 }
 
 function editWish(position) {

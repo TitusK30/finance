@@ -363,18 +363,18 @@ function showWhatIf(settings) {
   const whatIfForecast = buildForecast(settings, lookAheadDays, whatIfPurchases);
   const realForecast = buildForecast(settings, lookAheadDays);
   const purchaseRows = whatIfPurchases.map((purchase, position) => {
-    const payerName = purchase.paid_with === "checking" ? "checking" : settings.credit_cards[purchase.paid_with].display_name;
-    return `<div class="tile entry-tile entry-out"><span class="timeline-icon timeline-out">&#8595;</span>
-      <div class="entry-body"><b>${purchase.label}</b><div class="small">${formatDate(purchase.date)} &middot; ${payerName}${workCost(purchase.amount, plannerPayRates(settings)).hours !== null ? ` &middot; ${workCost(purchase.amount, plannerPayRates(settings)).hours} hrs of work` : ""}</div></div>
-      <b class="negative">-${formatMoney(purchase.amount)}</b>
-      <button class="remove-link" data-whatif-remove data-position="${position}">remove</button></div>`;
+    const payerName = purchase.paid_with === "checking" ? "Checking" : settings.credit_cards[purchase.paid_with].display_name;
+    const hours = workCost(purchase.amount, plannerPayRates(settings)).hours;
+    return `<div class="wi-item swipe-item"><span><b>${escapeHtml(purchase.label)}</b><em>${shortMonthDay(purchase.date)} &middot; ${escapeHtml(payerName)}${hours !== null ? ` &middot; ${hours} hrs of work` : ""}</em></span>
+      <b>${formatMoney(purchase.amount)}</b><button class="remove-link" data-whatif-remove data-position="${position}">remove</button></div>`;
   }).join("");
   const lowestChange = whatIfForecast.lowest_balance - realForecast.lowest_balance;
   const dipsUnderFloor = whatIfForecast.lowest_balance < settings.minimum_checking_floor;
-  const verdict = whatIfForecast.savings_transfer_needed > 0 ? transferSentence(settings, whatIfForecast) : "No transfer needed";
-  resultBox.innerHTML = `<div class="tile result-hero ${dipsUnderFloor ? "result-warn" : ""}"><div class="verdict">${dipsUnderFloor ? "&#9888;&#65039;" : "&#9989;"} ${verdict}</div>
-    <div class="result-pairs"><div><span class="small">Lowest checking</span><b>${formatMoney(whatIfForecast.lowest_balance)}</b></div>
-      <div><span class="small">${formatDate(whatIfForecast.lowest_balance_date)}</span><b class="${lowestChange < 0 ? "negative" : ""}">${lowestChange < 0 ? "-" : "+"}${formatMoney(Math.abs(lowestChange))} vs now</b></div></div></div>${purchaseRows}`;
+  const verdict = whatIfForecast.savings_transfer_needed > 0 ? transferSentence(settings, whatIfForecast) : "Yes, you can";
+  // One verdict card: a check or a warning, the answer, and one quiet line on the lowest checking day. Purchases sit under it.
+  resultBox.innerHTML = `<div class="tile wi-result ${dipsUnderFloor ? "is-warn" : "is-good"}"><span class="wi-result-icon">${dipsUnderFloor ? "!" : "&#10003;"}</span>
+    <div><b>${verdict}</b><span>Checking's lowest: <b>${formatMoney(whatIfForecast.lowest_balance)}</b> on ${shortMonthDay(whatIfForecast.lowest_balance_date)} &middot; ${lowestChange < 0 ? "&minus;" : "+"}${formatMoney(Math.abs(lowestChange))} vs now</span></div></div>
+    <div class="tile wi-items no-swipe-parent">${purchaseRows}<div class="wi-items-hint">Swipe one away to take it back out.</div></div>`;
 }
 
 function fillWhatIfChoices(settings) {
@@ -383,7 +383,29 @@ function fillWhatIfChoices(settings) {
   const paidWithMenu = document.getElementById("what-if-paid-with");
   if (paidWithMenu.options.length === 0) paidWithMenu.innerHTML = choices.join("");
   document.getElementById("what-if-date").value ||= todayText();
+  showWhatIfPicks(settings);
 }
+
+// Can I buy it?: the date chips and the pay-with pills mirror the date box and the hidden menu, so the add button reads them as before.
+function showWhatIfPicks(settings) {
+  const paidWith = document.getElementById("what-if-paid-with").value || "checking";
+  const payers = [["checking", "Checking"], ...Object.entries(settings.credit_cards).map(([cardKey, card]) => [cardKey, card.display_name])];
+  document.getElementById("what-if-payers").innerHTML = payers.map(([value, name]) => `<button class="${value === paidWith ? "is-on" : ""}" data-whatif-payer="${escapeHtml(value)}" aria-pressed="${value === paidWith}">${escapeHtml(name)}</button>`).join("");
+  const date = document.getElementById("what-if-date").value;
+  const payday = upcomingPaydays(settings, 1)[0];
+  document.querySelectorAll("[data-whatif-when]").forEach((chip) => chip.classList.toggle("is-on", chip.dataset.whatifWhen === "today" ? date === todayText() : date === payday));
+  document.querySelector(".wi-date").classList.toggle("is-on", date !== todayText() && date !== payday);
+}
+document.addEventListener("click", (event) => {
+  const payer = event.target.closest("[data-whatif-payer]");
+  const when = event.target.closest("[data-whatif-when]");
+  if (!payer && !when) return;
+  const settings = loadSettings();
+  if (payer) document.getElementById("what-if-paid-with").value = payer.dataset.whatifPayer;
+  if (when) document.getElementById("what-if-date").value = when.dataset.whatifWhen === "today" ? todayText() : upcomingPaydays(settings, 1)[0] || todayText();
+  showWhatIfPicks(settings);
+});
+document.getElementById("what-if-date").addEventListener("change", () => showWhatIfPicks(loadSettings()));
 
 // "Updated 5 min ago" under the Home title, or the balance date if nothing has refreshed yet.
 function minutesAgoText(minutes) {
@@ -758,7 +780,7 @@ document.getElementById("history-file-input").addEventListener("change", async (
 document.getElementById("what-if-add-button").addEventListener("click", () => {
   const amount = parseFloat(document.getElementById("what-if-amount").value);
   const date = document.getElementById("what-if-date").value;
-  if (!amount || !date) return;
+  if (!amount || !date) { showToast("Type an amount first."); return; }
   whatIfPurchases.push({
     label: document.getElementById("what-if-label").value || "Purchase",
     amount,
@@ -768,6 +790,7 @@ document.getElementById("what-if-add-button").addEventListener("click", () => {
   document.getElementById("what-if-label").value = "";
   document.getElementById("what-if-amount").value = "";
   showEverything();
+  showToast("Added. Here's what checking does.");
 });
 
 document.getElementById("what-if-result").addEventListener("click", (event) => {
