@@ -196,14 +196,31 @@ async function holdingsFor(env, accessToken, itemAccounts, login, holdingsProble
   }
 }
 
+// Free call: when did Plaid last get fresh transactions from this bank, and does the login need attention? (No access token leaves here.)
+async function bankDataStatus(env, accessToken) {
+  try {
+    const reply = await callPlaid(env, "/item/get", { access_token: accessToken });
+    return {
+      last_transactions_update: reply.status?.transactions?.last_successful_update || null,
+      error_code: reply.item?.error?.error_code || null,
+      consent_expires: reply.item?.consent_expiration_time || null,
+    };
+  } catch (error) {
+    return null;
+  }
+}
+
 async function refreshEverything(env, wantsLiveBalances) {
   const stored = await env.TOKENS.list({ prefix: "item:" });
   const accounts = [];
   const holdings = [];
   const holdingsProblems = [];
   const problems = [];
+  const freshness = [];
   for (const entry of stored.keys) {
     const item = JSON.parse(await env.TOKENS.get(entry.name));
+    const status = await bankDataStatus(env, item.access_token);
+    if (status) freshness.push({ login: item.label, ...status });
     try {
       const [itemAccounts, cardDetails] = await Promise.all([accountsWithBalances(env, item.access_token, wantsLiveBalances), cardDetailsByAccount(env, item.access_token)]);
       holdings.push(...(await holdingsFor(env, item.access_token, itemAccounts, item.label, holdingsProblems)));
@@ -226,7 +243,7 @@ async function refreshEverything(env, wantsLiveBalances) {
       problems.push({ login: item.label, error: error.message });
     }
   }
-  return { as_of: new Date().toISOString(), accounts, holdings, holdings_problems: holdingsProblems, problems };
+  return { as_of: new Date().toISOString(), accounts, holdings, holdings_problems: holdingsProblems, problems, freshness };
 }
 
 // Plaid errors that only mean "this login has no transactions" (for example a retirement login).

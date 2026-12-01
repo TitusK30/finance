@@ -824,6 +824,17 @@ function showRefreshProgress(isRunning) {
   if (result) showToast(result);
 }
 
+// The bank itself can be behind: say which login has not sent fresh transactions in a day, or needs signing in again.
+function staleBankNotes(freshness) {
+  const oneDayAgo = Date.now() - 24 * 3600 * 1000;
+  return (freshness || []).flatMap((entry) => {
+    if (entry.error_code) return [`${entry.login} needs attention at the bank (${entry.error_code})`];
+    const lastUpdate = entry.last_transactions_update ? new Date(entry.last_transactions_update) : null;
+    if (lastUpdate && lastUpdate.getTime() < oneDayAgo) return [`${entry.login} bank data is from ${lastUpdate.toLocaleString("en-US", { weekday: "short", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" })}`];
+    return [];
+  });
+}
+
 // A dropped connection or a blocked answer reaches the app as a bare "Load failed"; say what to check instead.
 function refreshErrorText(error) {
   const isUnreachable = error instanceof TypeError || error instanceof SyntaxError;
@@ -886,6 +897,7 @@ async function refreshFromBankOnce(quiet) {
   localStorage.setItem(LAST_REFRESH_KEY, String(Date.now()));
   saveHoldings(refresh.holdings, todayText(), refresh.holdings_problems);
   const problems = [...(refresh.problems || []), ...transactionProblems].map((problem) => `${problem.login}: ${problem.error}`);
+  problems.push(...staleBankNotes(refresh.freshness));
   say(`Updated ${result.changed.length} items at ${new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}.`
     + (result.skipped.length ? " Skipped: " + result.skipped.join(", ") + "." : "")
     + (problems.length ? " Problems: " + problems.join(", ") + "." : ""));
