@@ -935,8 +935,21 @@ async function restoreFromRelay(quietIfNone = false) {
   const newest = backups.find((entry) => entry.charges > 0) || backups[0];
   if (!newest) { if (!quietIfNone) showToast("No backup on your relay yet. One is saved after your next refresh."); return; }
   try {
-    const { backup } = await askRelayFor("/backup?phone_id=" + encodeURIComponent(newest.phone_id));
-    backup.saved_on = shortDateFromMs(newest.saved_ms) + (newest.charges ? ` (${newest.charges.toLocaleString()} charges)` : "");
+    const phonePart = "/backup?phone_id=" + encodeURIComponent(newest.phone_id);
+    // The relay also keeps one copy per day for a week: offer them, so a bad day can be undone.
+    const days = quietIfNone ? [] : ((await askRelayFor(phonePart + "&days=1").catch(() => ({}))).days || []);
+    let chosenDay = null;
+    if (days.length > 1) {
+      chosenDay = await askChoice("Which backup?", [
+        { title: "Newest", detail: shortDateFromMs(newest.saved_ms), value: "newest" },
+        ...days.slice(1).map((entry) => ({ title: shortDateFromMs(entry.saved_ms), detail: entry.charges ? `${entry.charges.toLocaleString()} charges` : "", value: entry.day })),
+      ]);
+      if (!chosenDay) { showToast("Nothing changed."); return; }
+    }
+    const isOlderDay = chosenDay && chosenDay !== "newest";
+    const { backup } = await askRelayFor(phonePart + (isOlderDay ? "&day=" + chosenDay : ""));
+    const chosen = isOlderDay ? days.find((entry) => entry.day === chosenDay) : newest;
+    backup.saved_on = shortDateFromMs(chosen.saved_ms) + (chosen.charges ? ` (${chosen.charges.toLocaleString()} charges)` : "");
     await restoreFullBackup(backup);
   } catch (error) {
     showToast("Could not get the backup: " + error.message);
@@ -1024,6 +1037,11 @@ function showRefreshProgress(isRunning) {
   if (result) showToast(result);
 }
 
+const TRANSACTIONS_PULLED_KEY = "finance_transactions_pulled"; // {item_id: when this phone last pulled that login's charges}
+function readJsonFromStorage(key, fallback) {
+  try { return JSON.parse(localStorage.getItem(key)) || fallback; } catch (error) { return fallback; }
+}
+
 // The relay answers with short codes; these say what they mean. Anything else is shown as is.
 const RELAY_VERSION_WANTED = 2;
 const RELAY_ERROR_WORDS = {
@@ -1068,13 +1086,18 @@ async function refreshFromBankOnce(quiet) {
   let transactionStore = loadTransactionStore();
   let transactionProblems = [];
   try {
+    // The relay skips logins Plaid has said nothing new about since this phone's last pull (at most a day old).
+    const pullStartedMs = Date.now();
+    const pulledMsByItem = readJsonFromStorage(TRANSACTIONS_PULLED_KEY, {});
     const transactionResponse = await fetch(relayAddress.replace(/\/$/, "") + "/transactions", {
-      method: "POST", headers: { "x-finance-key": relayAppKey, "Content-Type": "application/json" }, body: JSON.stringify({ cursors: logosBackfillIsDue(transactionStore) ? {} : transactionStore.cursors }),
+      method: "POST", headers: { "x-finance-key": relayAppKey, "Content-Type": "application/json" }, body: JSON.stringify({ cursors: logosBackfillIsDue(transactionStore) ? {} : transactionStore.cursors, pulled_ms: pulledMsByItem }),
     });
     const transactionReply = await transactionResponse.json();
     if (transactionResponse.ok) {
       transactionStore = applyTransactionChanges(transactionStore, transactionReply, todayText());
       saveTransactionStore(transactionStore);
+      for (const item of transactionReply.items || []) pulledMsByItem[item.item_id] = pullStartedMs;
+      localStorage.setItem(TRANSACTIONS_PULLED_KEY, JSON.stringify(pulledMsByItem));
       markLogosBackfilledIfDone(transactionReply);
       transactionProblems = transactionReply.problems || [];
     } else {
@@ -1217,14 +1240,23 @@ async function syncWithSpouse(quiet) {
     if (!settings) return;
     syncLastProblem = "";
     const now = Date.now();
-    const savedState = readSyncState();
-    const remote = (await askRelayFor("/sync")).payload;
-    // A phone joining for the first time takes what the relay already has, so its blank start never wins.
-    const snapshot = savedState ? savedState.snapshot : (remote ? snapshotOfSections(settings) : {});
-    const stamps = stampChangedSections(settings, snapshot, savedState ? savedState.stamps : {}, now);
-    const merged = mergeSynced(settings, stamps, remote, now);
+    let merged = null;
+    for (let attempt = 1; attempt <= 3 && !merged; attempt++) {
+      const savedState = readSyncState();
+      const remote = (await askRelayFor("/sync")).payload;
+      // A phone joining for the first time takes what the relay already has, so its blank start never wins.
+      const snapshot = savedState ? savedState.snapshot : (remote ? snapshotOfSections(settings) : {});
+      const stamps = stampChangedSections(settings, snapshot, savedState ? savedState.stamps : {}, now);
+      const attemptMerge = mergeSynced(settings, stamps, remote, now);
+      try {
+        // The relay refuses a save made on top of an older copy (the other phone saved in between): pull, merge, try again.
+        if (attemptMerge.relayNeedsUpdate || !remote) await askRelayFor("/sync", { method: "PUT", body: JSON.stringify({ settings: syncedPart(attemptMerge.settings), stamps: attemptMerge.stamps, saved_ms: now, base_version: remote ? remote.version || 0 : 0 }) });
+        merged = attemptMerge;
+      } catch (error) {
+        if (error.code !== "SYNC_CONFLICT" || attempt === 3) throw error;
+      }
+    }
     if (merged.phoneChanged) localStorage.setItem(STORAGE_KEY, JSON.stringify(merged.settings));
-    if (merged.relayNeedsUpdate || !remote) await askRelayFor("/sync", { method: "PUT", body: JSON.stringify({ settings: syncedPart(merged.settings), stamps: merged.stamps, saved_ms: now }) });
     localStorage.setItem(SYNC_STATE_KEY, JSON.stringify({ snapshot: snapshotOfSections(merged.settings), stamps: merged.stamps, last_ms: now }));
     if (merged.phoneChanged) { showEverything(); showToast("Updated from the other phone"); }
     else if (!quiet) showToast("Already in sync");

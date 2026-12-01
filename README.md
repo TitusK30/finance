@@ -107,6 +107,8 @@ Tap **↻** (or open the app after 30 minutes away).
 - **Settings → Show linked accounts** lists what each bank sent (name, type, subtype, last 4 digits), which helps when an account does not land where you expect.
 - Everything else (the forecast, chart, card countdowns, Cards, Goals) is calculated from those numbers, so it all updates together.
 - **Pull down** on Home also refreshes.
+- **Faster refreshes:** Plaid tells your relay (a signed "webhook" call to `/plaid-webhook`) when a bank login has new charges. A refresh then skips logins with nothing new since that phone's last pull, and still pulls every login at least once a day. Nothing to set up: new links get the address automatically, and older logins get it on their next refresh. A second refresh within a minute (two phones, or a double pull-down) is answered from the first one, except a live balance, which always asks the bank.
+- **Plaid hiccups** (too busy, a server error, a dropped connection) are retried a few times before a refresh reports a problem. A problem shows a plain sentence and sometimes a short "ref" code you can find in Cloudflare → your Worker → Logs.
 
 ---
 
@@ -164,7 +166,7 @@ Then on their phone:
 3. **Settings → Share with my spouse**: switch it on, on both phones. The first phone to switch on uploads its set-up; the second one takes it. No file to send. (Redeploy `relay/worker.mjs` once first: it gained a `/sync` route that stores the shared copy in your own Cloudflare storage, never bank tokens.)
 4. Tap **↻** on their phone. Their balances, statements and spending fill in from the same banks.
 
-How the sync works: every section of typed data (bills, cards, budgets, goals, wishlist, tasks and so on) carries a time. A phone sends its changes a few seconds after you save, and gets the other phone's changes when the app opens or comes back to the front (or tap **Sync now**). If you both changed the same section, the newer change wins. How the app looks (theme, menu order, page layouts, alerts) stays on each phone. **Back up everything** and **Load settings file** still work as a manual alternative.
+How the sync works: every section of typed data (bills, cards, budgets, goals, wishlist, tasks and so on) carries a time. A phone sends its changes a few seconds after you save, and gets the other phone's changes when the app opens or comes back to the front (or tap **Sync now**). If you both changed the same section, the newer change wins. If both phones save at the very same moment, the relay turns the second save away, and that phone pulls the other's change, merges it and saves again, so neither edit is lost. How the app looks (theme, menu order, page layouts, alerts) stays on each phone. **Back up everything** and **Load settings file** still work as a manual alternative.
 
 Only share the app key with someone you would hand your bank statements to.
 
@@ -178,7 +180,7 @@ You never have to use the in-app Set up. If you would rather fill in one file on
 2. Send it to your phone privately (AirDrop or the Files app, not email).
 3. In the app: **Settings → Load settings file**.
 
-**Automatic backup:** once a relay is connected, the app saves a copy of everything it keeps to your relay after a refresh, at most once a day (one copy per phone, in the relay's private storage next to the bank links; only your app key can read it). On a wiped or new phone, connect the same relay and the app offers to bring the newest copy back; **Settings → Restore from my relay** does the same any time. Spending history is kept for good; only if the phone runs out of room for the app does the oldest month go.
+**Automatic backup:** once a relay is connected, the app saves a copy of everything it keeps to your relay after a refresh, at most once a day (the newest copy per phone, plus one copy per day for the last 7 days, in the relay's private storage next to the bank links; only your app key can read it). **Restore from my relay** lets you pick the newest or an older day, so a bad day can be undone. On a wiped or new phone, connect the same relay and the app offers to bring the newest copy back; **Settings → Restore from my relay** does the same any time. Spending history is kept for good; only if the phone runs out of room for the app does the oldest month go.
 
 **Settings → Restore everything** loads a file made with **Back up everything** and replaces what is on the phone (it asks first). Load settings file also accepts it, and still loads older backup files. Loading a file only changes what it contains. It never wipes balances, statements, tasks, goals or tab choices already on the phone. Dates are `YYYY-MM-DD`; card expiry is `YYYY-MM`. Never commit `finance_settings.json` to GitHub; the included `.gitignore` leaves it out.
 
@@ -223,7 +225,8 @@ Category names for rules: `FOOD_AND_DRINK`, `GROCERIES`, `AMAZON`, `TOLLS`, `GEN
 | Your phone | Settings, transactions, relay address, app key, PIN hash |
 
 - Secrets go only into Cloudflare's secrets boxes. Never into code, GitHub, chat or screenshots.
-- The relay rejects any request without the right key and allows browser calls only from your own site.
+- The relay rejects any request without the right key and allows browser calls only from your own site. Ten wrong keys from one address lock that address out for 15 minutes, and (with the automatic deploy) each address is limited to 120 requests a minute.
+- Plaid's webhook calls are accepted only when Plaid's signature checks out, so nobody else can poke your relay. The bank link page only runs its own script and Plaid's.
 - Read-only Plaid products cannot move money.
 - Turn on two-factor sign-in for GitHub, Cloudflare and Plaid. Plaid's setting is on its personal page, `dashboard.plaid.com/personal/security`, not in the team settings.
 - The PIN keeps casual snoopers out; it is not encryption. **Back up everything** now and then, because iOS can clear a web app's storage.

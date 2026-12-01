@@ -170,6 +170,61 @@ function appleAppSiteAssociation(env) {
   return new Response(JSON.stringify({ applinks: { details } }), { headers: { "Content-Type": "application/json", "Cache-Control": "max-age=3600" } });
 }
 
+// ---- Plaid webhooks: Plaid says when a login has new transactions, so a refresh can skip logins with nothing new ----
+// Logins linked before webhooks existed get the address once (free call), the first time a refresh sees them.
+async function makeSureWebhookIsSet(env, storedKey, item, relayAddress) {
+  const webhookAddress = relayAddress + "/plaid-webhook";
+  if (item.webhook_url === webhookAddress) return;
+  try {
+    await callPlaid(env, "/item/webhook/update", { access_token: item.access_token, webhook: webhookAddress });
+    item.webhook_url = webhookAddress;
+    await env.TOKENS.put(storedKey, JSON.stringify(item));
+  } catch (error) {
+    // not fatal: this login simply keeps being pulled every refresh
+  }
+}
+
+function base64UrlBytes(text) {
+  const plain = atob(text.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((text.length + 3) % 4));
+  return Uint8Array.from(plain, (character) => character.charCodeAt(0));
+}
+
+// Plaid signs every webhook (ES256 JWT in the Plaid-Verification header) with a key it publishes. Anything unsigned, old,
+// or whose body does not match the signed hash is ignored, so nobody else can mark logins as changed.
+async function plaidWebhookIsGenuine(env, request, bodyText) {
+  const [headerPart, payloadPart, signaturePart] = String(request.headers.get("plaid-verification") || "").split(".");
+  if (!signaturePart) return false;
+  const header = JSON.parse(new TextDecoder().decode(base64UrlBytes(headerPart)));
+  if (header.alg !== "ES256" || !/^[A-Za-z0-9_-]{1,100}$/.test(String(header.kid || ""))) return false;
+  const cachedKeyText = await env.TOKENS.get("webhookkey:" + header.kid);
+  let key = cachedKeyText ? JSON.parse(cachedKeyText) : null;
+  if (!key) {
+    key = (await callPlaid(env, "/webhook_verification_key/get", { key_id: header.kid })).key;
+    await env.TOKENS.put("webhookkey:" + header.kid, JSON.stringify(key), { expirationTtl: 86400 });
+  }
+  if (key.expired_at) return false;
+  const publicKey = await crypto.subtle.importKey("jwk", { kty: key.kty, crv: key.crv, x: key.x, y: key.y }, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+  const isSigned = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, publicKey, base64UrlBytes(signaturePart), new TextEncoder().encode(headerPart + "." + payloadPart));
+  if (!isSigned) return false;
+  const payload = JSON.parse(new TextDecoder().decode(base64UrlBytes(payloadPart)));
+  if (Math.abs(Date.now() / 1000 - Number(payload.iat)) > 300) return false;
+  const bodyHash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(bodyText)))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  return sameText(bodyHash, payload.request_body_sha256);
+}
+
+// Remembers, per login, that webhooks work and when Plaid last said there were new transactions.
+async function rememberWebhook(env, bodyText) {
+  const { webhook_type, webhook_code, item_id } = JSON.parse(bodyText);
+  if (!/^[A-Za-z0-9_-]{1,100}$/.test(String(item_id || "")) || !(await env.TOKENS.get("item:" + item_id))) return;
+  const newsText = await env.TOKENS.get("news:" + item_id);
+  const news = newsText ? JSON.parse(newsText) : {};
+  news.seen_ms = Date.now();
+  if (webhook_type === "TRANSACTIONS") news.transactions_ms = Date.now();
+  if (webhook_type === "ITEM") news.item_code = String(webhook_code || "").slice(0, 60);
+  await env.TOKENS.put("news:" + item_id, JSON.stringify(news));
+  await env.TOKENS.delete("cache:refresh");
+}
+
 // "bank" covers checking, savings and credit cards. "investments" covers retirement.
 function linkTokenRequest(kind, relayAddress) {
   const base = { client_name: "Finance OS", language: "en", country_codes: ["US"], user: { client_user_id: "owner" }, redirect_uri: relayAddress + "/link", webhook: relayAddress + "/plaid-webhook" };
@@ -280,7 +335,8 @@ async function bankFor(env, storedKey, item) {
     if (!institutionId) {
       institutionId = (await callPlaid(env, "/item/get", { access_token: item.access_token })).item?.institution_id;
       if (!institutionId) return null;
-      await env.TOKENS.put(storedKey, JSON.stringify({ ...item, institution_id: institutionId })); // keeps the token and label as they were
+      item.institution_id = institutionId;
+      await env.TOKENS.put(storedKey, JSON.stringify(item)); // keeps the token and label as they were
     }
     const cachedText = await env.TOKENS.get("bank:" + institutionId);
     const cached = cachedText ? JSON.parse(cachedText) : null;
@@ -294,7 +350,7 @@ async function bankFor(env, storedKey, item) {
   }
 }
 
-async function refreshEverything(env, wantsLiveBalances) {
+async function refreshEverything(env, wantsLiveBalances, relayAddress) {
   const stored = await env.TOKENS.list({ prefix: "item:" });
   const accounts = [];
   const holdings = [];
@@ -305,6 +361,7 @@ async function refreshEverything(env, wantsLiveBalances) {
     const item = JSON.parse(await env.TOKENS.get(entry.name));
     const bank = await bankFor(env, entry.name, item);
     if (bank) banks.push(bank);
+    await makeSureWebhookIsSet(env, entry.name, item, relayAddress);
     try {
       const [itemAccounts, cardDetails] = await Promise.all([accountsWithBalances(env, item.access_token, wantsLiveBalances), cardDetailsByAccount(env, item.access_token)]);
       holdings.push(...(await holdingsFor(env, item.access_token, itemAccounts, item.label, holdingsProblems)));
@@ -371,20 +428,44 @@ async function transactionChanges(env, accessToken, startingCursor) {
   }
 }
 
-async function allTransactionChanges(env, cursorsByItem) {
+// A login is skipped (listed in "unchanged") only when webhooks are known to work for it, Plaid has said nothing new since
+// this phone's last pull, and that pull was less than a day ago. Every login is pulled at least once a day regardless.
+async function allTransactionChanges(env, cursorsByItem, pulledMsByItem = {}) {
   const stored = await env.TOKENS.list({ prefix: "item:" });
   const items = [];
   const problems = [];
+  const unchanged = [];
   await Promise.all(stored.keys.map(async (entry) => {
     const itemId = entry.name.slice("item:".length);
     const item = JSON.parse(await env.TOKENS.get(entry.name));
+    const newsText = await env.TOKENS.get("news:" + itemId);
+    const news = newsText ? JSON.parse(newsText) : null;
+    const pulledMs = Number(pulledMsByItem[itemId]) || 0;
+    if (news && cursorsByItem[itemId] && pulledMs > (news.transactions_ms || 0) && Date.now() - pulledMs < DAY_MS) { unchanged.push(itemId); return; }
     try {
       items.push({ item_id: itemId, login: item.label, ...(await transactionChanges(env, item.access_token, cursorsByItem[itemId])) });
     } catch (error) {
       if (!LOGINS_WITHOUT_TRANSACTIONS.includes(error.message)) problems.push({ login: item.label, error: error.message });
     }
   }));
-  return { items, problems };
+  return { items, problems, unchanged };
+}
+
+// Wrong app keys are counted per address; after WRONG_KEY_LIMIT the address waits LOCKOUT_SECONDS, right key or not.
+async function isLockedOut(env, address) {
+  return Number((await env.TOKENS.get("lock:" + address)) || 0) >= WRONG_KEY_LIMIT;
+}
+async function countWrongKey(env, address) {
+  const wrongSoFar = Number((await env.TOKENS.get("lock:" + address)) || 0);
+  await env.TOKENS.put("lock:" + address, String(wrongSoFar + 1), { expirationTtl: LOCKOUT_SECONDS });
+}
+
+// The newest backup stays at backup:PHONE (what restore reads); a copy per day is kept for BACKUP_DAYS_KEPT days.
+async function saveDailyBackupCopy(env, phoneId, backupText, metadata) {
+  const day = new Date().toISOString().slice(0, 10);
+  await env.TOKENS.put("backupday:" + phoneId + ":" + day, backupText, { metadata });
+  const days = (await env.TOKENS.list({ prefix: "backupday:" + phoneId + ":" })).keys.map((entry) => entry.name).sort();
+  for (const oldName of days.slice(0, Math.max(0, days.length - BACKUP_DAYS_KEPT))) await env.TOKENS.delete(oldName);
 }
 
 export default {
@@ -394,8 +475,22 @@ export default {
     const path = new URL(request.url).pathname;
     if (request.method === "GET" && path === "/link") return linkPageReply();
     if (request.method === "GET" && path === "/.well-known/apple-app-site-association") return appleAppSiteAssociation(env);
+    // Plaid calls this one itself, so it carries no app key; its signature is checked instead.
+    if (request.method === "POST" && path === "/plaid-webhook") {
+      const bodyText = await request.text();
+      const isGenuine = bodyText.length < 100000 && (await plaidWebhookIsGenuine(env, request, bodyText).catch(() => false));
+      if (!isGenuine) return reply({ error: "NOT_VERIFIED" }, 401);
+      await rememberWebhook(env, bodyText).catch(() => {});
+      return reply({ ok: true });
+    }
+    const callerAddress = request.headers.get("cf-connecting-ip") || "unknown";
+    if (env.RELAY_LIMITER && !(await env.RELAY_LIMITER.limit({ key: callerAddress })).success) return reply({ error: "TOO_MANY_REQUESTS" }, 429);
     if (!env.APP_KEY) return reply({ error: "APP_KEY_NOT_SET" }, 500);
-    if (!sameText(request.headers.get("x-finance-key"), env.APP_KEY)) return reply({ error: "WRONG_KEY" }, 401);
+    if (await isLockedOut(env, callerAddress)) return reply({ error: "LOCKED" }, 429);
+    if (!sameText(request.headers.get("x-finance-key"), env.APP_KEY)) {
+      await countWrongKey(env, callerAddress);
+      return reply({ error: "WRONG_KEY" }, 401);
+    }
     try {
       if (path === "/version" && request.method === "GET") return reply({ relay_version: RELAY_VERSION, plaid_env: env.PLAID_ENV === "production" ? "production" : "sandbox" });
       if (path === "/link-token" && request.method === "POST") {
@@ -407,7 +502,8 @@ export default {
       if (path === "/exchange" && request.method === "POST") {
         const { public_token, label } = await request.json();
         const { access_token, item_id } = await callPlaid(env, "/item/public_token/exchange", { public_token });
-        await env.TOKENS.put("item:" + item_id, JSON.stringify({ access_token, label: String(label || "Bank").slice(0, 40) }));
+        await env.TOKENS.put("item:" + item_id, JSON.stringify({ access_token, label: String(label || "Bank").slice(0, 40), webhook_url: new URL(request.url).origin + "/plaid-webhook" }));
+        await env.TOKENS.delete("cache:refresh");
         return reply({ item_id });
       }
       if (path === "/diag" && request.method === "GET") {
@@ -416,19 +512,34 @@ export default {
         const secret = env.PLAID_SECRET || "";
         return reply({ plaid_env: env.PLAID_ENV, client_id_length: clientId.length, secret_length: secret.length, client_id_has_space: clientId !== clientId.trim(), secret_has_space: secret !== secret.trim() });
       }
-      if (path === "/refresh" && request.method === "GET") return reply(await refreshEverything(env, new URL(request.url).searchParams.get("live") === "1"));
+      if (path === "/refresh" && request.method === "GET") {
+        // A refresh within a minute of the last one gets the same answer (two phones, or pull-to-refresh twice). Live balances always ask the bank.
+        const wantsLiveBalances = new URL(request.url).searchParams.get("live") === "1";
+        const cachedText = wantsLiveBalances ? null : await env.TOKENS.get("cache:refresh");
+        const cached = cachedText ? JSON.parse(cachedText) : null;
+        if (cached && Date.now() - cached.saved_ms < REFRESH_CACHE_MS) return reply({ ...cached.data, from_cache: true });
+        const data = await refreshEverything(env, wantsLiveBalances, new URL(request.url).origin);
+        if (!data.problems.length) await env.TOKENS.put("cache:refresh", JSON.stringify({ saved_ms: Date.now(), data }), { expirationTtl: 60 });
+        return reply(data);
+      }
       // Household sync: one shared copy of the typed settings (never bank tokens). The app merges; the relay only stores.
       if (path === "/sync" && request.method === "GET") {
         const storedText = await env.TOKENS.get("sync:household");
-        return reply({ payload: storedText ? JSON.parse(storedText) : null });
+        const version = Number((await env.TOKENS.get("syncversion:household")) || 0);
+        return reply({ payload: storedText ? { ...JSON.parse(storedText), version } : null });
       }
       if (path === "/sync" && request.method === "PUT") {
         const bodyText = await request.text();
         if (bodyText.length > 5000000) return reply({ error: "TOO_BIG" }, 413);
-        const { settings, stamps, saved_ms } = JSON.parse(bodyText);
+        const { settings, stamps, saved_ms, base_version } = JSON.parse(bodyText);
         if (!settings || typeof settings !== "object") return reply({ error: "NO_SETTINGS" }, 400);
+        // Each save bumps a version. A phone that saves on top of an older version is told to pull, merge and try again,
+        // so two phones saving at once cannot wipe each other's edits. (An app that sends no version is let through, as before.)
+        const storedVersion = Number((await env.TOKENS.get("syncversion:household")) || 0);
+        if (base_version !== undefined && Number(base_version) !== storedVersion) return reply({ error: "SYNC_CONFLICT", version: storedVersion }, 409);
         await env.TOKENS.put("sync:household", JSON.stringify({ settings, stamps: stamps || {}, saved_ms: Number(saved_ms) || Date.now() }));
-        return reply({ ok: true });
+        await env.TOKENS.put("syncversion:household", String(storedVersion + 1));
+        return reply({ ok: true, version: storedVersion + 1 });
       }
       // Automatic phone backups: one per phone (the newest copy of everything that phone keeps), so a wiped or new phone
       // can bring it all back. Kept in the same private storage as the bank links; only this relay's app key can read them.
@@ -438,11 +549,26 @@ export default {
         const { phone_id, backup, charges } = JSON.parse(bodyText);
         if (!/^[a-z0-9-]{8,64}$/.test(String(phone_id || "")) || !backup || typeof backup !== "object") return reply({ error: "BAD_BACKUP" }, 400);
         const savedMs = Date.now();
-        await env.TOKENS.put("backup:" + phone_id, JSON.stringify(backup), { metadata: { saved_ms: savedMs, charges: Number(charges) || 0 } });
+        const backupText = JSON.stringify(backup);
+        const metadata = { saved_ms: savedMs, charges: Number(charges) || 0 };
+        await env.TOKENS.put("backup:" + phone_id, backupText, { metadata });
+        await saveDailyBackupCopy(env, phone_id, backupText, metadata);
         return reply({ saved_ms: savedMs });
       }
       if (path === "/backup" && request.method === "GET") {
-        const phoneId = new URL(request.url).searchParams.get("phone_id");
+        const searchParams = new URL(request.url).searchParams;
+        const phoneId = searchParams.get("phone_id");
+        const day = searchParams.get("day");
+        if (phoneId && searchParams.get("days") === "1") {
+          const stored = await env.TOKENS.list({ prefix: "backupday:" + phoneId + ":" });
+          const days = stored.keys.map((entry) => ({ day: entry.name.slice(-10), saved_ms: entry.metadata?.saved_ms || 0, charges: entry.metadata?.charges || 0 }));
+          return reply({ days: days.sort((first, second) => second.day.localeCompare(first.day)) });
+        }
+        if (phoneId && day) {
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return reply({ error: "BAD_REQUEST" }, 400);
+          const storedText = await env.TOKENS.get("backupday:" + phoneId + ":" + day);
+          return storedText ? reply({ backup: JSON.parse(storedText) }) : reply({ error: "NO_BACKUP" }, 404);
+        }
         if (phoneId) {
           const storedText = await env.TOKENS.get("backup:" + phoneId);
           return storedText ? reply({ backup: JSON.parse(storedText) }) : reply({ error: "NO_BACKUP" }, 404);
@@ -454,11 +580,14 @@ export default {
       if (path === "/logins" && request.method === "GET") return reply(await linkedLogins(env));
       if (path === "/remove" && request.method === "POST") {
         const { item_id } = await request.json();
-        return reply(await removeLogin(env, String(item_id || "")));
+        const removed = await removeLogin(env, String(item_id || ""));
+        await env.TOKENS.delete("cache:refresh");
+        await env.TOKENS.delete("news:" + String(item_id || ""));
+        return reply(removed);
       }
       if (path === "/transactions" && request.method === "POST") {
-        const { cursors } = await request.json();
-        return reply(await allTransactionChanges(env, cursors || {}));
+        const { cursors, pulled_ms } = await request.json();
+        return reply(await allTransactionChanges(env, cursors || {}, pulled_ms || {}));
       }
       return reply({ error: "NOT_FOUND" }, 404);
     } catch (error) {
