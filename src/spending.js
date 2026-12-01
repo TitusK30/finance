@@ -38,50 +38,13 @@ function oldestDateToKeep(todayText) {
   return oldest.toISOString().slice(0, 10);
 }
 
-// Re-linked bank: when a bank login is removed and linked again (to pull more history), Plaid sends the same accounts
-// under new ids. The charges already on the phone stay exactly as they are (same ids, so moved categories, splits and
-// notes stay attached); they are only filed under the new account id and marked "from_old_login". The new login's
-// copies of those same charges are then skipped (same account, date and amount, one for one), so only older
-// history and new charges are added. It only happens when the old login no longer sends that account.
-function adoptRelinkedAccounts(store, relayReply) {
-  const incomingAccounts = (relayReply.items || []).flatMap((item) => item.accounts || []);
-  const sameKind = (first, second) => first.mask && first.mask === second.mask && first.type === second.type && first.subtype === second.subtype;
-  for (const newAccount of incomingAccounts) {
-    if (store.accounts[newAccount.account_id]) continue;
-    if (incomingAccounts.filter((other) => sameKind(other, newAccount)).length !== 1) continue; // old login still linked: wait
-    const oldAccountIds = Object.keys(store.accounts).filter((accountId) => sameKind(store.accounts[accountId], newAccount)
-      && !incomingAccounts.some((other) => other.account_id === accountId));
-    if (oldAccountIds.length === 0) continue;
-    for (const [transactionId, charge] of Object.entries(store.transactions)) {
-      if (!oldAccountIds.includes(charge.account_id)) continue;
-      if (charge.pending) { delete store.transactions[transactionId]; continue; } // the new login sends its own pending charges
-      store.transactions[transactionId] = { ...charge, account_id: newAccount.account_id, from_old_login: true };
-    }
-    for (const oldAccountId of oldAccountIds) delete store.accounts[oldAccountId];
-  }
-}
-
-// A charge from the re-linked login that the phone already holds from the old login: skip it (and remember its id).
-function isCopyOfOldLoginCharge(store, transaction) {
-  if (store.skipped_copies && store.skipped_copies[transaction.transaction_id]) return true;
-  if (transaction.pending) return false;
-  const oldTwin = Object.values(store.transactions).find((charge) => charge.from_old_login && charge.account_id === transaction.account_id
-    && charge.date === transaction.date && Math.abs(charge.amount - transaction.amount) < 0.005);
-  if (!oldTwin) return false;
-  delete oldTwin.from_old_login; // one for one: two identical real charges still both count
-  store.skipped_copies = { ...(store.skipped_copies || {}), [transaction.transaction_id]: true };
-  return true;
-}
-
 // Merges what the relay sent (new, changed and removed transactions) into the phone's saved copy.
 function applyTransactionChanges(store, relayReply, todayText) {
   const updated = structuredClone(store);
-  adoptRelinkedAccounts(updated, relayReply);
   for (const item of relayReply.items || []) {
     updated.cursors[item.item_id] = item.next_cursor;
     for (const account of item.accounts || []) updated.accounts[account.account_id] = { ...account, login: item.login };
     for (const transaction of [...item.added, ...item.modified]) {
-      if (isCopyOfOldLoginCharge(updated, transaction)) continue;
       // A posted charge replaces the pending one it came from.
       if (transaction.pending_transaction_id) delete updated.transactions[transaction.pending_transaction_id];
       updated.transactions[transaction.transaction_id] = transaction;
