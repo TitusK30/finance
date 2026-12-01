@@ -196,9 +196,13 @@ function isInterest(transaction) {
 
 // A real paycheck is at least half the usual take-home. Anything smaller (interest, a small refund, a cash-back
 // deposit, a friend paying you back) can never stand in for a payday.
+// When you have set your payroll words (Earnings > hold your pay > payroll words), a deposit must also contain them.
 function isPaycheckSized(deposit, settings) {
   const usualPay = Number(settings && settings.paycheck && settings.paycheck.usual_take_home_amount) || 0;
-  return usualPay <= 0 || -deposit.amount >= usualPay * 0.5;
+  if (usualPay > 0 && -deposit.amount < usualPay * 0.5) return false;
+  const payrollWords = ((settings && settings.paycheck && settings.paycheck.deposit_text_contains) || []).map((word) => String(word).toLowerCase()).filter(Boolean);
+  const text = (String(deposit.merchant_name || "") + " " + String(deposit.name || "")).toLowerCase();
+  return payrollWords.length === 0 || payrollWords.some((word) => text.includes(word));
 }
 
 function payDeposits(store, settings, isWanted) {
