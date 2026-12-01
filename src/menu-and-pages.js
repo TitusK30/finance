@@ -27,6 +27,13 @@ function menuOrderOf(settings) {
   return order;
 }
 
+// TRIAL: tabs show a clean line icon in their color; an emoji you picked yourself for a tab still wins (Classic always uses line icons).
+function menuIconHtml(settings, name, label) {
+  const pickedOwnEmoji = Boolean(((settings.menu_labels || {})[name] || {}).icon);
+  const useLineIcon = document.documentElement.dataset.style === "classic" || !pickedOwnEmoji;
+  return (useLineIcon && classicIconSvg(name)) || escapeHtml(label.icon);
+}
+
 function menuLabelOf(settings, name) {
   const own = (settings.menu_labels || {})[name] || {};
   return { title: own.title || MENU_DEFAULT_LABELS[name].title, icon: own.icon || MENU_DEFAULT_LABELS[name].icon };
@@ -52,14 +59,13 @@ function applyMenu(settings) {
     const button = document.getElementById("tab-" + name);
     const label = menuLabelOf(settings, name);
     button.dataset.title = label.title;
-    const isClassic = document.documentElement.dataset.style === "classic"; // Classic: simple line icons (themes.js)
-    button.innerHTML = `<span class="menu-icon">${isClassic ? classicIconSvg(name) : escapeHtml(label.icon)}</span>${escapeHtml(label.title)}${ALWAYS_SHOWN_TABS.includes(name) ? "" : `<span data-hide-tab="${name}" data-swipe-label="Hide" hidden></span>`}`;
+    button.innerHTML = `<span class="menu-icon">${menuIconHtml(settings, name, label)}</span>${escapeHtml(label.title)}${ALWAYS_SHOWN_TABS.includes(name) ? "" : `<span data-hide-tab="${name}" data-swipe-label="Hide" hidden></span>`}`;
     button.classList.add("menu-swipe");
     button.hidden = false;
     (hiddenTabs.includes(name) ? document.getElementById("menu-stash") : shownList).appendChild(button);
   }
   const settingsLabel = menuLabelOf(settings, "settings");
-  document.getElementById("tab-settings").innerHTML = `<span class="menu-icon">${document.documentElement.dataset.style === "classic" ? classicIconSvg("settings") : escapeHtml(settingsLabel.icon)}</span>${escapeHtml(settingsLabel.title)}`;
+  document.getElementById("tab-settings").innerHTML = `<span class="menu-icon">${menuIconHtml(settings, "settings", settingsLabel)}</span>${escapeHtml(settingsLabel.title)}`;
   const hiddenNames = menuOrderOf(settings).filter((name) => hiddenTabs.includes(name));
   document.getElementById("menu-hidden").innerHTML = hiddenNames.length
     ? `<div class="menu-hidden-title">Hidden &middot; tap to bring back</div>${hiddenNames.map((name) => {

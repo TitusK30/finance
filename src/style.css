@@ -1914,6 +1914,7 @@ html[data-style="classic"] :is(.sheet-badge, .planner-icon, .customize-icon, .de
 html[data-style="classic"] #side-menu .menu-icon { background: transparent; color: var(--muted-text); }
 html[data-style="classic"] #side-menu button.active-tab .menu-icon { color: var(--accent); background: transparent; }
 html[data-style="classic"] #side-menu button.active-tab { box-shadow: inset 3px 0 0 var(--accent); background: rgb(var(--ink) / 0.05); }
+#side-menu .menu-icon { color: var(--menu-color); }
 .classic-icon { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 #alerts-button .bell-glyph { display: inline-grid; place-items: center; }
 #alerts-button .classic-icon { width: 20px; height: 20px; vertical-align: middle; }
