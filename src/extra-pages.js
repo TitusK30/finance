@@ -267,9 +267,9 @@ function creditMeterHtml(card, plan, target, cardKey) {
   const isOverGoal = plan.projectedStatement > plan.targetAmount;
   const goalPercentText = `${Math.round(target.percent * 10) / 10}%`;
   const overLine = isOverGoal ? `<div class="meter-over">${formatMoney(plan.payDownNeeded)} over goal \u00b7 pay it by ${shortMonthDay(plan.closeDate)}</div>` : "";
-  // The bar folds away (tap the Goal chip on the tile to show it); the over-goal warning stays visible either way.
+  // The bar folds away (tap the Goal chip on the tile to show it); the over-goal line lives inside the bar, so it shows only when the bar does.
   const meterIsOpen = openCreditMeters().includes(cardKey);
-  return `${meterIsOpen ? "" : overLine.replace("meter-over", "meter-over is-folded")}<div class="credit-meter${isOverGoal ? " is-over" : ""}" data-setup-hold="cardtarget:${cardKey}" style="--goal-at:${goalPosition}%"${meterIsOpen ? "" : " hidden"}>
+  return `<div class="credit-meter${isOverGoal ? " is-over" : ""}" data-setup-hold="cardtarget:${cardKey}" style="--goal-at:${goalPosition}%"${meterIsOpen ? "" : " hidden"}>
       <div class="meter-track"><div class="meter-fill" style="width:${Math.max(fillPosition, 1.5)}%"></div>${isSqueezed ? `<i class="meter-break"></i>` : ""}<i class="meter-goal"></i><i class="meter-limit"></i></div>
       <div class="meter-legend">
         <span><em><i class="meter-key key-goal"></i>${target.isOwn ? "Your goal" : "Goal"} \u00b7 ${goalPercentText}</em><b>${wholeDollars(plan.targetAmount)}</b></span>

@@ -2,7 +2,6 @@
 // a page per store, saved filters and picking many charges at once. The math lives in spending.js (pure, tested).
 
 const OWED_DEFAULT_COLOR = "#34d399";
-let spendingSelection = null; // a Set of charge ids while picking many charges, null otherwise
 
 function saveChargeFlags(settings, flags) {
   settings.charge_flags = flags;
@@ -193,98 +192,13 @@ function openMerchantSheet(chargeId) {
   document.body.appendChild(cover);
 }
 
-// Tap a charge: its store page, or (while picking) select it.
+// Tap a charge: its store page.
 document.addEventListener("click", (event) => {
   const row = event.target.closest("#page-spending .charge-row[data-charge-id]");
   if (!row || event.target.closest("button")) return;
   if (typeof longPressFired !== "undefined" && longPressFired) return;
-  if (spendingSelection) {
-    const chargeId = row.dataset.chargeId;
-    if (spendingSelection.has(chargeId)) spendingSelection.delete(chargeId); else spendingSelection.add(chargeId);
-    markSelectedRows();
-    return;
-  }
   openMerchantSheet(row.dataset.chargeId);
 });
-
-// ---- Pick many charges at once ----
-function markSelectedRows() {
-  document.querySelectorAll("#page-spending .charge-row[data-charge-id]").forEach((row) => row.classList.toggle("is-selected", Boolean(spendingSelection && spendingSelection.has(row.dataset.chargeId))));
-  let bar = document.getElementById("bulk-bar");
-  if (!spendingSelection) { if (bar) bar.remove(); document.body.classList.remove("is-selecting"); return; }
-  document.body.classList.add("is-selecting");
-  if (!bar) { bar = document.createElement("div"); bar.id = "bulk-bar"; document.body.appendChild(bar); }
-  const count = spendingSelection.size;
-  bar.innerHTML = `<div class="bulk-count"><b>${count}</b> picked</div><div class="bulk-actions">
-    <button data-bulk="category"${count ? "" : " disabled"}>Category</button><button data-bulk="tags"${count ? "" : " disabled"}>Tags</button>
-    <button data-bulk="payback"${count ? "" : " disabled"}>Paid back</button><button data-bulk="bill"${count ? "" : " disabled"}>Bill</button><button data-bulk="done" class="is-done">Done</button></div>`;
-}
-
-function startPicking() {
-  spendingSelection = new Set();
-  markSelectedRows();
-  document.querySelectorAll("[data-start-picking]").forEach((button) => button.classList.add("is-on"));
-  showToast("Tap charges to pick them.");
-}
-function stopPicking() {
-  spendingSelection = null;
-  markSelectedRows();
-  document.querySelectorAll("[data-start-picking]").forEach((button) => button.classList.remove("is-on"));
-}
-
-document.addEventListener("click", async (event) => {
-  if (event.target.closest("[data-start-picking]")) { if (spendingSelection) stopPicking(); else startPicking(); return; }
-  const action = event.target.closest("[data-bulk]");
-  if (!action || !spendingSelection) return;
-  const kind = action.dataset.bulk;
-  const ids = [...spendingSelection];
-  if (kind === "done") { stopPicking(); return; }
-  if (!ids.length) return;
-  const settings = loadSettings();
-  const store = loadTransactionStore();
-  if (kind === "category") {
-    const picked = await askChoice(`Move ${ids.length} charge${ids.length === 1 ? "" : "s"} to`, spendingCategoryChoices(settings).map((category) => ({ title: categoryDisplayName(category), detail: "", value: category, color: CATEGORY_COLORS[category] || "#9ca3af" })), "category-picker");
-    if (!picked) return;
-    settings.transaction_categories = { ...(settings.transaction_categories || {}) };
-    for (const id of ids) settings.transaction_categories[id] = picked;
-    saveSettings(settings);
-    setTransactionCategories(settings.transaction_categories);
-    finishBulk(`Moved ${ids.length} to ${categoryDisplayName(picked)}.`);
-  } else if (kind === "tags") {
-    openSetupItemSheet({ title: `Tag ${ids.length} charge${ids.length === 1 ? "" : "s"}`, icon: "&#128221;", accent: "#5aa2ff",
-      fields: [{ id: "tags", label: "Tags (comma between)", placeholder: "trip, work, gift", value: "" }],
-      save: (values) => {
-        const newTags = tagsFromText(values.tags);
-        if (!newTags.length) return "Type at least one tag.";
-        const fresh = loadSettings();
-        fresh.charge_notes = { ...(fresh.charge_notes || {}) };
-        for (const id of ids) { const before = fresh.charge_notes[id] || { note: "", tags: [] }; fresh.charge_notes[id] = { note: before.note || "", tags: [...new Set([...(before.tags || []), ...newTags])].slice(0, 8) }; }
-        saveSettings(fresh);
-        setChargeNotes(fresh.charge_notes);
-        return "";
-      } }, () => finishBulk(`Tagged ${ids.length}. Search #tag to find them in any month.`));
-  } else if (kind === "payback") {
-    openSetupItemSheet({ title: `${ids.length} paid back in full`, icon: "&#128184;", accent: OWED_DEFAULT_COLOR, note: "Each one leaves your spending and waits under Owed to you.",
-      fields: [{ id: "who", label: "Who pays you back", placeholder: "A name, or Work", value: "", quick: [["Work", "Work"]] }],
-      save: (values) => {
-        if (!String(values.who || "").trim()) return "Type who pays you back.";
-        const fresh = loadSettings();
-        const flags = { ...(fresh.charge_flags || {}) };
-        for (const id of ids) { const charge = store.transactions[id]; if (charge && charge.amount > 0) flags[id] = { ...(flags[id] || {}), payback: { who: String(values.who).trim().slice(0, 40), amount: charge.amount, settled: false } }; }
-        saveChargeFlags(fresh, flags);
-        return "";
-      } }, () => finishBulk(`${ids.length} moved to Owed to you.`));
-  } else if (kind === "bill") {
-    const keys = ids.map((id) => store.transactions[id]).filter(Boolean).map(billMarkKey);
-    saveBillMarks([...new Set([...loadBillMarks(), ...keys])]);
-    finishBulk(`${keys.length} marked as bills.`);
-  }
-});
-function finishBulk(message) {
-  stopPicking();
-  showEverything();
-  showToast(message);
-}
 
 // ---- Saved filters: chips under the search box; tap to use, hold to remove ----
 function savedFiltersHtml(settings) {

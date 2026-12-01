@@ -249,7 +249,7 @@ function transferSentence(settings, forecast) {
     : sentence;
 }
 
-// The checking forecast card: the transfer verdict up top (hold it to edit the floor and look-ahead), the chart behind a tap.
+// The checking forecast card: the transfer verdict up top (hold it to edit the floor and look-ahead), the low point and its cause behind a tap.
 const FORECAST_OPEN_KEY = "finance_forecast_open";
 function showTransferAdvice(settings, forecast, chartForecast) {
   const box = document.getElementById("transfer-advice");
@@ -265,10 +265,8 @@ function showTransferAdvice(settings, forecast, chartForecast) {
   box.innerHTML = `<details class="tile forecast-card ${needsTransfer ? "status-bad" : "status-good"}"${isOpen ? " open" : ""}>
     <summary class="status-row" data-item-hold="transfer:0"><span class="status-icon">${needsTransfer ? "!" : "&#10003;"}</span>
       <div>${summary}</div><span class="outlook-chevron">&#8250;</span></summary>
-    <div class="forecast-low small">${lowLine}</div>
-    <section id="balance-chart"></section></details>`;
+    <div class="forecast-low small">${lowLine}</div></details>`;
   box.querySelector("details").addEventListener("toggle", (event) => localStorage.setItem(FORECAST_OPEN_KEY, event.target.open ? "yes" : "no"));
-  showBalanceChart(settings, chartForecast);
 }
 
 // The biggest planned payment between the last money in and the lowest day: the reason checking dips.
@@ -281,101 +279,6 @@ function lowPointCause(days, lowestDate) {
     if (position < lowestPosition && events.some((event) => event.amount > 0)) break;
   }
   return biggest;
-}
-
-// Chart of the predicted checking balance, one value per day (same numbers as before). Drawn as steps, because the
-// balance holds all day and jumps when money moves. Soft weekly bands, a dashed floor, the lowest day ringed, and
-// touch-and-drag to read any day.
-function showBalanceChart(settings, forecast) {
-  // Day 1 is today, at the balance the bank shows now; the 39 days after it follow.
-  const days = [forecast.today, ...forecast.days].slice(0, 40);
-  const balances = days.map((day) => day.checking_balance);
-  const floor = settings.minimum_checking_floor;
-  const low = Math.min(...balances, floor);
-  const high = Math.max(...balances, floor);
-  const padding = (high - low) * 0.08 || 50;
-  const chartLow = Math.max(0, low - padding), chartHigh = high + padding;
-  const left = 44, right = 350, top = 14, bottom = 172;
-  const dayWidth = (right - left) / days.length;
-  const xFor = (position) => left + position * dayWidth;
-  const yFor = (balance) => bottom - ((balance - chartLow) / (chartHigh - chartLow)) * (bottom - top);
-  const compact = (amount) => Math.abs(amount) >= 1000 ? `$${(amount / 1000).toFixed(amount >= 10000 ? 0 : 1)}k` : `$${Math.round(amount)}`;
-  // Steps: flat across each day, straight up or down where the next day starts.
-  const stepPoints = balances.map((balance, position) => `${xFor(position).toFixed(1)},${yFor(balance).toFixed(1)} ${xFor(position + 1).toFixed(1)},${yFor(balance).toFixed(1)}`).join(" ");
-  const areaPoints = `${left},${bottom} ${stepPoints} ${right},${bottom}`;
-  // Every other week (Monday to Sunday) gets a faint band, so weeks are easy to count.
-  const mondayPositions = days.map((day, position) => new Date(day.date + "T12:00:00").getDay() === 1 ? position : -1).filter((position) => position >= 0);
-  const weekBands = mondayPositions.filter((unused, mondayNumber) => mondayNumber % 2 === 0).map((position) =>
-    `<rect x="${xFor(position)}" y="${top}" width="${(dayWidth * Math.min(7, days.length - position)).toFixed(1)}" height="${bottom - top}" class="chart-band"/>`).join("");
-  const gridLines = [chartLow + (chartHigh - chartLow) * 0.1, (chartLow + chartHigh) / 2, chartHigh - (chartHigh - chartLow) * 0.1].map((balance) => Math.round(balance / 100) * 100).map((balance) =>
-    `<line x1="${left}" y1="${yFor(balance)}" x2="${right}" y2="${yFor(balance)}" class="chart-grid"/>
-     <text x="${left - 7}" y="${yFor(balance) + 3.5}" text-anchor="end" class="chart-label">${compact(balance)}</text>`).join("");
-  const dateLabels = [0, 10, 20, 30, 39].map((position) =>
-    `<text x="${xFor(position) + (position === 39 ? dayWidth : 0)}" y="${bottom + 17}" text-anchor="${position === 0 ? "start" : position === 39 ? "end" : "middle"}" class="chart-label">${position === 0 ? (days[0].date === todayText() ? "Today" : shortMonthDay(days[0].date)) : shortMonthDay(days[position].date)}</text>`).join("");
-  const lowestPosition = balances.indexOf(Math.min(...balances));
-  const lowestX = xFor(lowestPosition) + dayWidth / 2, lowestY = yFor(balances[lowestPosition]);
-  const lowestIsSafe = balances[lowestPosition] >= floor;
-  const lowestColor = lowestIsSafe ? "var(--good)" : "var(--bad)";
-  const calloutAbove = lowestY > top + 30;
-  const calloutX = Math.min(Math.max(lowestX, left + 26), right - 26);
-  const calloutY = calloutAbove ? lowestY - 24 : lowestY + 12;
-  const lastBalance = balances[balances.length - 1];
-  // Small marks along the bottom: green = money in (paydays), red = a planned bill or card payment.
-  const eventDots = days.map((day, position) => {
-    const events = (day.events || []).filter((event) => !event.is_estimate);
-    const moneyIn = events.some((event) => event.amount > 0), moneyOut = events.some((event) => event.amount < 0);
-    const x = xFor(position) + dayWidth / 2;
-    return (moneyIn ? `<circle cx="${x}" cy="${bottom - 5}" r="2.6" class="chart-dot-in"/>` : "") + (moneyOut ? `<circle cx="${x}" cy="${bottom - (moneyIn ? 11 : 5)}" r="2.2" class="chart-dot-out"/>` : "");
-  }).join("");
-  const lowCause = lowPointCause(days, days[lowestPosition].date);
-  const chip = (label, amount, extraClass = "") => `<div class="chart-chip ${extraClass}"><span>${label}</span><b>${formatMoney(amount)}</b></div>`;
-  const chartBox = document.getElementById("balance-chart");
-  chartBox.innerHTML = `<div class="chart-headline"><div class="small">Lowest point</div>
-      <div class="chart-low ${lowestIsSafe ? "positive" : "negative"}">${moneyHtml(balances[lowestPosition])}</div>
-      <div class="small">${formatDate(days[lowestPosition].date)} \u00b7 ${lowestIsSafe ? "above" : "below"} your ${formatMoney(floor)} floor${lowCause ? ` \u00b7 after ${escapeHtml(lowCause.label)}` : ""}</div></div>
-    <div class="chart-chips">${chip("Today", balances[0])}${chip(shortMonthDay(days[days.length - 1].date), lastBalance)}${chip("Floor", floor, "chart-chip-floor")}</div>
-    <div class="chart-wrap"><svg viewBox="0 0 360 196" width="100%" class="balance-svg">
-    <defs><linearGradient id="chart-fill" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" style="stop-color:var(--accent);stop-opacity:0.28"/><stop offset="100%" style="stop-color:var(--accent);stop-opacity:0.02"/></linearGradient></defs>
-    ${weekBands}${gridLines}
-    <rect x="${left}" y="${top}" width="${right - left}" height="${Math.max(0, Math.min(bottom, yFor(floor)) - top)}" class="chart-safe-zone"/>
-    <rect x="${left}" y="${yFor(floor)}" width="${right - left}" height="${Math.max(0, bottom - yFor(floor))}" class="chart-under-floor"/>
-    <polygon points="${areaPoints}" fill="url(#chart-fill)"/>
-    <line x1="${left}" y1="${yFor(floor)}" x2="${right}" y2="${yFor(floor)}" class="chart-floor"/>
-    <polyline points="${stepPoints}" class="chart-line" pathLength="1"/>
-    <circle cx="${xFor(0) + 1}" cy="${yFor(balances[0])}" r="4" fill="var(--accent)"/>
-    <circle cx="${lowestX}" cy="${lowestY}" r="10" fill="${lowestColor}" class="chart-low-ring"/>
-    <circle cx="${lowestX}" cy="${lowestY}" r="5" fill="${lowestColor}" stroke="var(--tile-background)" stroke-width="2"/>
-    <rect x="${calloutX - 24}" y="${calloutY}" width="48" height="16" rx="8" class="chart-callout" style="stroke:${lowestColor}"/>
-    <text x="${calloutX}" y="${calloutY + 11.5}" text-anchor="middle" class="chart-label chart-callout-text" style="fill:${lowestColor}">${compact(balances[lowestPosition])}</text>
-    ${eventDots}
-    ${dateLabels}
-    <g class="chart-scrub" visibility="hidden"><line class="chart-scrub-line" y1="${top}" y2="${bottom}"/><circle class="chart-scrub-dot" r="4.5"/></g>
-    </svg><div class="chart-readout" hidden></div></div>
-    <div class="small chart-hint"><span class="chart-key-in"></span>in <span class="chart-key-out"></span>out \u00b7 drag for any day</div>`;
-  // Touch and drag: a thin line follows your finger and a label shows that day's date and balance.
-  const svg = chartBox.querySelector(".balance-svg");
-  const scrub = svg.querySelector(".chart-scrub");
-  const readout = chartBox.querySelector(".chart-readout");
-  const showDayAt = (clientX) => {
-    const box = svg.getBoundingClientRect();
-    const svgX = ((clientX - box.left) / box.width) * 360;
-    const position = Math.max(0, Math.min(days.length - 1, Math.floor((svgX - left) / dayWidth)));
-    const x = xFor(position) + dayWidth / 2, y = yFor(balances[position]);
-    scrub.querySelector("line").setAttribute("x1", x); scrub.querySelector("line").setAttribute("x2", x);
-    scrub.querySelector("circle").setAttribute("cx", x); scrub.querySelector("circle").setAttribute("cy", y);
-    scrub.setAttribute("visibility", "visible");
-    readout.hidden = false;
-    const dayEvents = (days[position].events || []).filter((event) => !event.is_estimate).map((event) => escapeHtml(event.label)).slice(0, 2).join(", ");
-    readout.innerHTML = `<span>${formatDate(days[position].date)}</span><b class="${balances[position] < floor ? "negative" : ""}">${formatMoney(balances[position])}</b>${dayEvents ? `<span class="chart-readout-events">${dayEvents}</span>` : ""}`;
-    readout.style.left = `${Math.min(Math.max((x / 360) * 100, 18), 82)}%`;
-  };
-  const hideDay = () => { scrub.setAttribute("visibility", "hidden"); readout.hidden = true; };
-  svg.addEventListener("touchstart", (event) => showDayAt(event.touches[0].clientX), { passive: true });
-  svg.addEventListener("touchmove", (event) => { showDayAt(event.touches[0].clientX); event.preventDefault(); }, { passive: false });
-  svg.addEventListener("touchend", hideDay);
-  svg.addEventListener("mousemove", (event) => showDayAt(event.clientX));
-  svg.addEventListener("mouseleave", hideDay);
 }
 
 // One row like "Due   Dec 5 · 11d". Turns red or amber when the date is close.
@@ -509,14 +412,32 @@ document.addEventListener("click", (event) => {
   if (!event.target.closest("[data-open-since-yesterday]")) return;
   const cover = document.createElement("div");
   cover.className = "date-cover category-picker";
-  cover.innerHTML = `<div class="date-box yd-sheet"><div class="sheet-title-row"><div class="date-question">Since yesterday</div><button class="sheet-header-action" data-close-since>Done</button></div>${sinceYesterdayHtml}</div>`;
-  cover.addEventListener("click", (clickEvent) => { if (clickEvent.target === cover || clickEvent.target.closest("[data-close-since]")) cover.remove(); });
+  cover.innerHTML = `<div class="date-box yd-sheet"><div class="sheet-title-row"><div class="date-question">Since yesterday</div><button class="sheet-header-action" data-close-since>Done</button></div><div class="yd-body">${sinceYesterdayHtml}</div></div>`;
+  cover.addEventListener("click", (clickEvent) => {
+    if (clickEvent.target === cover || clickEvent.target.closest("[data-close-since]")) { cover.remove(); return; }
+    const body = cover.querySelector(".yd-body");
+    const tileButton = clickEvent.target.closest("[data-yd-tile]");
+    if (tileButton) { body.innerHTML = sinceYesterdayDetailHtml(tileButton.dataset.ydTile); return; }
+    if (clickEvent.target.closest("[data-yd-back]")) body.innerHTML = sinceYesterdayHtml;
+  });
   document.body.appendChild(cover);
 });
 
 // Since yesterday: a checking chip up top, then what happened (money in, new charges) and what is due in the next 3 days.
 // Since yesterday: a tap row under Balances that opens a small summary sheet.
 let sinceYesterdayHtml = "";
+let sinceYesterdayDetails = {}; // tile key -> {label, bigHtml, rows: [{title, sub, amount}]}
+// The small page a tile opens: its number again, then its rows sliding in one after another.
+function sinceYesterdayDetailHtml(tileKey) {
+  const detail = sinceYesterdayDetails[tileKey];
+  if (!detail) return sinceYesterdayHtml;
+  const rows = detail.rows.length
+    ? detail.rows.map((row, position) => `<div class="yd-detail-row" style="--i:${position}"><span><b>${row.title}</b><span class="muted">${row.sub}</span></span><b>${row.amount}</b></div>`).join("")
+    : `<div class="yd-detail-row" style="--i:0"><span class="muted">Nothing here yet.</span></div>`;
+  return `<div class="yd-detail ${detail.accentClass}"><button class="yd-back" data-yd-back aria-label="Back to Since yesterday">&#8249; Back</button>
+    <div class="yd-detail-head"><div class="small">${detail.label}</div><div class="big-number">${detail.bigHtml}</div><div class="balance-change">${detail.smallText}</div></div>
+    <div class="yd-detail-rows">${rows}</div></div>`;
+}
 function showHomeChanges(settings, forecast) {
   const box = document.getElementById("home-changes");
   const store = loadTransactionStore();
@@ -545,14 +466,23 @@ function showHomeChanges(settings, forecast) {
   const checkingChange = previous && typeof previous.checking === "number" ? Math.round((checking - previous.checking) * 100) / 100 : null;
   const moneyIn = happened.filter((row) => row.kind === "in"), charges = happened.filter((row) => row.kind === "spend");
   const sumOf = (rows) => rows.reduce((sum, row) => sum + row.value, 0);
-  const tile = (accentClass, label, bigHtml, smallText) => `<div class="tile balance-tile ${accentClass}"><div class="small">${label}</div><div class="big-number">${bigHtml}</div><div class="balance-change">${smallText}</div></div>`;
+  const dayWord = (dateText) => (dateText === today ? "Today" : "Yesterday");
+  const chargeRows = newCharges.map((charge) => ({ title: nameOf(charge), sub: dayWord(charge.date), amount: formatMoney(charge.amount) }));
+  sinceYesterdayDetails = {};
+  const tile = (tileKey, accentClass, label, bigHtml, smallText, rows) => {
+    sinceYesterdayDetails[tileKey] = { label, bigHtml, smallText, accentClass, rows };
+    return `<button class="tile balance-tile yd-tap ${accentClass}" data-yd-tile="${tileKey}" aria-label="${label}: see details"><div class="small">${label}</div><div class="big-number">${bigHtml}</div><div class="balance-change">${smallText}</div></button>`;
+  };
+  const checkingRows = checkingChange === null ? [] : [
+    { title: "Yesterday", sub: "last saved balance", amount: formatMoney(previous.checking) },
+    { title: "Now", sub: "after your latest refresh", amount: formatMoney(checking) },
+    { title: "Change", sub: checkingChange > 0 ? "up" : checkingChange < 0 ? "down" : "no change", amount: `${checkingChange > 0 ? "+" : checkingChange < 0 ? "-" : ""}${formatMoney(Math.abs(checkingChange))}` }];
   const tiles = [];
-  tiles.push(tile("balance-checking", "Checking", checkingChange === null || checkingChange === 0 ? "No change" : `<span class="${checkingChange > 0 ? "change-up" : "change-down"}">${checkingChange > 0 ? "\u25b2" : "\u25bc"} ${moneyHtml(Math.abs(checkingChange))}</span>`, `now ${formatMoney(checking)}`));
-  tiles.push(tile("yd-tile-spend", "New charges", moneyHtml(charges.length ? charges[0].value : 0), charges.length ? charges[0].count : "none yet"));
-  tiles.push(tile("balance-savings", "Money in", moneyIn.length ? `<span class="change-up">+${moneyHtml(sumOf(moneyIn))}</span>` : moneyHtml(0), moneyIn.length === 1 ? moneyIn[0].title : moneyIn.length ? `${moneyIn.length} deposits` : "none yet"));
-  tiles.push(tile("yd-tile-due", "Due next 3 days", moneyHtml(sumOf(comingUp)), comingUp.length ? `${comingUp.length} bill${comingUp.length === 1 ? "" : "s"} \u00b7 ${comingUp[0].title}` : "nothing due"));
-  const detailRows = [...happened, ...comingUp].map((row) => `<div class="tile-row small"><span>${row.title} <span class="muted">\u00b7 ${row.sub}</span></span><b>${row.amount}</b></div>`).join("");
-  sinceYesterdayHtml = `<div class="yd-tiles"><div class="horizon-grid">${tiles.join("")}</div>${detailRows ? `<div class="tile yd-list">${detailRows}</div>` : ""}</div>`;
+  tiles.push(tile("checking", "balance-checking", "Checking", checkingChange === null || checkingChange === 0 ? "No change" : `<span class="${checkingChange > 0 ? "change-up" : "change-down"}">${checkingChange > 0 ? "\u25b2" : "\u25bc"} ${moneyHtml(Math.abs(checkingChange))}</span>`, `now ${formatMoney(checking)}`, checkingRows));
+  tiles.push(tile("charges", "yd-tile-spend", "New charges", moneyHtml(charges.length ? charges[0].value : 0), charges.length ? charges[0].count : "none yet", chargeRows));
+  tiles.push(tile("in", "balance-savings", "Money in", moneyIn.length ? `<span class="change-up">+${moneyHtml(sumOf(moneyIn))}</span>` : moneyHtml(0), moneyIn.length === 1 ? moneyIn[0].title : moneyIn.length ? `${moneyIn.length} deposits` : "none yet", moneyIn.map((row) => ({ title: row.title, sub: row.sub, amount: row.amount }))));
+  tiles.push(tile("due", "yd-tile-due", "Due next 3 days", moneyHtml(sumOf(comingUp)), comingUp.length ? `${comingUp.length} bill${comingUp.length === 1 ? "" : "s"} \u00b7 ${comingUp[0].title}` : "nothing due", comingUp.map((row) => ({ title: row.title, sub: row.sub, amount: row.amount }))));
+  sinceYesterdayHtml = `<div class="yd-tiles"><div class="horizon-grid">${tiles.join("")}</div></div>`;
   const hint = checkingChange ? `Checking ${checkingChange > 0 ? "\u25b2" : "\u25bc"} ${formatMoney(Math.abs(checkingChange))}` : `${happened.length + comingUp.length} thing${happened.length + comingUp.length === 1 ? "" : "s"} to see`;
   box.innerHTML = `<button class="tile yd-prompt" data-open-since-yesterday><span class="yd-prompt-icon">&#10024;</span><span><b>See what happened since yesterday!</b><span class="small">${hint}</span></span><span class="outlook-chevron">&#8250;</span></button>`;
 }

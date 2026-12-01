@@ -312,10 +312,10 @@ function showHomeEarned(settings) {
 // ---- Customize Spending: the order of the blocks and which are hidden live in settings.spending_layout.
 // Earned this month lives on Earnings (and Home); budgets and Left to spend live on Budget (and Home).
 const SPENDING_BLOCK_NAMES = { hero: "Total spent", review: "Needs a look", owed: "Owed to you", pending: "Pending", categories: "Categories",
-  bills: "Bills and subscriptions", transfers: "Transfers", savings: "Savings", recurring: "Looks recurring", questions: "Questions" }; // this order is the default Spending order
+  bills: "Bills and subscriptions", transfers: "Transfers", savings: "Savings", recurring: "Looks recurring", questions: "Questions", reports: "Reports and export" }; // this order is the default Spending order
 const SPENDING_BLOCK_LOOKS = { hero: ["&#128184;", "#5aa2ff"], review: ["&#128064;", "#f87171"], owed: ["&#128184;", "#34d399"], pending: ["&#9203;", "#fbbf24"],
   categories: ["&#128722;", "#fb923c"], bills: ["&#129534;", "#fbbf24"], transfers: ["&#128257;", "#5aa2ff"], savings: ["&#127974;", "#5aa2ff"], recurring: ["&#128260;", "#fbbf24"],
-  questions: ["&#128172;", "#818cf8"] };
+  questions: ["&#128172;", "#818cf8"], reports: ["&#128202;", "#5aa2ff"] };
 function spendingLayoutOf(settings) {
   const layout = blockLayoutOf(settings.spending_layout, SPENDING_BLOCK_NAMES);
   // Needs a look and Owed to you are newer: a saved order without them gets them right under Total spent.
@@ -660,15 +660,14 @@ function showSpendingPage(settings) {
     bills: billsTile, transfers: transfersTile, savings: savingsTile, recurring: recurringTile,
     questions: spendingQuestionsHtml({ settings, store, month, merchantRows, allCharges, charges, billsTotal, transfersNetOut: transfers.totalOut - transfers.totalIn,
       spentTotal: everythingElseTotal + billsTotal, billsStillToPayTotal: stillToPay, savingsMoves, isBill }) };
+  spendingBlocks.reports = `${yearInReviewRowHtml()}<button class="pto-plan-button tool-row-button" data-open-reports style="--tool-color:#5aa2ff"><span class="planner-tile-icon">&#128202;</span><span><b>Reports and export</b><em>Any dates, a year in review, a spreadsheet</em></span><span class="planner-tool-chevron">&#8250;</span></button>`;
   const layout = spendingLayoutOf(settings);
   page.innerHTML = `<h2>Spending</h2>
     <div class="tile-row month-nav">${monthButton("‹", olderMonth)}<b>${monthLabel(spendingMonthShown)}</b>${monthButton("›", newerMonth)}</div>
     ${spendingToolbarHtml()}${savedFiltersHtml(settings)}<div id="spending-results" hidden></div>
     <div id="spending-main">${layout.order.filter((key) => !layout.hidden.includes(key)).map((key) => spendingBlocks[key]).join("")}
-    ${yearInReviewRowHtml()}<button class="pto-plan-button tool-row-button" data-open-reports style="--tool-color:#5aa2ff"><span class="planner-tile-icon">&#128202;</span><span><b>Reports and export</b><em>Any dates, a year in review, a spreadsheet</em></span><span class="planner-tool-chevron">&#8250;</span></button>
     <button class="customize-home" data-customize-spending>&#9881;&#65039; Customize Spending</button></div>`;
   refreshSpendingResults(settings);
-  if (spendingSelection) markSelectedRows();
 }
 
 document.addEventListener("click", (event) => {

@@ -49,6 +49,8 @@ Set in the Worker under **Settings → Variables and Secrets**.
 | `PLAID_ENV` | Plain text | `production` for real banks. Anything else (use `sandbox`) means Plaid's fake test banks. |
 | `ALLOWED_ORIGIN` | Plain text | Your app's website, like `https://yourname.github.io`: no path, no trailing slash. The relay only answers browser requests from this site. |
 | `TOKENS` | KV binding | Where the relay keeps your bank links. The variable name must be exactly `TOKENS`. |
+| `RELAY_LIMITER` | Rate limit binding (optional) | Added for you by the auto-deploy (120 requests a minute per address). Pasting the code by hand works without it. |
+| `APPLE_APP_ID` | Plain text (optional) | Only for the future native iPhone app: lets links open the app. Leave it out for now. |
 
 Rules that save time:
 - A **Secret** hides its value after saving. To change one later, use **Rotate**.

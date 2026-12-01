@@ -2464,7 +2464,12 @@ a.setup-row, label.setup-row { text-decoration: none; color: var(--main-text); }
 
 /* Refresh feedback: the top circle arrow spins and the banner shows while a refresh runs. */
 @keyframes refresh-spin { to { transform: rotate(360deg); } }
-#refresh-top-button.is-spinning { animation: refresh-spin 0.9s linear infinite; pointer-events: none; }
+/* The button stays put: only the arrow turns (eased, like a wheel catching), and a soft ring ripples out from the button. */
+@keyframes refresh-arrow { 0% { transform: rotate(0deg); } 70% { transform: rotate(330deg); } 100% { transform: rotate(360deg); } }
+@keyframes refresh-ripple { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); } 100% { box-shadow: 0 0 0 12px color-mix(in srgb, var(--accent) 0%, transparent); } }
+#refresh-top-button .refresh-glyph { display: inline-block; }
+#refresh-top-button.is-spinning { pointer-events: none; border-color: var(--accent); animation: refresh-ripple 1.2s ease-out infinite; }
+#refresh-top-button.is-spinning .refresh-glyph { color: var(--accent); animation: refresh-arrow 1s cubic-bezier(0.45, 0, 0.25, 1) infinite; }
 #pull-indicator.is-refreshing { color: var(--main-text); }
 #pull-indicator.is-refreshing::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 8px; vertical-align: -1px; border: 2px solid var(--bar-track); border-top-color: var(--accent); border-radius: 50%; animation: refresh-spin 0.8s linear infinite; }
 
@@ -2739,19 +2744,26 @@ html[data-mode="light"] :is(.bb-warn, .bb-status.is-near) { color: #b7791f; }
 .merchant-bar-col { display: grid; justify-items: center; gap: 6px; align-content: end; }
 .merchant-bar { width: 100%; max-width: 34px; border-radius: 6px 6px 3px 3px; background: var(--accent); opacity: 0.85; }
 .merchant-list { display: grid; gap: 6px; padding-bottom: 8px; }
-.spend-tools .pick-chip { padding: 0 11px; }
-.spend-tools .pick-chip.is-on, .filter-chip.pick-chip.is-on { background: var(--accent); color: var(--on-accent); }
-body.is-selecting #page-spending .charge-row { position: relative; padding-left: 34px; }
-body.is-selecting #page-spending .charge-row::before { content: ""; position: absolute; left: 6px; top: 50%; width: 18px; height: 18px; margin-top: -9px; border-radius: 50%; border: 2px solid rgb(var(--ink) / 0.3); }
-body.is-selecting #page-spending .charge-row.is-selected::before { background: var(--accent); border-color: var(--accent); box-shadow: inset 0 0 0 3px var(--tile-background); }
-body.is-selecting #page-spending { padding-bottom: 110px; }
-#bulk-bar { position: fixed; left: 12px; right: 12px; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 60; display: grid; gap: 8px; padding: 12px 14px; border-radius: 20px; background: var(--raised-background); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); border: 1px solid rgb(var(--ink) / 0.1); }
-.bulk-count { font-size: 14px; color: var(--muted-text); } .bulk-count b { color: var(--main-text); font-size: 16px; }
-.bulk-actions { display: grid; grid-template-columns: repeat(5, auto); gap: 6px; }
-.bulk-actions button { padding: 9px 6px; border-radius: 12px; border: 0; background: rgb(var(--ink) / 0.08); color: inherit; font: inherit; font-size: 13px; font-weight: 600; }
-.bulk-actions button:disabled { opacity: 0.4; }
-.bulk-actions .is-done { background: var(--accent); color: var(--on-accent); }
 .saved-filters { display: flex; gap: 8px; overflow-x: auto; margin: -2px 0 12px; padding-bottom: 2px; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .saved-filter-chip { flex: none; padding: 7px 13px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); background: color-mix(in srgb, var(--accent) 10%, transparent); color: inherit; font: inherit; font-size: 13px; font-weight: 600; }
 .review-text, .review-text b { justify-self: stretch; justify-items: start; text-align: left; }
-body.is-selecting #toast { bottom: calc(130px + env(safe-area-inset-bottom)); }
+
+/* Since yesterday: four plain tiles; tap one and its rows slide in. */
+.yd-tiles button.yd-tap { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; transition: transform 0.15s ease; }
+.yd-tiles button.yd-tap:active { transform: scale(0.97); }
+@keyframes yd-pop { from { opacity: 0; transform: translateY(16px) scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes yd-row-in { from { opacity: 0; transform: translateX(22px); } to { opacity: 1; transform: none; } }
+.yd-detail { --yd-accent: var(--accent); display: grid; gap: 12px; margin-top: 8px; animation: yd-pop 0.32s cubic-bezier(0.2, 0.8, 0.3, 1) backwards; }
+.yd-detail.balance-checking { --yd-accent: #5aa2ff; } .yd-detail.yd-tile-spend { --yd-accent: var(--warning); } .yd-detail.balance-savings { --yd-accent: var(--good); } .yd-detail.yd-tile-due { --yd-accent: #a78bfa; }
+.yd-back { justify-self: start; padding: 4px 10px 4px 6px; border: 0; background: none; color: var(--accent); font: inherit; font-size: 15px; }
+.yd-detail-head { padding: 14px 16px; border-radius: 16px; border: 1px solid var(--home-line); border-left: 4px solid var(--yd-accent); background: color-mix(in srgb, var(--yd-accent) 9%, transparent); }
+.yd-detail-head .small { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-text); }
+.yd-detail-head .big-number { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 4px; }
+.yd-detail-head .change-up { color: var(--good); } .yd-detail-head .change-down { color: var(--bad); }
+.yd-detail-rows { display: grid; gap: 8px; }
+.yd-detail-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; background: rgb(var(--ink) / 0.05); animation: yd-row-in 0.35s cubic-bezier(0.2, 0.8, 0.3, 1) backwards; animation-delay: calc(var(--i) * 70ms + 120ms); }
+.yd-detail-row > span { display: grid; gap: 2px; min-width: 0; }
+.yd-detail-row > span b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.yd-detail-row .muted { font-size: 12.5px; color: var(--muted-text); }
+.yd-detail-row > b { font-variant-numeric: tabular-nums; }
+[data-retire-block="tools"] { margin-bottom: 10px; }

@@ -13,7 +13,6 @@ function loadDismissedRecurring() {
 function spendingToolbarHtml() {
   return `<div class="spend-tools"><div class="spend-search${spendingFilter.search ? " has-text" : ""}"><input id="spending-search" type="search" placeholder="Search charges" autocomplete="off" autocapitalize="off" value="${escapeHtml(spendingFilter.search)}">
     <button class="spend-search-clear" data-clear-search aria-label="Clear search">&#10005;</button></div>
-    <button class="filter-chip pick-chip${spendingSelection ? " is-on" : ""}" data-start-picking aria-label="Pick many charges"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></button>
     <button id="spending-filter-button" class="filter-chip"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>Filter</button></div>`;
 }
 
@@ -46,7 +45,6 @@ function refreshSpendingResults(settings) {
   results.hidden = !on;
   main.hidden = on;
   if (!on) { results.innerHTML = ""; return; }
-  if (spendingSelection) setTimeout(markSelectedRows, 0);
   const store = loadTransactionStore();
   const matches = filterCharges(spendingCharges(store), spendingFilter, spendingMonthShown, todayText());
   const totals = chargeTotals(matches);
