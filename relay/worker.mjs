@@ -221,14 +221,40 @@ async function holdingsFor(env, accessToken, itemAccounts, login, holdingsProble
   }
 }
 
+// The bank's own logo for a login, from Plaid's free institution lookup. Saved in KV for 30 days so most refreshes make no extra call.
+// Never fails a refresh: no logo simply means the app shows a letter instead.
+const BANK_LOGO_DAYS = 30;
+async function bankFor(env, storedKey, item) {
+  try {
+    let institutionId = item.institution_id;
+    if (!institutionId) {
+      institutionId = (await callPlaid(env, "/item/get", { access_token: item.access_token })).item?.institution_id;
+      if (!institutionId) return null;
+      await env.TOKENS.put(storedKey, JSON.stringify({ ...item, institution_id: institutionId })); // keeps the token and label as they were
+    }
+    const cachedText = await env.TOKENS.get("bank:" + institutionId);
+    const cached = cachedText ? JSON.parse(cachedText) : null;
+    if (cached && Date.now() - cached.saved_ms < BANK_LOGO_DAYS * 86400000) return { login: item.label, name: cached.name, logo: cached.logo };
+    const { institution } = await callPlaid(env, "/institutions/get_by_id", { institution_id: institutionId, country_codes: ["US"], options: { include_optional_metadata: true } });
+    const bank = { name: institution.name, logo: institution.logo ? "data:image/png;base64," + institution.logo : null, saved_ms: Date.now() };
+    await env.TOKENS.put("bank:" + institutionId, JSON.stringify(bank));
+    return { login: item.label, name: bank.name, logo: bank.logo };
+  } catch (error) {
+    return null;
+  }
+}
+
 async function refreshEverything(env, wantsLiveBalances) {
   const stored = await env.TOKENS.list({ prefix: "item:" });
   const accounts = [];
   const holdings = [];
   const holdingsProblems = [];
   const problems = [];
+  const banks = [];
   await Promise.all(stored.keys.map(async (entry) => {
     const item = JSON.parse(await env.TOKENS.get(entry.name));
+    const bank = await bankFor(env, entry.name, item);
+    if (bank) banks.push(bank);
     try {
       const [itemAccounts, cardDetails] = await Promise.all([accountsWithBalances(env, item.access_token, wantsLiveBalances), cardDetailsByAccount(env, item.access_token)]);
       holdings.push(...(await holdingsFor(env, item.access_token, itemAccounts, item.label, holdingsProblems)));
@@ -251,7 +277,7 @@ async function refreshEverything(env, wantsLiveBalances) {
       problems.push({ login: item.label, error: error.message });
     }
   }));
-  return { as_of: new Date().toISOString(), accounts, holdings, holdings_problems: holdingsProblems, problems };
+  return { as_of: new Date().toISOString(), accounts, holdings, holdings_problems: holdingsProblems, banks, problems };
 }
 
 // Plaid errors that only mean "this login has no transactions" (for example a retirement login).
@@ -270,6 +296,7 @@ function slimTransaction(transaction) {
     pending_transaction_id: transaction.pending_transaction_id,
     category: transaction.personal_finance_category?.primary || null,
     category_detail: transaction.personal_finance_category?.detailed || null,
+    logo_url: transaction.logo_url || (transaction.counterparties || []).find((counterparty) => counterparty.logo_url)?.logo_url || null, // Plaid's merchant logo, shown as is
   };
 }
 

@@ -131,6 +131,8 @@ function showMonthlyItemsPage(settings, tabName, pageTitle) {
   const listElement = document.getElementById("page-" + tabName);
   // A brand-new user sees one calm "No bills yet" tile above; empty $0.00 totals under it would only add noise.
   if (!items.length && settings.monthly_bills_paid_from_checking.length + settings.subscriptions_charged_to_cards.length === 0) { listElement.innerHTML = ""; return; }
+  const store = loadTransactionStore();
+  const logosByBill = billLogosByName(store, matchBills(settings, store, loadBillMarks(), todayText()));
   const rows = items
     .map((item) => {
       const verb = item.paidFrom === "checking" ? "paid" : "charged";
@@ -138,7 +140,7 @@ function showMonthlyItemsPage(settings, tabName, pageTitle) {
       const amountText = `${formatMoney(item.monthlyAmount)} / month${item.isEstimate ? " (est.)" : ""}`;
       const knownTags = Object.entries(item.knownAmounts || {}).filter(([month]) => month >= todayText().slice(0, 7)).sort()
         .map(([month, known]) => `<span class="known-tag">${monthLabel(month).split(" ")[0].slice(0, 3)} ${formatMoney(known)} known</span>`).join("");
-      return `<div class="tile bill-tile" data-bill-source="${item.source}" data-bill-index="${item.index}" style="--tile-accent:${payerColor(settings, item.paidFrom)}"><div class="tile-row"><b>${escapeHtml(item.name)}</b><b>${amountText}</b></div>
+      return `<div class="tile bill-tile" data-bill-source="${item.source}" data-bill-index="${item.index}" style="--tile-accent:${payerColor(settings, item.paidFrom)}"><div class="tile-row"><b class="logo-title">${logoBadgeHtml(item.name, logosByBill[item.name])}${escapeHtml(item.name)}</b><b>${amountText}</b></div>
         <div class="tile-row small"><span>${payerName(settings, item.paidFrom)}</span><span>${whenText}</span></div>${knownTags ? `<div class="known-tags">${knownTags}${item.knownAmount ? `<span class="small">usual ${formatMoney(item.usualAmount)}</span>` : ""}</div>` : ""}
         <button class="remove-link" data-remove-bill-item="${item.source}:${item.index}">remove</button></div>`;
     }).join("");
@@ -305,7 +307,7 @@ function showCreditPage(settings) {
     const isOverGoal = !plan.limitIsMissing && plan.projectedStatement > plan.targetAmount;
     const estimateMark = plan.openBalanceIsGuess ? " est." : "";
     const cardColor = REWARD_COLORS[Math.max(0, Object.keys(settings.credit_cards).indexOf(cardKey)) % REWARD_COLORS.length];
-    return `<div class="tile credit-tile" data-card-key="${cardKey}" style="--tile-accent:${cardColor}"><div class="tile-row"><b>${escapeHtml(card.display_name)}</b><b class="percent-badge ${isOverGoal ? "negative" : "positive"}">${plan.limitIsMissing ? "No limit" : plan.projectedPercent + "%"}</b></div>
+    return `<div class="tile credit-tile" data-card-key="${cardKey}" style="--tile-accent:${cardColor}"><div class="tile-row"><b class="logo-title">${cardLogoBadgeHtml(settings, cardKey)}${escapeHtml(card.display_name)}</b><b class="percent-badge ${isOverGoal ? "negative" : "positive"}">${plan.limitIsMissing ? "No limit" : plan.projectedPercent + "%"}</b></div>
       <div class="credit-subline"><span>Closes ${shortMonthDay(plan.closeDate)} \u00b7 in ${plan.daysUntilClose} day${plan.daysUntilClose === 1 ? "" : "s"}</span><button class="meter-toggle${openCreditMeters().includes(cardKey) ? " is-open" : ""}" data-meter-toggle="${cardKey}" data-setup-hold="cardtarget:${cardKey}">Goal ${Math.round(target.percent * 10) / 10}%<i>&#8250;</i></button></div>
       ${creditMeterHtml(card, plan, target, cardKey)}
       ${closedAndOpenBlocks(card)}

@@ -63,7 +63,8 @@ function chargeRowHtml(settings, store, charge, markButton = "") {
   const cardName = cardNameForAccount(settings, store, charge.account_id);
   const { note, tags } = chargeNoteOf(charge);
   const noteLine = note || tags.length ? `<span class="charge-note">&#128221; ${escapeHtml([note, ...tags.map((tag) => "#" + tag)].filter(Boolean).join(" "))}</span>` : "";
-  return openRowHtml(dateBadgeHtml(charge.date), escapeHtml(merchantName(charge)), escapeHtml(cardName) + pendingTag + splitTag + noteLine, formatMoney(charge.amount) + markButton, ` class="open-row charge-row" data-charge-id="${charge.transaction_id}"`);
+  const dateText = new Date(charge.date + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  return openRowHtml(logoBadgeHtml(merchantName(charge), charge.logo_url, "", "logo-large"), escapeHtml(merchantName(charge)), dateText + " \u00b7 " + escapeHtml(cardName) + pendingTag + splitTag + noteLine, formatMoney(charge.amount) + markButton, ` class="open-row charge-row" data-charge-id="${charge.transaction_id}"`);
 }
 
 // A small rounded badge: short month on top, the day number under it.

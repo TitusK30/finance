@@ -373,7 +373,7 @@ function showCards(settings) {
     const pendingHint = pendingAmount > 0 ? `<div class="small pending-hint">incl. ${formatMoney(pendingAmount)} pending</div>` : "";
     const closedDueRow = closed.length ? dateRow("Due", closed[0].due_date, today, 7, 14) : `<div class="date-row"><span>Nothing due</span></div>`;
     const openDueRow = open.length ? dateRow("Due", open[0].due_date, today, -1, -1) : "";
-    return `<div class="tile card-tile"><div class="tile-row card-tile-head"><span class="card-tile-name"><span class="card-dot" style="--card-color:${payerColor(settings, cardKey)}"></span>${escapeHtml(card.display_name)}</span></div>
+    return `<div class="tile card-tile"><div class="tile-row card-tile-head"><span class="card-tile-name">${cardLogoBadgeHtml(settings, cardKey)}${escapeHtml(card.display_name)}</span></div>
       <div class="statement-pair">
         <div class="statement-panel closed-panel"><div class="stat-label">CLOSED</div><div class="big-number">${moneyHtml(closedTotal)}</div>${closedDueRow}</div>
         <div class="statement-panel open-panel"><div class="stat-label">OPEN</div><div class="big-number">${moneyHtml(openTotal)}</div>
@@ -898,6 +898,18 @@ async function testRelayConnection() {
   }
 }
 
+// Charges saved before the relay kept logos have none. Once, the whole history is asked for again
+// (same charges, now with logos); nothing typed is touched because every edit is keyed by the charge's id.
+const LOGOS_BACKFILLED_KEY = "finance_logos_backfilled";
+function logosBackfillIsDue(store) {
+  return !localStorage.getItem(LOGOS_BACKFILLED_KEY) && Object.keys(store.transactions || {}).length > 0;
+}
+// Only a relay that sends logo_url counts; an older relay leaves the backfill for later.
+function markLogosBackfilledIfDone(transactionReply) {
+  const sentLogos = (transactionReply.items || []).some((item) => [...(item.added || []), ...(item.modified || [])].some((transaction) => "logo_url" in transaction));
+  if (sentLogos) localStorage.setItem(LOGOS_BACKFILLED_KEY, String(Date.now()));
+}
+
 let refreshIsRunning = false; // two quick taps must not run two refreshes over the same transaction cursors
 
 async function refreshFromBank(quiet = false) {
@@ -945,12 +957,13 @@ async function refreshFromBankOnce(quiet) {
   let transactionProblems = [];
   try {
     const transactionResponse = await fetch(relayAddress.replace(/\/$/, "") + "/transactions", {
-      method: "POST", headers: { "x-finance-key": relayAppKey, "Content-Type": "application/json" }, body: JSON.stringify({ cursors: transactionStore.cursors }),
+      method: "POST", headers: { "x-finance-key": relayAppKey, "Content-Type": "application/json" }, body: JSON.stringify({ cursors: logosBackfillIsDue(transactionStore) ? {} : transactionStore.cursors }),
     });
     const transactionReply = await transactionResponse.json();
     if (transactionResponse.ok) {
       transactionStore = applyTransactionChanges(transactionStore, transactionReply, todayText());
       saveTransactionStore(transactionStore);
+      markLogosBackfilledIfDone(transactionReply);
       transactionProblems = transactionReply.problems || [];
     } else {
       transactionProblems = [{ login: "Transactions", error: transactionReply.error || "relay said " + transactionResponse.status }];
@@ -984,6 +997,7 @@ async function refreshFromBankOnce(quiet) {
   // Each refresh also records today's net worth, so the Track history builds itself.
   if (result.changed.length > 0) result.settings.net_worth_history = addEntryForDate(result.settings.net_worth_history, { date: todayText(), net_worth: netWorth(result.settings) });
   saveSettings(result.settings);
+  try { localStorage.setItem(CARD_LOGOS_KEY, JSON.stringify(cardLogosFromRefresh(result.settings, refresh, loadCardLogos()))); } catch (error) { /* logos are a nicety: never block a refresh */ }
   localStorage.setItem(LAST_REFRESH_KEY, String(Date.now()));
   saveHoldings(refresh.holdings, todayText(), refresh.holdings_problems);
   const problems = [...(refresh.problems || []), ...transactionProblems].map((problem) => `${problem.login}: ${problem.error}`);
