@@ -1,0 +1,55 @@
+name: Deploy relay
+
+# Every push to main that touches the relay or the app deploys the relay (and its copy of the app) to Cloudflare.
+# Until the four secrets below exist, it skips with a note and nothing fails.
+on:
+  push:
+    branches: [main]
+    paths: ["relay/**", "index.html", "src/**", "guide.html", "preview.html", "icon.png", ".github/workflows/deploy-relay.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-relay
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      RELAY_WORKER_NAME: ${{ secrets.RELAY_WORKER_NAME }}
+      RELAY_KV_ID: ${{ secrets.RELAY_KV_ID }}
+    steps:
+      - name: Check the Cloudflare secrets
+        id: check
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ] || [ -z "$RELAY_WORKER_NAME" ] || [ -z "$RELAY_KV_ID" ]; then
+            echo "::notice::Relay auto-deploy is off. Add CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, RELAY_WORKER_NAME and RELAY_KV_ID under Settings > Secrets and variables > Actions. Skipping for now."
+            echo "ready=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.ready == 'yes'
+      - uses: actions/setup-node@v4
+        if: steps.check.outputs.ready == 'yes'
+        with:
+          node-version: 20
+      - name: Check the relay code
+        if: steps.check.outputs.ready == 'yes'
+        run: node --check relay/worker.mjs
+      - name: Copy the app next to the relay and fill in the config
+        if: steps.check.outputs.ready == 'yes'
+        run: |
+          mkdir -p relay/site
+          cp -r index.html src icon.png guide.html preview.html relay/site/
+          printf '/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  X-Frame-Options: DENY\n' > relay/site/_headers
+          sed -i "s|REPLACE_WITH_WORKER_NAME|${RELAY_WORKER_NAME}|; s|REPLACE_WITH_KV_ID|${RELAY_KV_ID}|" relay/wrangler.toml
+      - name: Deploy
+        if: steps.check.outputs.ready == 'yes'
+        working-directory: relay
+        run: npx --yes wrangler@4 deploy

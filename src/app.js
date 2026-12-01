@@ -1024,6 +1024,24 @@ function showRefreshProgress(isRunning) {
   if (result) showToast(result);
 }
 
+// The relay answers with short codes; these say what they mean. Anything else is shown as is.
+const RELAY_VERSION_WANTED = 2;
+const RELAY_ERROR_WORDS = {
+  WRONG_KEY: "The app key does not match the relay's APP_KEY secret",
+  LOCKED: "Too many wrong app keys from this network. Wait 15 minutes",
+  TOO_MANY_REQUESTS: "Too many requests at once. Wait a minute",
+  PLAID_UNREACHABLE: "Plaid did not answer. Try again in a minute",
+  PLAID_UNAVAILABLE: "Plaid is having trouble. Try again later",
+  APP_KEY_NOT_SET: "The relay has no APP_KEY secret yet",
+  ITEM_LOGIN_REQUIRED: "the bank wants you to sign in again (Settings > Linked bank logins > Choose accounts)",
+};
+function relayErrorText(code, requestId) {
+  return (RELAY_ERROR_WORDS[code] || code || "Relay said no") + (requestId ? ` (ref ${requestId})` : "");
+}
+function relayIsOld(response) {
+  return Number(response.headers.get("x-relay-version") || 0) < RELAY_VERSION_WANTED;
+}
+
 // A dropped connection or a blocked answer reaches the app as a bare "Load failed"; say what to check instead.
 function refreshErrorText(error) {
   const isUnreachable = error instanceof TypeError || error instanceof SyntaxError;
@@ -1041,7 +1059,8 @@ async function refreshFromBankOnce(quiet) {
   try {
     const response = await fetch(relayAddress.replace(/\/$/, "") + "/refresh" + (wantsLiveBalances ? "?live=1" : ""), { headers: { "x-finance-key": relayAppKey } });
     refresh = await response.json();
-    if (!response.ok) throw new Error(refresh.error);
+    if (!response.ok) throw new Error(relayErrorText(refresh.error, refresh.request_id));
+    refresh.relayIsOld = relayIsOld(response);
     if (wantsLiveBalances) localStorage.setItem(LAST_LIVE_BALANCE_DAY_KEY, todayText());
   } catch (error) { if (!quiet) say("Refresh failed: " + refreshErrorText(error)); return; }
 
@@ -1092,10 +1111,11 @@ async function refreshFromBankOnce(quiet) {
   saveSettings(result.settings);
   localStorage.setItem(LAST_REFRESH_KEY, String(Date.now()));
   saveHoldings(refresh.holdings, todayText(), refresh.holdings_problems);
-  const problems = [...(refresh.problems || []), ...transactionProblems].map((problem) => `${problem.login}: ${problem.error}`);
+  const problems = [...(refresh.problems || []), ...transactionProblems].map((problem) => `${problem.login}: ${relayErrorText(problem.error)}`);
   say(`Updated at ${new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}.`
     + (result.skipped.length ? " Skipped: " + result.skipped.join(", ") + "." : "")
-    + (problems.length ? " Problems: " + problems.join(", ") + "." : ""));
+    + (problems.length ? " Problems: " + problems.join(", ") + "." : "")
+    + (refresh.relayIsOld ? " Your relay is older than the app: redeploy it." : ""));
   showEverything();
   backUpToRelay().catch(() => {}); // quiet: it simply tries again after the next refresh
 }
@@ -1124,7 +1144,7 @@ async function askRelayFor(path, options = {}) {
   const response = await fetch(address.replace(/\/$/, "") + path, { ...options, headers: { "x-finance-key": appKey, "Content-Type": "application/json" } });
   const reply = await response.json().catch(() => ({}));
   if (response.status === 404) throw new Error("Your relay is older than this app. Paste the new relay/worker.mjs into Cloudflare and deploy.");
-  if (!response.ok) throw new Error(reply.error || "Relay said no (" + response.status + ")");
+  if (!response.ok) throw Object.assign(new Error(relayErrorText(reply.error || "Relay said no (" + response.status + ")", reply.request_id)), { code: reply.error, status: response.status });
   return reply;
 }
 

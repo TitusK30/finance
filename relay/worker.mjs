@@ -6,6 +6,13 @@
 // The line below is only the fallback if that variable is missing.
 const ALLOWED_ORIGIN_FALLBACK = "https://YOUR-GITHUB-USERNAME.github.io";
 const FRESH_ENOUGH_DAYS = 3;
+// Bump when the relay changes in a way the app needs to know about. The app compares it with the version it expects.
+const RELAY_VERSION = 2;
+const DAY_MS = 86400000;
+const REFRESH_CACHE_MS = 60000; // a second refresh within a minute is answered from the last one (live=1 always asks the bank)
+const BACKUP_DAYS_KEPT = 7;
+const WRONG_KEY_LIMIT = 10; // wrong app keys from one address before it is locked out
+const LOCKOUT_SECONDS = 900;
 
 
 // The one-time bank link page. It holds no secrets and lives on the relay's own address,
@@ -34,7 +41,7 @@ button{width:100%;margin-top:16px;padding:16px;font-size:17px;border:0;border-ra
 <div id="status"></div>
 </div></main>
 <script src="https://cdn.plaid.com/link/v2/stable/link-initialize.js"></script>
-<script>
+<script nonce="SCRIPT_NONCE">
 var keyInput = document.getElementById("app-key");
 var labelInput = document.getElementById("login-label");
 var kindInput = document.getElementById("login-kind");
@@ -90,15 +97,31 @@ function plaidBaseUrl(env) {
   return env.PLAID_ENV === "production" ? "https://production.plaid.com" : "https://sandbox.plaid.com";
 }
 
+// Plaid's own hiccups (too many requests, a server error, a dropped connection) are tried again a few times with a short wait.
+// A public token can only be exchanged once, so that call is never repeated.
+const PLAID_CALLS_NEVER_REPEATED = ["/item/public_token/exchange"];
+const waitMs = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 async function callPlaid(env, path, body) {
-  const response = await fetch(plaidBaseUrl(env) + path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "PLAID-CLIENT-ID": env.PLAID_CLIENT_ID, "PLAID-SECRET": env.PLAID_SECRET },
-    body: JSON.stringify(body),
-  });
-  const data = await response.json().catch(() => ({ error_code: "PLAID_UNAVAILABLE" }));
-  if (!response.ok || data.error_code) throw new Error(data.error_code || "PLAID_ERROR");
-  return data;
+  const attempts = PLAID_CALLS_NEVER_REPEATED.includes(path) ? 1 : 3;
+  for (let attempt = 1; ; attempt++) {
+    let response;
+    try {
+      response = await fetch(plaidBaseUrl(env) + path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "PLAID-CLIENT-ID": env.PLAID_CLIENT_ID, "PLAID-SECRET": env.PLAID_SECRET },
+        body: JSON.stringify(body),
+      });
+    } catch (error) {
+      if (attempt >= attempts) throw new Error("PLAID_UNREACHABLE");
+      await waitMs(300 * 2 ** attempt);
+      continue;
+    }
+    const isWorthRetrying = response.status === 429 || response.status >= 500;
+    if (isWorthRetrying && attempt < attempts) { await waitMs(300 * 2 ** attempt); continue; }
+    const data = await response.json().catch(() => ({ error_code: "PLAID_UNAVAILABLE" }));
+    if (!response.ok || data.error_code) throw new Error(data.error_code || "PLAID_ERROR");
+    return data;
+  }
 }
 
 function sameText(first, second) {
@@ -113,16 +136,43 @@ function jsonReply(allowedOrigin, data, status = 200) {
     status,
     headers: {
       "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "X-Relay-Version": String(RELAY_VERSION),
       "Access-Control-Allow-Origin": allowedOrigin,
       "Access-Control-Allow-Headers": "content-type, x-finance-key",
       "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
+      "Access-Control-Expose-Headers": "x-relay-version",
     },
   });
 }
 
+// Only error codes made of capital letters (Plaid's, or this relay's own) go back to the phone; anything else becomes RELAY_ERROR.
+function safeErrorCode(error) {
+  return /^[A-Z0-9_]{3,60}$/.test(String(error && error.message)) ? error.message : "RELAY_ERROR";
+}
+
+// The link page may only load Plaid's script and run its own script (by nonce), and no other site may frame it.
+function linkPageReply() {
+  const nonce = crypto.randomUUID().replace(/-/g, "");
+  return new Response(LINK_PAGE.replace("SCRIPT_NONCE", nonce), { headers: {
+    "Content-Type": "text/html; charset=utf-8",
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Content-Security-Policy": `default-src 'self'; script-src 'nonce-${nonce}' https://cdn.plaid.com; frame-src https://cdn.plaid.com https://*.plaid.com; connect-src 'self' https://*.plaid.com; img-src 'self' data: https://*.plaid.com; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`,
+  } });
+}
+
+// Apple's Universal Links file, for the native app later (bank logins return to /link). APPLE_APP_ID (TEAMID.bundle.id) is an optional variable.
+function appleAppSiteAssociation(env) {
+  const details = env.APPLE_APP_ID ? [{ appIDs: [env.APPLE_APP_ID], components: [{ "/": "/link*" }] }] : [];
+  return new Response(JSON.stringify({ applinks: { details } }), { headers: { "Content-Type": "application/json", "Cache-Control": "max-age=3600" } });
+}
+
 // "bank" covers checking, savings and credit cards. "investments" covers retirement.
 function linkTokenRequest(kind, relayAddress) {
-  const base = { client_name: "Finance OS", language: "en", country_codes: ["US"], user: { client_user_id: "owner" }, redirect_uri: relayAddress + "/link" };
+  const base = { client_name: "Finance OS", language: "en", country_codes: ["US"], user: { client_user_id: "owner" }, redirect_uri: relayAddress + "/link", webhook: relayAddress + "/plaid-webhook" };
   if (kind === "investments") return { ...base, products: ["investments"] };
   // Ask the bank for as much history as Plaid allows (two years) when a login is first linked. It costs nothing extra.
   return { ...base, products: ["transactions"], required_if_supported_products: ["liabilities"], transactions: { days_requested: 730 } };
@@ -341,13 +391,13 @@ export default {
   async fetch(request, env) {
     const reply = (data, status) => jsonReply(env.ALLOWED_ORIGIN || ALLOWED_ORIGIN_FALLBACK, data, status);
     if (request.method === "OPTIONS") return reply({});
-    if (request.method === "GET" && new URL(request.url).pathname === "/link") {
-      return new Response(LINK_PAGE, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
-    }
-    if (!env.APP_KEY) return reply({ error: "APP_KEY not set" }, 500);
-    if (!sameText(request.headers.get("x-finance-key"), env.APP_KEY)) return reply({ error: "no" }, 401);
     const path = new URL(request.url).pathname;
+    if (request.method === "GET" && path === "/link") return linkPageReply();
+    if (request.method === "GET" && path === "/.well-known/apple-app-site-association") return appleAppSiteAssociation(env);
+    if (!env.APP_KEY) return reply({ error: "APP_KEY_NOT_SET" }, 500);
+    if (!sameText(request.headers.get("x-finance-key"), env.APP_KEY)) return reply({ error: "WRONG_KEY" }, 401);
     try {
+      if (path === "/version" && request.method === "GET") return reply({ relay_version: RELAY_VERSION, plaid_env: env.PLAID_ENV === "production" ? "production" : "sandbox" });
       if (path === "/link-token" && request.method === "POST") {
         const { kind, item_id } = await request.json();
         const linkRequest = item_id ? await updateModeLinkRequest(env, String(item_id), new URL(request.url).origin) : linkTokenRequest(kind, new URL(request.url).origin);
@@ -374,9 +424,9 @@ export default {
       }
       if (path === "/sync" && request.method === "PUT") {
         const bodyText = await request.text();
-        if (bodyText.length > 5000000) return reply({ error: "too big" }, 413);
+        if (bodyText.length > 5000000) return reply({ error: "TOO_BIG" }, 413);
         const { settings, stamps, saved_ms } = JSON.parse(bodyText);
-        if (!settings || typeof settings !== "object") return reply({ error: "no settings" }, 400);
+        if (!settings || typeof settings !== "object") return reply({ error: "NO_SETTINGS" }, 400);
         await env.TOKENS.put("sync:household", JSON.stringify({ settings, stamps: stamps || {}, saved_ms: Number(saved_ms) || Date.now() }));
         return reply({ ok: true });
       }
@@ -384,9 +434,9 @@ export default {
       // can bring it all back. Kept in the same private storage as the bank links; only this relay's app key can read them.
       if (path === "/backup" && request.method === "PUT") {
         const bodyText = await request.text();
-        if (bodyText.length > 20000000) return reply({ error: "too big" }, 413);
+        if (bodyText.length > 20000000) return reply({ error: "TOO_BIG" }, 413);
         const { phone_id, backup, charges } = JSON.parse(bodyText);
-        if (!/^[a-z0-9-]{8,64}$/.test(String(phone_id || "")) || !backup || typeof backup !== "object") return reply({ error: "bad backup" }, 400);
+        if (!/^[a-z0-9-]{8,64}$/.test(String(phone_id || "")) || !backup || typeof backup !== "object") return reply({ error: "BAD_BACKUP" }, 400);
         const savedMs = Date.now();
         await env.TOKENS.put("backup:" + phone_id, JSON.stringify(backup), { metadata: { saved_ms: savedMs, charges: Number(charges) || 0 } });
         return reply({ saved_ms: savedMs });
@@ -395,7 +445,7 @@ export default {
         const phoneId = new URL(request.url).searchParams.get("phone_id");
         if (phoneId) {
           const storedText = await env.TOKENS.get("backup:" + phoneId);
-          return storedText ? reply({ backup: JSON.parse(storedText) }) : reply({ error: "no backup" }, 404);
+          return storedText ? reply({ backup: JSON.parse(storedText) }) : reply({ error: "NO_BACKUP" }, 404);
         }
         const stored = await env.TOKENS.list({ prefix: "backup:" });
         const backups = stored.keys.map((entry) => ({ phone_id: entry.name.slice("backup:".length), saved_ms: entry.metadata?.saved_ms || 0, charges: entry.metadata?.charges || 0 }));
@@ -410,10 +460,13 @@ export default {
         const { cursors } = await request.json();
         return reply(await allTransactionChanges(env, cursors || {}));
       }
-      return reply({ error: "not found" }, 404);
+      return reply({ error: "NOT_FOUND" }, 404);
     } catch (error) {
-      if (error instanceof SyntaxError) return reply({ error: "bad request" }, 400);
-      return reply({ error: error.message }, 502);
+      if (error instanceof SyntaxError) return reply({ error: "BAD_REQUEST" }, 400);
+      // A short id ties the phone's message to the relay's log line (Cloudflare > Workers > Logs). The log holds no tokens or amounts.
+      const requestId = crypto.randomUUID().slice(0, 8);
+      console.log(JSON.stringify({ request_id: requestId, path, error: safeErrorCode(error) }));
+      return reply({ error: safeErrorCode(error), request_id: requestId }, 502);
     }
   },
 };

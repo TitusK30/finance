@@ -252,7 +252,18 @@ Category names for rules: `FOOD_AND_DRINK`, `GROCERIES`, `AMAZON`, `TOLLS`, `GEN
 
 ### Updating your copy
 
-When the relay changes (`relay/worker.mjs`), open your Worker in Cloudflare, paste the new file over the old code and tap **Deploy**. Your secrets and saved bank links stay. Until you do, new Settings rows that need the relay say the relay is older than the app.
+When the relay changes (`relay/worker.mjs`), open your Worker in Cloudflare, paste the new file over the old code and tap **Deploy**. Your secrets and saved bank links stay. Until you do, the refresh message says "Your relay is older than the app: redeploy it."
+
+**Automatic relay updates (optional, set up once).** The workflow `.github/workflows/deploy-relay.yml` deploys the relay on every push to `main`, so you never paste it again. It skips quietly until you add four secrets in your copy's GitHub page under **Settings → Secrets and variables → Actions**:
+
+| Secret | Where to find it |
+|---|---|
+| `CLOUDFLARE_API_TOKEN` | Cloudflare → My Profile → API Tokens → Create Token → **Edit Cloudflare Workers** template |
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare → Workers & Pages → the right-hand side of the overview page |
+| `RELAY_WORKER_NAME` | Your Worker's name, exactly as Cloudflare shows it |
+| `RELAY_KV_ID` | Workers & Pages → KV → your `TOKENS` namespace → its ID |
+
+The deploy keeps your variables and secrets (`keep_vars`), adds a free limit of 120 requests a minute per address, and also serves a copy of the app at the relay's own address (no CORS, live the moment the deploy ends; the GitHub Pages copy keeps working). Run it by hand from the **Actions** tab (**Deploy relay → Run workflow**).
 
 If you change the code, `index.html` loads scripts as `src/x.js?v=VERSION`. Change `VERSION` every time you publish, or the phone keeps old files. After publishing, wait a few minutes: the app sees the new version the next time it opens or comes back to the front and reloads into it (**Settings → Update app** does the same by hand). To pull in newer versions from the original repo, use **Sync fork** on your copy's GitHub page.
 
@@ -270,6 +281,9 @@ At the time of writing every piece here was free for personal use: GitHub Pages 
 index.html               app shell and menu (bump the ?v= tag when you publish)
 guide.html               the step-by-step set-up guide
 preview.html             animated preview with sample data
+relay/worker.mjs         the Cloudflare relay (Plaid keys, bank links, sync, backups)
+relay/wrangler.toml      config for the automatic relay deploy (filled in from GitHub secrets)
+.github/workflows/deploy-relay.yml  deploys the relay on every push once its secrets exist
 src/forecast.js          day-by-day cash forecast
 src/summaries.js         statements, utilization, net worth
 src/spending.js          transactions: merge, categories, pending math

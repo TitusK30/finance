@@ -206,6 +206,11 @@ const STEPS = [
     { t: "Open <b>Menu → Settings → Show linked accounts</b> to see everything that is linked." },
     { t: "Linked something by mistake? <b>Menu → Settings → Linked bank logins</b>, then swipe it away to remove it." },
   ], check: "Your checking, cards, savings and retirement now fill in by themselves, and the app refreshes whenever you open it.", milestone: "banks" },
+  { part: 2, title: "Optional: let the relay update itself", time: "10 min", items: [
+    { t: "In Cloudflare: <b>My Profile → API Tokens → Create Token</b>, pick the <b>Edit Cloudflare Workers</b> template, and create it. Copy the token (it shows once)." },
+    { t: "On your copy's GitHub page: <b>Settings → Secrets and variables → Actions → New repository secret</b>. Add <b>CLOUDFLARE_API_TOKEN</b> (the token), <b>CLOUDFLARE_ACCOUNT_ID</b> (on the Workers &amp; Pages overview), <b>RELAY_WORKER_NAME</b> (your Worker's name) and <b>RELAY_KV_ID</b> (Workers &amp; Pages → KV → your TOKENS namespace → ID)." },
+    { t: "Open the <b>Actions</b> tab → <b>Deploy relay</b> → <b>Run workflow</b>. When it shows a green tick, the relay is deployed. From now on every update deploys it for you." },
+  ], check: "No more pasting the relay code: updates deploy themselves." },
 ];
 
 const BADGES = [
