@@ -109,7 +109,11 @@ function applyRefresh(settings, refresh, todayText, pendingTotalsByAccount = {})
   const claimedMasks = [];
   for (const [cardKey, card] of Object.entries(updated.credit_cards)) {
     const account = findCardAccount(card, credits, updated.card_masks[cardKey]);
-    if (!account) continue;
+    if (!account) {
+      // A saved card the bank no longer sends (often a replaced card with new last digits).
+      if (updated.card_masks[cardKey]) result.skipped.push(card.display_name + " (the bank did not send this card)");
+      continue;
+    }
     claimedMasks.push(account.mask);
     if (account.statement_balance == null || !account.statement_issue_date) { result.skipped.push(card.display_name + " (no statement details from the bank)"); continue; }
     updated.card_masks[cardKey] = account.mask;
@@ -120,7 +124,8 @@ function applyRefresh(settings, refresh, todayText, pendingTotalsByAccount = {})
   }
   const leftoverCredits = credits.filter((account) => !claimedMasks.includes(account.mask));
   for (const [cardKey, card] of Object.entries(updated.credit_cards)) {
-    if (!updated.card_masks[cardKey] && leftoverCredits.length > 0) result.needChoice.push({ label: card.display_name, maskGroup: "card_masks", slot: cardKey, candidates: leftoverCredits });
+    const savedCardIsGone = updated.card_masks[cardKey] && !credits.some((account) => account.mask === updated.card_masks[cardKey]);
+    if ((!updated.card_masks[cardKey] || savedCardIsGone) && leftoverCredits.length > 0) result.needChoice.push({ label: card.display_name, maskGroup: "card_masks", slot: cardKey, candidates: leftoverCredits });
   }
   return result;
 }

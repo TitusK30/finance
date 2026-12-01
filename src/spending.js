@@ -385,4 +385,24 @@ function pendingAmountOnCard(card) {
   return roundCents(card.balances_by_statement.reduce((sum, statement) => sum + (statement.pending_amount || 0), 0));
 }
 
-if (typeof module !== "undefined") module.exports = { isRefund, refundsInMonth, payDeposits, setChargeSplits, chargeParts, setChargeNotes, chargeNoteOf, tagsFromText, setSavingsAccountWords, isCardPayment, isSavingsMove, isMoneyMovedNotSpent, savingsMovesInMonth, plainMerchantText, setTransactionCategories, categoryDisplayName, spendingCategoryChoices, expectedPaychecks, paydayDepositMatches, paidEarlyPaydays, setMerchantRules, mergeHistoryBackup, transfersInMonth, earnedInMonth, usualPayDeposit, categoryOf, pendingAmountOnCard, emptyTransactionStore, applyTransactionChanges, spendingCharges, monthsWithSpending, monthlyBreakdown, monthComparison, previousYearMonth, pendingCharges, pendingTotalsByAccount, accountIdForCard, pendingChargesForCard, merchantName, CATEGORY_NAMES };
+// A replaced card (lost or stolen) comes back from the bank as a new account with new last digits, and the bank
+// often copies the old card's recent charges onto it. Move the old card's charges onto the new account and drop
+// the copies, so nothing shows twice and the card's history stays in one place.
+function mergeReplacedCardAccount(store, oldMask, newMask) {
+  const updated = structuredClone(store);
+  const creditIdsWithMask = (mask) => Object.keys(updated.accounts).filter((id) => updated.accounts[id].type === "credit" && updated.accounts[id].mask === mask);
+  const oldAccountIds = creditIdsWithMask(oldMask);
+  const newAccountId = creditIdsWithMask(newMask)[0];
+  if (!newAccountId || oldAccountIds.length === 0 || oldMask === newMask) return updated;
+  const chargeTwinKey = (charge) => charge.date + "|" + Number(charge.amount).toFixed(2) + "|" + plainMerchantText(charge);
+  const chargesOnNewCard = new Set(Object.values(updated.transactions).filter((charge) => charge.account_id === newAccountId).map(chargeTwinKey));
+  for (const [transactionId, charge] of Object.entries(updated.transactions)) {
+    if (!oldAccountIds.includes(charge.account_id)) continue;
+    if (charge.pending || chargesOnNewCard.has(chargeTwinKey(charge))) delete updated.transactions[transactionId];
+    else updated.transactions[transactionId] = { ...charge, account_id: newAccountId };
+  }
+  for (const oldAccountId of oldAccountIds) delete updated.accounts[oldAccountId];
+  return updated;
+}
+
+if (typeof module !== "undefined") module.exports = { mergeReplacedCardAccount, isRefund, refundsInMonth, payDeposits, setChargeSplits, chargeParts, setChargeNotes, chargeNoteOf, tagsFromText, setSavingsAccountWords, isCardPayment, isSavingsMove, isMoneyMovedNotSpent, savingsMovesInMonth, plainMerchantText, setTransactionCategories, categoryDisplayName, spendingCategoryChoices, expectedPaychecks, paydayDepositMatches, paidEarlyPaydays, setMerchantRules, mergeHistoryBackup, transfersInMonth, earnedInMonth, usualPayDeposit, categoryOf, pendingAmountOnCard, emptyTransactionStore, applyTransactionChanges, spendingCharges, monthsWithSpending, monthlyBreakdown, monthComparison, previousYearMonth, pendingCharges, pendingTotalsByAccount, accountIdForCard, pendingChargesForCard, merchantName, CATEGORY_NAMES };

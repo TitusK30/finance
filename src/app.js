@@ -890,6 +890,12 @@ async function refreshFromBankOnce(quiet) {
       if (chosen) withAnswers[question.maskGroup] = { ...withAnswers[question.maskGroup], [question.slot]: chosen.mask };
     }
     result = applyRefresh(withAnswers, refresh, todayText(), pendingTotals);
+    // A card that got new last digits (replaced card): fold its old charges into the new account.
+    for (const [cardKey, oldMask] of Object.entries(settings.card_masks || {})) {
+      const newMask = (result.settings.card_masks || {})[cardKey];
+      if (newMask && newMask !== oldMask) transactionStore = mergeReplacedCardAccount(transactionStore, oldMask, newMask);
+    }
+    saveTransactionStore(transactionStore);
   }
   // Each refresh also records today's net worth, so the Track history builds itself.
   if (result.changed.length > 0) result.settings.net_worth_history = addEntryForDate(result.settings.net_worth_history, { date: todayText(), net_worth: netWorth(result.settings) });
