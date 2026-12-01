@@ -98,33 +98,21 @@ function changeLineHtml(now, before, sinceText) {
   return `<div class="balance-change ${change > 0 ? "change-up" : "change-down"}">${change > 0 ? "\u25b2" : "\u25bc"} ${formatMoney(Math.abs(change))}</div>`;
 }
 
-// Your money: net worth up top, then what it is made of (one colored bar, one row each), then the credit score.
 function showBalances(settings) {
   const { checking_balance, savings_balance } = settings.starting_balances;
-  const retirementBalance = settings.retirement.balance || 0;
-  const total = netWorth(settings);
-  const current = { checking: checking_balance, savings: savings_balance, retirement: settings.retirement.balance, networth: total };
+  const current = { checking: checking_balance, savings: savings_balance, retirement: settings.retirement.balance, networth: netWorth(settings) };
   const { previous, sinceText } = balanceChanges(current);
   const change = (key) => previous ? changeLineHtml(current[key], previous[key], sinceText) : "";
-  const savingsShown = settings.account_masks && settings.account_masks.savings ? moneyHtml(savings_balance) : editableNumber("starting_balances.savings_balance", "Savings balance", savings_balance, true);
-  const retirementShown = settings.retirement.linked ? moneyHtml(settings.retirement.balance) : editableNumber("retirement.balance", "Retirement balance", settings.retirement.balance, true);
-  const parts = [["checking", "Checking", Math.max(0, checking_balance || 0), moneyHtml(checking_balance)], ["savings", "Savings", Math.max(0, savings_balance || 0), savingsShown], ["retirement", "Retirement", Math.max(0, retirementBalance), retirementShown]];
-  const partsTotal = parts.reduce((sum, part) => sum + part[2], 0) || 1;
-  const everythingElse = Math.round((total - (checking_balance || 0) - (savings_balance || 0) - retirementBalance) * 100) / 100; // cards and loans owed, plus your own items
-  const bar = parts.filter((part) => part[2] > 0).map(([key, , amount]) => `<span class="money-seg money-${key}" style="flex:${(amount / partsTotal).toFixed(4)}"></span>`).join("");
-  const rows = parts.map(([key, label, amount, shown]) => `<div class="money-row"><span class="money-dot money-${key}"></span><span class="money-label">${label}</span><span class="money-share">${Math.round((amount / partsTotal) * 100)}%</span><b class="money-amount">${shown}</b><span class="money-change">${change(key)}</span></div>`).join("");
-  const otherRow = Math.abs(everythingElse) >= 0.01 ? `<div class="money-row money-other" data-open-networth role="button"><span class="money-dot"></span><span class="money-label">${everythingElse < 0 ? "Cards and loans owed" : "Other things you own"}</span><span class="money-share"></span><b class="money-amount ${everythingElse < 0 ? "negative" : ""}">${everythingElse < 0 ? "\u2212" : ""}${formatMoney(Math.abs(everythingElse))}</b><span class="money-change"></span></div>` : "";
-  document.getElementById("balance-tiles").innerHTML = `<div class="tile money-card">
-    <div class="money-head" data-open-networth role="button"><div class="small">Net worth &#8250;</div>
-      <div class="money-total-line"><span class="money-total ${total < 0 ? "negative" : ""}">${moneyHtml(total)}</span>${change("networth")}</div>
-      <div class="small money-since">${previous ? sinceText : "change arrows start tomorrow"}</div></div>
-    <div class="money-bar">${bar}</div>
-    <div class="money-rows">${rows}${otherRow}</div>
-    <div id="credit-score-tile"></div></div>`;
+  document.getElementById("balance-tiles").innerHTML = `<div class="horizon-grid">
+    <div class="tile balance-tile balance-checking"><div class="small">Checking</div><div class="big-number">${moneyHtml(checking_balance)}</div>${change("checking")}</div>
+    <div class="tile balance-tile balance-savings"><div class="small">Savings</div><div class="big-number">${settings.account_masks && settings.account_masks.savings ? moneyHtml(savings_balance) : editableNumber("starting_balances.savings_balance", "Savings balance", savings_balance, true)}</div>${change("savings")}</div>
+    <div class="tile balance-tile balance-retirement"><div class="small">Retirement</div><div class="big-number">${settings.retirement.linked ? moneyHtml(settings.retirement.balance) : editableNumber("retirement.balance", "Retirement balance", settings.retirement.balance, true)}</div>${change("retirement")}</div>
+    <div class="tile balance-tile balance-networth" data-open-networth role="button"><div class="small">Net worth &#8250;</div><div class="big-number">${moneyHtml(netWorth(settings))}</div>${change("networth")}</div></div>
+    <div class="small balance-change-note">${previous ? `\u25b2\u25bc change ${sinceText}` : "\u25b2\u25bc change arrows start tomorrow, once there is a day to compare with"}</div>`;
 }
 
 // ---- Customize Home: the order of the blocks and which are hidden live in settings.home_layout.
-const HOME_BLOCK_NAMES = { outlook: "Left to spend", changes: "Since yesterday", transfer: "Checking forecast", balances: "Your money", cards: "Credit cards", calendar: "Next 40 days" }; // this order is the default Home order
+const HOME_BLOCK_NAMES = { outlook: "Left to spend", changes: "Since yesterday", transfer: "Checking forecast", balances: "Balances", score: "Credit score", cards: "Credit cards", calendar: "Next 40 days" }; // this order is the default Home order
 // A saved layout ({ order, hidden }) checked against the known blocks; new blocks join at the end.
 function blockLayoutOf(savedLayout, blockNames) {
   const layout = savedLayout || {};
@@ -520,11 +508,6 @@ function showStatusLine(settings = loadSettings()) {
 document.addEventListener("click", (event) => { if (event.target.closest("[data-stale-refresh]")) refreshFromBank(); });
 
 // Since yesterday: a checking chip up top, then what happened (money in, new charges) and what is due in the next 3 days.
-const YESTERDAY_ICONS = {
-  in: '<path d="M12 4v10m-4.5-4.5L12 14l4.5-4.5M5 19h14"/>',
-  spend: '<rect x="3.5" y="6" width="17" height="12" rx="2.5"/><path d="M3.5 10h17M7 14.5h3"/>',
-  due: '<rect x="4" y="5.5" width="16" height="14" rx="2.5"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>',
-};
 function showHomeChanges(settings, forecast) {
   const box = document.getElementById("home-changes");
   const store = loadTransactionStore();
@@ -535,33 +518,33 @@ function showHomeChanges(settings, forecast) {
   const nameOf = (charge) => escapeHtml(charge.merchant_name || charge.name || "Charge");
   const happened = [], comingUp = [];
   for (const deposit of payDeposits(store, settings, (transaction) => transaction.date >= yesterday)) {
-    happened.push({ kind: "in", title: nameOf(deposit), sub: deposit.date === today ? "Landed today" : "Landed yesterday", amount: `+${formatMoney(-deposit.amount)}` });
+    happened.push({ kind: "in", title: nameOf(deposit), sub: deposit.date === today ? "Landed today" : "Landed yesterday", amount: `+${formatMoney(-deposit.amount)}`, value: -deposit.amount });
   }
   const newCharges = spendingCharges(store).filter((charge) => charge.date >= yesterday && charge.amount > 0);
   if (newCharges.length) {
     const biggest = newCharges.reduce((top, charge) => (charge.amount > top.amount ? charge : top));
     const total = newCharges.reduce((sum, charge) => sum + charge.amount, 0);
-    happened.push({ kind: "spend", title: newCharges.length === 1 ? nameOf(biggest) : `${newCharges.length} new charges`, sub: newCharges.length === 1 ? "New charge" : `Biggest: ${nameOf(biggest)} ${formatMoney(biggest.amount)}`, amount: formatMoney(total) });
+    happened.push({ kind: "spend", title: newCharges.length === 1 ? nameOf(biggest) : `${newCharges.length} new charges`, sub: newCharges.length === 1 ? "New charge" : `Biggest: ${nameOf(biggest)} ${formatMoney(biggest.amount)}`, amount: formatMoney(total), value: total, count: `${newCharges.length} charge${newCharges.length === 1 ? "" : "s"}` });
   }
   for (const day of [forecast.today, ...forecast.days].filter((day) => day.date <= addDays(today, 3))) {
     for (const event of (day.events || []).filter((event) => event.amount < 0 && !event.is_estimate)) {
-      comingUp.push({ kind: "due", title: escapeHtml(event.label), sub: day.date === today ? "Due today" : `Due ${new Date(day.date + "T12:00:00").toLocaleDateString("en-US", { weekday: "long" })}`, amount: formatMoney(-event.amount) });
+      comingUp.push({ kind: "due", title: escapeHtml(event.label), sub: day.date === today ? "Due today" : `Due ${new Date(day.date + "T12:00:00").toLocaleDateString("en-US", { weekday: "long" })}`, amount: formatMoney(-event.amount), value: -event.amount });
     }
   }
   if (!happened.length && !comingUp.length && !previous) { box.innerHTML = ""; return; }
+  // Big tiles like Balances: one number each, a triangle for checking, the details behind a tap.
   const checkingChange = previous && typeof previous.checking === "number" ? Math.round((checking - previous.checking) * 100) / 100 : null;
-  const chip = checkingChange === null ? "" : checkingChange === 0 ? `<span class="yd-chip">Checking unchanged</span>`
-    : `<span class="yd-chip ${checkingChange > 0 ? "is-up" : "is-down"}">Checking ${checkingChange > 0 ? "\u25b2" : "\u25bc"} ${formatMoney(Math.abs(checkingChange))}</span>`;
-  const rowHtml = (row) => `<div class="yd-row yd-${row.kind}"><span class="yd-icon"><svg viewBox="0 0 24 24" aria-hidden="true">${YESTERDAY_ICONS[row.kind]}</svg></span>
-    <span class="yd-text"><b>${row.title}</b><span>${row.sub}</span></span><b class="yd-amount">${row.amount}</b></div>`;
-  const group = (label, rows) => {
-    if (!rows.length) return "";
-    const shown = rows.slice(0, 2), extra = rows.slice(2);
-    return `<div class="yd-group"><div class="yd-label">${label}</div>${shown.map(rowHtml).join("")}
-      ${extra.length ? `<details class="yd-more"><summary>${extra.length} more</summary>${extra.map(rowHtml).join("")}</details>` : ""}</div>`;
-  };
-  box.innerHTML = `<div class="tile yd-card"><div class="yd-head"><span class="yd-title">Since yesterday</span>${chip}</div>
-    ${happened.length || comingUp.length ? group("Happened", happened) + group("Next 3 days", comingUp) : `<div class="yd-quiet">All quiet. Nothing new since yesterday.</div>`}</div>`;
+  const moneyIn = happened.filter((row) => row.kind === "in"), charges = happened.filter((row) => row.kind === "spend");
+  const sumOf = (rows) => rows.reduce((sum, row) => sum + row.value, 0);
+  const tile = (accentClass, label, bigHtml, smallText) => `<div class="tile balance-tile ${accentClass}"><div class="small">${label}</div><div class="big-number">${bigHtml}</div><div class="balance-change">${smallText}</div></div>`;
+  const tiles = [];
+  tiles.push(tile("balance-checking", "Checking", checkingChange === null || checkingChange === 0 ? "No change" : `<span class="${checkingChange > 0 ? "change-up" : "change-down"}">${checkingChange > 0 ? "\u25b2" : "\u25bc"} ${moneyHtml(Math.abs(checkingChange))}</span>`, `now ${formatMoney(checking)}`));
+  tiles.push(tile("yd-tile-spend", "New charges", moneyHtml(charges.length ? charges[0].value : 0), charges.length ? charges[0].count : "none yet"));
+  tiles.push(tile("balance-savings", "Money in", moneyIn.length ? `<span class="change-up">+${moneyHtml(sumOf(moneyIn))}</span>` : moneyHtml(0), moneyIn.length === 1 ? moneyIn[0].title : moneyIn.length ? `${moneyIn.length} deposits` : "none yet"));
+  tiles.push(tile("yd-tile-due", "Due next 3 days", moneyHtml(sumOf(comingUp)), comingUp.length ? `${comingUp.length} bill${comingUp.length === 1 ? "" : "s"} \u00b7 ${comingUp[0].title}` : "nothing due"));
+  const detailRows = [...happened, ...comingUp].map((row) => `<div class="tile-row small"><span>${row.title} <span class="muted">\u00b7 ${row.sub}</span></span><b>${row.amount}</b></div>`).join("");
+  box.innerHTML = `<div class="yd-tiles"><div class="small yd-heading">Since yesterday</div><div class="horizon-grid">${tiles.join("")}</div>
+    ${detailRows ? `<details class="yd-details"><summary class="small">See what happened</summary><div class="tile">${detailRows}</div></details>` : ""}</div>`;
 }
 setInterval(() => { if (!document.hidden && document.getElementById("data-status").textContent !== "Refreshing...") showStatusLine(); }, 30000);
 

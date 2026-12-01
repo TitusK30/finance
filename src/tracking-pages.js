@@ -147,7 +147,7 @@ function showCreditScoreTile(settings) {
   const months = Object.keys(lastLogOfMonth).sort().reverse();
   const tile = document.getElementById("credit-score-tile");
   if (!latest) {
-    tile.innerHTML = `<div class="money-score score-empty" data-item-hold="score:new"><span class="money-label">Credit score</span><span class="small">Hold to log it</span></div>`;
+    tile.innerHTML = `<div class="tile score-card score-empty" data-item-hold="score:new"><div class="small">Credit score</div><b class="score-empty-text">Hold to log your score</b></div>`;
     return;
   }
   const [bandName, bandColor] = bandOf(latest.score);
@@ -162,10 +162,13 @@ function showCreditScoreTile(settings) {
     const monthName = new Date(month + "-15T12:00:00").toLocaleDateString("en-US", { month: "long", year: "numeric" });
     return `<div class="tile-row small"><span>${monthName}${entry.source ? ` \u00b7 ${escapeHtml(entry.source)}` : ""}</span><span><b>${entry.score}</b> ${earlier ? changeText(entry.score - earlier.score, false) : ""}</span></div>`;
   }).join("");
-  tile.innerHTML = `<details class="money-score" data-item-hold="score:latest" style="--score-color:${bandColor}"><summary>
-    <span class="money-label">Credit score</span><b class="money-score-number">${latest.score}</b><span class="money-score-band">${bandName}</span>${changeLine}
-    <div class="money-score-scale"><span class="money-score-marker" style="left:${gaugeShare.toFixed(1)}%"></span></div>
-    <div class="money-score-ends small"><span>300</span><span>${latest.source ? escapeHtml(latest.source) + " \u00b7 " : ""}${formatDate(latest.date)}</span><span>850</span></div></summary>
+  tile.innerHTML = `<details class="tile score-card" data-item-hold="score:latest" style="--score-color:${bandColor}"><summary>
+    <div class="score-left"><div class="small">Credit score</div>
+      <div class="score-big">${latest.score}<span class="score-band">${bandName}</span></div>
+      <div class="small">${latest.source ? escapeHtml(latest.source) + " \u00b7 " : ""}${formatDate(latest.date)}</div>${changeLine}</div>
+    <svg class="score-gauge" viewBox="0 0 80 46" aria-hidden="true"><path d="M 7 41 A 33 33 0 0 1 73 41" class="score-gauge-track" pathLength="100"/>
+      <path d="M 7 41 A 33 33 0 0 1 73 41" class="score-gauge-fill" pathLength="100" style="stroke-dasharray:${gaugeShare.toFixed(1)} 100"/>
+      <text x="40" y="40" text-anchor="middle" class="score-gauge-text">of 850</text></svg></summary>
     <div class="score-history">${monthRows}<div class="small score-hint">Hold to log a new score or fix this one.</div></div></details>`;
 }
 

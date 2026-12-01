@@ -834,15 +834,15 @@ body { overflow-x: clip; } /* clip, not hidden: hidden turns body into its own s
 .home-top #data-status { display: flex; align-items: center; gap: 7px; margin: 4px 0 14px; }
 .home-top #data-status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--good); box-shadow: 0 0 8px var(--good); flex: none; }
 /* Every small label on Home reads the same: quiet caps */
-#balance-tiles .balance-tile > .small:first-child, .outlook-head .small, .score-left > .small:first-child, .chart-headline > .small:first-child { text-transform: uppercase; letter-spacing: 0.06em; font-size: 11px; font-weight: 600; }
+#balance-tiles .balance-tile > .small:first-child, #home-changes .balance-tile > .small:first-child, .outlook-head .small, .score-left > .small:first-child, .chart-headline > .small:first-child { text-transform: uppercase; letter-spacing: 0.06em; font-size: 11px; font-weight: 600; }
 /* Section headers: icon, quiet caps, a thin line to the edge */
 .home-section { display: flex; align-items: center; gap: 8px; margin: 22px 2px 10px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted-text); }
 .home-section::after { content: ""; flex: 1; height: 1px; background: var(--home-line); }
 .home-section-icon { font-size: 15px; letter-spacing: 0; }
 /* Balances: tabular numbers so the columns line up, change as a small pill */
 #balance-tiles .horizon-grid { gap: 10px; }
-#balance-tiles .balance-tile { padding: 14px 14px 12px 18px; border: 1px solid var(--home-line); margin: 0; }
-#balance-tiles .big-number { font-size: 23px; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; margin-top: 4px; }
+#balance-tiles .balance-tile, #home-changes .balance-tile { padding: 14px 14px 12px 18px; border: 1px solid var(--home-line); margin: 0; }
+#balance-tiles .big-number, #home-changes .big-number { font-size: 23px; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; margin-top: 4px; }
 #balance-tiles .balance-change { display: inline-block; margin-top: 6px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; background: rgb(var(--ink) / 0.05); }
 #balance-tiles .balance-change.change-up { background: color-mix(in srgb, var(--good) 14%, transparent); }
 #balance-tiles .balance-change.change-down { background: color-mix(in srgb, var(--bad) 14%, transparent); }
@@ -2691,3 +2691,14 @@ html[data-mode="light"] :is(.bb-warn, .bb-status.is-near) { color: #b7791f; }
 .money-dot.money-checking { background: #5aa2ff; } .money-dot.money-savings { background: var(--good); } .money-dot.money-retirement { background: #a78bfa; }
 .money-change .balance-change { background: none; padding: 0; border: 0; box-shadow: none; white-space: nowrap; }
 .money-change .balance-change:not(.change-up):not(.change-down) { visibility: hidden; }
+
+/* Since yesterday as Balances-style tiles */
+.yd-heading { margin: 0 2px 8px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; font-size: 11px; }
+.yd-tiles .horizon-grid { gap: 10px; }
+.yd-tile-spend { --tile-accent: var(--warning); } .yd-tile-due { --tile-accent: #a78bfa; }
+.yd-tiles .balance-change { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.yd-tiles .change-up { color: var(--good); } .yd-tiles .change-down { color: var(--bad); }
+.yd-details { margin-top: 8px; }
+.yd-details summary { list-style: none; cursor: pointer; color: var(--accent); padding: 4px 2px; }
+.yd-details summary::-webkit-details-marker { display: none; }
+.yd-details .tile-row { gap: 10px; } .yd-details .tile-row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
