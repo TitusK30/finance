@@ -173,7 +173,7 @@ function monthOutlookHtml(settings) {
   const budgetTotal = Object.values(budgetLimits).reduce((sum, limit) => sum + (limit > 0 ? limit : 0), 0);
   const mode = budgetTotal > 0 && localStorage.getItem(OUTLOOK_MODE_KEY) === "budget" ? "budget" : "even";
   const modeSwitch = budgetTotal > 0 ? `<div class="outlook-mode" role="group" aria-label="How to count what is left">${[["even", "Break even"], ["budget", "Budget"]].map(([value, label]) => `<button class="${mode === value ? "is-on" : ""}" data-outlook-mode="${value}" aria-pressed="${mode === value}">${label}</button>`).join("")}</div>` : "";
-  if (mode === "budget") return budgetOutlookHtml({ budgetLimits, budgetTotal, monthSpending, everythingElse, breakEvenLeft: left, daysLeft, isOpen, modeSwitch, money });
+  if (mode === "budget") return budgetOutlookHtml({ budgetTotal, everythingElse, billsCharged, billsUnpaid, earnedSoFar, ahead, estimatedEarned, daysLeft, isOpen, modeSwitch, money });
   // Tap the tile to open or close it. Closed, it shows just the number left and a thin version of the bar.
   return `<details class="tile outlook-tile ${left >= 0 ? "outlook-good" : "outlook-over"}"${isOpen ? " open" : ""}>
     <summary><div class="outlook-head"><div><div class="small">Left to break even</div>
@@ -196,31 +196,41 @@ function monthOutlookHtml(settings) {
       <div class="tile-row outlook-total"><span>Left to spend (estimate)</span><b class="${left >= 0 ? "positive" : "negative"}">${money(left)}</b></div>
     </div></div></details>`;
 }
-// Budget view of the same tile: what is left in your budgets (one-time ones included), with the same look.
-function budgetOutlookHtml({ budgetLimits, budgetTotal, monthSpending, everythingElse, breakEvenLeft, daysLeft, isOpen, modeSwitch, money }) {
-  const spentInBudgets = monthSpending.categories.filter((entry) => budgetLimits[entry.category] > 0).reduce((sum, entry) => sum + entry.total, 0);
-  const outside = Math.max(0, everythingElse - spentInBudgets);
+// Budget view of the same tile. Planned for the month = your budgets + the bills, subscriptions and expenses expected this month
+// (what was charged, plus what is still to come: a charge that arrives at a new price replaces the expected amount,
+// and one that never comes drops out). Left = your budgets minus what you spent outside of bills, so every bar piece adds up to the plan.
+function budgetOutlookHtml({ budgetTotal, everythingElse, billsCharged, billsUnpaid, earnedSoFar, ahead, estimatedEarned, daysLeft, isOpen, modeSwitch, money }) {
+  const billsExpected = billsCharged + billsUnpaid;
+  const planned = budgetTotal + billsExpected;
+  const spentSoFar = everythingElse + billsCharged;
   const left = budgetTotal - everythingElse;
-  const scale = Math.max(budgetTotal, everythingElse, 1);
+  const scale = Math.max(planned, spentSoFar, 1);
   const percent = (amount) => Math.max(0, Math.min(100, (amount / scale) * 100));
-  const share = (amount) => `${Math.round((Math.max(amount, 0) / Math.max(budgetTotal, 1)) * 100)}% of budget`;
-  const segments = `<div class="outlook-bar"><div class="seg seg-else" style="width:${percent(spentInBudgets)}%"></div><div class="seg seg-outside" style="width:${percent(outside)}%"></div><div class="seg seg-left" style="width:${percent(left)}%"></div></div>`;
-  const legend = (className, label, amount, note) => `<div class="outlook-legend-item"><span class="dot ${className}"></span><span class="outlook-legend-label">${label}</span><b>${money(amount)}</b><span class="outlook-legend-share">${note}</span></div>`;
-  const perDayLine = left > 0 ? `<div class="outlook-per-day">About <b>${money(left / daysLeft)}</b> a day for the ${daysLeft} day${daysLeft === 1 ? "" : "s"} left</div>` : `<div class="outlook-per-day negative">Over your budgets by ${money(-left)}</div>`;
+  const share = (amount) => `${Math.round((Math.max(amount, 0) / Math.max(planned, 1)) * 100)}% of plan`;
+  const segments = `<div class="outlook-bar"><div class="seg seg-else" style="width:${percent(everythingElse)}%"></div><div class="seg seg-bills" style="width:${percent(billsCharged)}%"></div>
+      <div class="seg seg-unpaid" style="width:${percent(billsUnpaid)}%"></div><div class="seg seg-left" style="width:${percent(left)}%"></div></div>`;
+  const legend = (className, label, amount) => `<div class="outlook-legend-item"><span class="dot ${className}"></span><span class="outlook-legend-label">${label}</span><b>${money(amount)}</b><span class="outlook-legend-share">${share(amount)}</span></div>`;
+  const perDayLine = left > 0 ? `<div class="outlook-per-day">About <b>${money(left / daysLeft)}</b> a day to spend for the ${daysLeft} day${daysLeft === 1 ? "" : "s"} left</div>` : `<div class="outlook-per-day negative">Over your plan by ${money(-left)} this month</div>`;
   return `<details class="tile outlook-tile ${left >= 0 ? "outlook-good" : "outlook-over"}"${isOpen ? " open" : ""}>
-    <summary><div class="outlook-head"><div><div class="small">Left in your budgets</div>
+    <summary><div class="outlook-head"><div><div class="small">Left in your budget</div>
       <div class="huge-number ${left >= 0 ? "positive" : "negative"}">${moneyHtml(Math.round(left * 100) / 100)}</div></div><span class="outlook-chevron">&#8250;</span></div>
       ${modeSwitch}<div class="outlook-mini">${segments}</div></summary>
     <div class="outlook-body">${perDayLine}${segments}
     <div class="outlook-legend">
-      ${legend("dot-else", "In budgets", spentInBudgets, share(spentInBudgets))}${legend("dot-outside", "Outside budgets", outside, share(outside))}
-      ${legend("dot-budget", "Budgeted", budgetTotal, `${Object.keys(budgetLimits).length} budgets`)}${legend("dot-left", "Left", Math.max(left, 0), share(left))}
+      ${legend("dot-else", "Spent", everythingElse)}${legend("dot-bills", "Bills paid", billsCharged)}
+      ${legend("dot-unpaid", "Bills to pay", billsUnpaid)}${legend("dot-left", "Left", Math.max(left, 0))}
     </div>
     <div class="outlook-rows">
-      <div class="tile-row"><span>Budgeted this month</span><b>${money(budgetTotal)}</b></div>
-      <div class="tile-row"><span>Spent so far, bills left out</span><b>&minus;${money(everythingElse)}</b></div>
-      <div class="tile-row outlook-total"><span>Left in your budgets</span><b class="${left >= 0 ? "positive" : "negative"}">${money(left)}</b></div>
-      <div class="tile-row outlook-aside"><span>To break even after bills</span><b>${money(breakEvenLeft)}</b></div>
+      <div class="tile-row"><span>Earned so far</span><b class="positive">${money(earnedSoFar)}</b></div>
+      <div class="tile-row"><span>${ahead.known ? `${ahead.count} more payday${ahead.count === 1 ? "" : "s"}` : "More paydays"}</span><b>+${money(ahead.amount)}</b></div>
+      <div class="tile-row outlook-total"><span>Estimated earned</span><b>${money(estimatedEarned)}</b></div>
+      <div class="tile-row"><span>Your budgets</span><b>${money(budgetTotal)}</b></div>
+      <div class="tile-row"><span>Bills, subscriptions and expenses</span><b>${money(billsExpected)}</b></div>
+      <div class="tile-row outlook-total"><span>Planned for the month</span><b>${money(planned)}</b></div>
+      <div class="tile-row"><span>Spent so far, bills paid included</span><b>&minus;${money(spentSoFar)}</b></div>
+      <div class="tile-row"><span>Bills still to pay</span><b>&minus;${money(billsUnpaid)}</b></div>
+      <div class="tile-row outlook-total"><span>Left in your budget</span><b class="${left >= 0 ? "positive" : "negative"}">${money(left)}</b></div>
+      <div class="tile-row outlook-aside"><span>Expected to keep (earned minus plan)</span><b>${money(estimatedEarned - planned)}</b></div>
     </div></div></details>`;
 }
 const OUTLOOK_MODE_KEY = "finance_outlook_mode"; // "budget" or "even", this phone only

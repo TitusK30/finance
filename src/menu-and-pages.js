@@ -188,8 +188,8 @@ function openMenuCustomizer() {
 // ---- Customize at the bottom of every other page: show, hide and reorder its blocks (settings.page_layouts).
 // holder = the element whose [data-page-block] children are the blocks; page = where the Customize button goes.
 const PAGE_BLOCKS = {
-  cards: { holder: "page-cards", names: { credit: "Credit utilization", rewards: "Points and benefits", playbook: "Card playbook", bestday: "Best day to buy" },
-    looks: { credit: ["&#128179;", "#5aa2ff"], rewards: ["&#11088;", "#fbbf24"], playbook: ["&#127919;", "#a78bfa"], bestday: ["&#128197;", "#a78bfa"] } },
+  cards: { holder: "page-cards", names: { credit: "Credit utilization", rewards: "Points and benefits", playbook: "Card playbook" },
+    looks: { credit: ["&#128179;", "#5aa2ff"], rewards: ["&#11088;", "#fbbf24"], playbook: ["&#127919;", "#a78bfa"] } },
   bills: { holder: "page-bills", names: { subscriptions: "Subscriptions", expenses: "Expenses", cutsubs: "Cut subscriptions" },
     looks: { subscriptions: ["&#128257;", "#a78bfa"], expenses: ["&#127968;", "#5aa2ff"], cutsubs: ["&#9986;&#65039;", "#f87171"] } },
   car: { holder: "car-summary", page: "page-car", names: { owed: "Still owed", stats: "Payments, interest, loan-free date", loans: "Loans list", timeline: "Payoff timeline", plan: "Get debt-free sooner", soon: "Coming up" },

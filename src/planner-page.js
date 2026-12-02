@@ -32,11 +32,6 @@ function upcomingPaydays(settings, howMany) {
   return paydays;
 }
 
-// Cards that have what the card tools need (a close day and a limit).
-function plannerCards(settings) {
-  return Object.entries(settings.credit_cards).filter(([, card]) => card.statement_close_day && card.credit_limit > 0);
-}
-
 const plannerMoneyBox = (key, label, value, placeholder = "0") => `<label class="tool-field"><span>${label}</span><span class="tool-input"><i>$</i><input data-tool-input="${key}" type="number" inputmode="decimal" placeholder="${placeholder}" value="${value ?? ""}"></span></label>`;
 const plannerTextBox = (key, label, value, placeholder = "", type = "text") => `<label class="tool-field"><span>${label}</span><span class="tool-input"><input data-tool-input="${key}" type="${type}" placeholder="${placeholder}" value="${escapeHtml(value ?? "")}" class="no-adorn"></span></label>`;
 const plannerChips = (key, options, current) => `<div class="tool-chips">${options.map(([value, label]) => `<button class="${String(value) === String(current) ? "is-on" : ""}" data-tool-chip="${key}" data-chip-value="${escapeHtml(value)}">${label}</button>`).join("")}</div>`;
@@ -80,36 +75,6 @@ function openPlannerToolSheet(tool, settings) {
   });
   document.body.appendChild(cover);
 }
-
-// ---- Best day to buy ----
-function cardTiming(card, today) {
-  const closeDate = nextStatementCloseDate(card, addDays(today, -1));
-  const dayAfterClose = addDays(closeDate, 1);
-  const payIfToday = dueDateForCharge(card, today);
-  const payIfAfterClose = dueDateForCharge(card, dayAfterClose);
-  return { closeDate, dayAfterClose, payIfToday, payIfAfterClose, daysIfToday: daysBetweenDates(today, payIfToday), daysIfAfterClose: daysBetweenDates(dayAfterClose, payIfAfterClose) };
-}
-
-const bestDayTool = {
-  key: "bestday", name: "Best day to buy", icon: "&#128197;", color: "#a78bfa",
-  blurb: "Buy the day after a card closes and you get the longest wait before you pay for it.",
-  teaser: (settings) => {
-    const today = todayText();
-    const soonest = plannerCards(settings).map(([, card]) => ({ card, timing: cardTiming(card, today) })).sort((first, second) => first.timing.dayAfterClose.localeCompare(second.timing.dayAfterClose))[0];
-    return soonest ? `Next: <b>${escapeHtml(soonest.card.display_name)}</b> after ${plannerDay(soonest.timing.closeDate)}` : "Add a card in Set up";
-  },
-  result: (settings) => {
-    const today = todayText();
-    const rows = plannerCards(settings).map(([, card]) => {
-      const timing = cardTiming(card, today);
-      const longest = Math.max(timing.daysIfToday, timing.daysIfAfterClose, 1);
-      return `<div class="tool-card-timing"><div class="tool-row-head"><b>${escapeHtml(card.display_name)}</b><span class="tool-pill">closes ${plannerDay(timing.closeDate)}</span></div>
-        <div class="timing-line"><span>Buy today</span><div class="timing-track"><i style="width:${(timing.daysIfToday / longest) * 100}%"></i></div><em>${timing.daysIfToday} days &middot; pay ${plannerDay(timing.payIfToday)}</em></div>
-        <div class="timing-line is-best"><span>Buy ${plannerDay(timing.dayAfterClose)}</span><div class="timing-track"><i style="width:${(timing.daysIfAfterClose / longest) * 100}%"></i></div><em>${timing.daysIfAfterClose} days &middot; pay ${plannerDay(timing.payIfAfterClose)}</em></div></div>`;
-    }).join("");
-    return rows || plannerEmpty("Add a card with a close day in Set up.");
-  },
-};
 
 // ---- Price in work hours ----
 const workHoursTool = {
@@ -224,11 +189,11 @@ const timeOffTool = {
   },
 };
 
-const PLANNER_TOOLS = [bestDayTool, workHoursTool, saveUpTool, cutSubscriptionsTool];
+const PLANNER_TOOLS = [workHoursTool, saveUpTool, cutSubscriptionsTool];
 const TOOLS_OPENED_ELSEWHERE = [timeOffTool]; // Time off + trip lives in the Time off section of Earnings
 
 // The Planner tab is gone: each tool is a row on the tab it belongs to (Cards, Earnings, Budget, Bills).
-const TOOL_HOMES = { bestday: "page-bestday", workhours: "earnings-workhours", saveup: "budget-saveup", cutsubs: "page-cutsubs" };
+const TOOL_HOMES = { workhours: "earnings-workhours", saveup: "budget-saveup", cutsubs: "page-cutsubs" };
 
 // One tappable row: icon, name, a live line from your data, and a chevron. Tap it to open the tool's sheet.
 function toolRowHtml(tool, settings) {
