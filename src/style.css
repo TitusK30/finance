@@ -3069,3 +3069,7 @@ html[data-style="classic"] .wl2-badge, html[data-style="classic"] .wl2-add { bor
 .pv-add-category i { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-style: normal; font-size: 16px; line-height: 1; color: var(--on-accent); background: var(--accent); }
 .pv-add-category:active { transform: scale(0.97); }
 @media (prefers-reduced-motion: reduce) { .pv-hero2-icon { animation: none; } }
+
+/* Budget sheet: a name for Other */
+.bs2 .bs-name { width: 100%; box-sizing: border-box; margin-bottom: 14px; padding: 14px 16px; border: 0; border-radius: 16px; font-size: 18px; font-weight: 600; color: var(--main-text); background: var(--bar-track); }
+.bs2 .bs-name::placeholder { color: var(--muted-text); font-weight: 500; }

@@ -313,6 +313,7 @@ function openBudgetSheet(category) {
   const color = CATEGORY_COLORS[category] || "#9ca3af";
   const shownMonthName = monthLabel(shownMonth).split(" ")[0];
   let typed = current ? String(current) : "";
+  let typedName = ""; // Other can be given its own name (a trip, a project); that name becomes the category
   let errorText = "";
   let scope = defaultBudgetScope(settings);
   const cover = document.createElement("div");
@@ -321,7 +322,7 @@ function openBudgetSheet(category) {
   const draw = () => {
     cover.innerHTML = `<div class="date-box"><div class="bs-title"><i class="budget-dot" style="--category-color:${color}"></i><span>${escapeHtml(categoryDisplayName(category))}</span></div>
       ${budgetSheetHeroHtml(settings, category, current, shownMonth, spent)}
-      <div class="bs-edit"><div class="bs-edit-label">Monthly limit</div>
+      <div class="bs-edit">${category === "OTHER" ? `<div class="bs-edit-label">Name</div><input class="bs-name" id="budget-sheet-name" placeholder="Other" value="${escapeHtml(typedName)}" maxlength="30" autocomplete="off" aria-label="Name for this budget"><div class="bs-edit-label">Monthly limit</div>` : `<div class="bs-edit-label">Monthly limit</div>`}
         <div class="budget-stepper"><button data-budget-step="-25" aria-label="25 less">&minus;</button><input id="budget-sheet-amount" inputmode="decimal" placeholder="300" value="${escapeHtml(typed)}" autocomplete="off" aria-label="Monthly limit"><button data-budget-step="25" aria-label="25 more">+</button></div>
         ${quickAmounts.length ? `<div class="bs-quick">${quickAmounts.map(([label, amount]) => `<button data-budget-suggest="${amount}">${label} <b>$${amount.toLocaleString("en-US")}</b></button>`).join("")}</div>` : ""}
         <button class="bs-scope" data-budget-scope-toggle role="switch" aria-checked="${scope === "month"}"><span><b>Just for ${shownMonthName}</b><em>${scope === "month" ? `Other months keep their own` : "Off: this limit is used every month"}</em></span><i class="settings-switch${scope === "month" ? " is-on" : ""}"></i></button></div>
@@ -331,7 +332,7 @@ function openBudgetSheet(category) {
   };
   draw();
   cover.addEventListener("click", (event) => {
-    const keepTyped = () => { typed = cover.querySelector("#budget-sheet-amount").value.trim(); };
+    const keepTyped = () => { typed = cover.querySelector("#budget-sheet-amount").value.trim(); const nameBox = cover.querySelector("#budget-sheet-name"); if (nameBox) typedName = nameBox.value.trim(); };
     const suggestButton = event.target.closest("[data-budget-suggest]");
     if (suggestButton) { typed = suggestButton.dataset.budgetSuggest; errorText = ""; draw(); return; }
     if (event.target.closest("[data-budget-scope-toggle]")) { keepTyped(); scope = scope === "month" ? "usual" : "month"; draw(); return; }
@@ -348,8 +349,12 @@ function openBudgetSheet(category) {
       const limit = parseFloat(typed.replace(/[$,]/g, ""));
       if (!(limit > 0)) { errorText = "Type an amount more than 0, like 250."; draw(); return; }
       cover.remove();
-      saveBudget(settings, category, Math.round(limit * 100) / 100, scope);
-      showToast(scope === "usual" ? `${categoryDisplayName(category)}: ${formatMoney(limit)} every month.` : `${categoryDisplayName(category)}: ${formatMoney(limit)} for ${shownMonthName} only.`);
+      // A name typed on Other makes it its own category (a built-in name like Travel uses that category).
+      const builtInMatch = typedName ? Object.keys(CATEGORY_NAMES).find((key) => CATEGORY_NAMES[key].toLowerCase() === typedName.toLowerCase()) : null;
+      const finalCategory = !typedName || typedName.toLowerCase() === "other" ? category : (builtInMatch || typedName);
+      if (finalCategory !== category && current) saveBudget(settings, category, 0, scope);
+      saveBudget(settings, finalCategory, Math.round(limit * 100) / 100, scope);
+      showToast(scope === "usual" ? `${categoryDisplayName(finalCategory)}: ${formatMoney(limit)} every month.` : `${categoryDisplayName(finalCategory)}: ${formatMoney(limit)} for ${shownMonthName} only.`);
       return;
     }
     if (event.target.closest("[data-budget-sheet-remove]")) {

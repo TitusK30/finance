@@ -91,7 +91,7 @@ function monthLabel(yearMonth) {
 }
 
 // One color per spending category, used for the tile edge and its bar.
-const CATEGORY_COLORS = { GROCERIES: "#4ade80", AMAZON: "#fb923c", TOLLS: "#2dd4bf", FOOD_AND_DRINK: "#f87171", GENERAL_MERCHANDISE: "#a78bfa", TRANSPORTATION: "#5aa2ff", TRAVEL: "#22d3ee", ENTERTAINMENT: "#f472b6", RENT_AND_UTILITIES: "#fbbf24", GENERAL_SERVICES: "#818cf8", PERSONAL_CARE: "#fb7185", MEDICAL: "#ef4444", BANK_FEES: "#9ca3af", OTHER: "#9ca3af" };
+const CATEGORY_COLORS = { GROCERIES: "#4ade80", AMAZON: "#fb923c", TOLLS: "#2dd4bf", FOOD_AND_DRINK: "#f87171", GENERAL_MERCHANDISE: "#a78bfa", TRANSPORTATION: "#5aa2ff", TRAVEL: "#22d3ee", ENTERTAINMENT: "#f472b6", RENT_AND_UTILITIES: "#fbbf24", GENERAL_SERVICES: "#818cf8", PERSONAL_CARE: "#fb7185", MEDICAL: "#ef4444", BANK_FEES: "#9ca3af", OTHER: "#d4a574" };
 
 // Charges that are not bills, with refill-style subscription charges (the toll tag) moved to the Tolls category.
 function nonBillCharges(settings, store, billMatches) {
@@ -839,8 +839,12 @@ async function chooseCategoryForCharge(transactionId) {
   const overrides = settings.transaction_categories || {};
   const current = categoryOf(charge);
   const choices = spendingCategoryChoices(settings).map((category) => ({ title: categoryDisplayName(category), detail: "", value: category, current: category === current, color: CATEGORY_COLORS[category] || "#9ca3af" }));
+  // Other is only offered when that month has a budget for it; a budget with its own name (a trip, a project) is offered too.
+  const monthBudgets = budgetsForMonth(settings, charge.date.slice(0, 7));
+  const budgetedNames = Object.keys(monthBudgets).filter((category) => category !== "OTHER" && !choices.some((choice) => choice.value === category) && !oneTimeCategoryNames(settings).has(category));
   const otherPosition = choices.findIndex((choice) => choice.value === "OTHER");
-  choices.splice(otherPosition, 1);
+  if (!("OTHER" in monthBudgets)) choices.splice(otherPosition, 1);
+  choices.push(...budgetedNames.map((category) => ({ title: categoryDisplayName(category), detail: "", value: category, current: category === current, color: CATEGORY_COLORS[category] || "#d4a574" })));
   // This month's one-time budgets (a gift, a trip) come first, so a charge can go straight into one.
   const oneTimeNames = oneTimeCategoryNames(settings);
   const oneTimeChoices = oneTimeBudgetsFor(settings, charge.date.slice(0, 7)).map((extra) => ({ title: `${extra.name}`, detail: "One-time budget", value: extra.category, current: extra.category === current, color: "#f472b6", wide: true, icon: oneTimeIcon(extra.kind), tint: "#f472b6" }));
