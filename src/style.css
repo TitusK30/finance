@@ -2916,3 +2916,9 @@ html[data-style="classic"] .wl2-badge, html[data-style="classic"] .wl2-add { bor
 #page-budget .budget-card.bb-row:active { background: color-mix(in srgb, var(--category-color) 22%, transparent); }
 #page-budget .budget-card.bb-row.is-lifted { background: color-mix(in srgb, var(--category-color) 22%, var(--tile-background)); border-radius: 16px; }
 #page-budget .bb-row .budget-track { background: color-mix(in srgb, var(--category-color) 14%, rgb(var(--ink) / 0.06)); }
+
+/* Ask about...: a fixed window showing about four questions; scroll inside it for the rest */
+:is(#page-spending, #home-earned, #page-budget, #page-earnings) .question-list { max-height: 256px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; margin-right: -6px; padding: 0 6px 22px 0; scrollbar-width: none; -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 34px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 34px), transparent); }
+:is(#page-spending, #home-earned, #page-budget, #page-earnings) .question-list::-webkit-scrollbar { display: none; }
+:is(#page-spending, #home-earned, #page-budget, #page-earnings) .question-bubble { padding: 9px 14px 9px 10px; font-size: 14.5px; }
+:is(#page-spending, #home-earned, #page-budget, #page-earnings) .question-icon { width: 30px; height: 30px; font-size: 15px; }
