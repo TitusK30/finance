@@ -2935,3 +2935,10 @@ html[data-style="classic"] .wl2-badge, html[data-style="classic"] .wl2-add { bor
 .questions-launch-text b { font-size: 16px; font-weight: 600; }
 .questions-launch-text span { font-size: 13px; color: var(--muted-text); }
 .questions-launch-go { flex: none; font-size: 26px; line-height: 1; color: var(--muted-text); }
+
+/* Home: clear dividers between sections (a plain bold line, stronger and colored where the section has a title) */
+#home-blocks > [data-home-block] + [data-home-block] { position: relative; margin-top: 30px; }
+#home-blocks > [data-home-block] + [data-home-block]::before { content: ""; position: absolute; left: 0; right: 0; top: -16px; height: 2px; border-radius: 2px; background: rgb(var(--ink) / 0.2); }
+#home-blocks > [data-home-block="cards"]::before, #home-blocks > [data-home-block="calendar"]::before { height: 3px; background: linear-gradient(90deg, var(--divider-color, #fb923c), color-mix(in srgb, var(--divider-color, #fb923c) 25%, transparent)); }
+#home-blocks > [data-home-block="cards"] { --divider-color: #fb923c; }
+#home-blocks > [data-home-block="calendar"] { --divider-color: #f472b6; }
