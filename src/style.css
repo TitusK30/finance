@@ -2922,3 +2922,8 @@ html[data-style="classic"] .wl2-badge, html[data-style="classic"] .wl2-add { bor
 :is(#page-spending, #home-earned, #page-budget, #page-earnings) .question-list::-webkit-scrollbar { display: none; }
 :is(#page-spending, #home-earned, #page-budget, #page-earnings) .question-bubble { padding: 9px 14px 9px 10px; font-size: 14.5px; }
 :is(#page-spending, #home-earned, #page-budget, #page-earnings) .question-icon { width: 30px; height: 30px; font-size: 15px; }
+
+/* A clear break between the charges above and the "Ask about" section */
+:is(#page-spending, #page-budget, #page-earnings) .questions-tile { position: relative; margin-top: 38px; }
+:is(#page-spending, #page-budget, #page-earnings) .questions-tile::before { content: ""; position: absolute; left: 8%; right: 8%; top: -20px; height: 1px; background: linear-gradient(90deg, transparent, rgb(var(--ink) / 0.28), transparent); }
+:is(#page-spending, #page-budget, #page-earnings) .questions-tile::after { content: ""; position: absolute; left: 50%; top: -23px; width: 7px; height: 7px; margin-left: -3.5px; border-radius: 50%; background: var(--c-818cf8); box-shadow: 0 0 0 4px var(--page-background, #0b0b0f); }
