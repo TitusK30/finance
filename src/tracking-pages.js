@@ -423,11 +423,13 @@ function editTrackedItem(holdKey) {
       fields: [
         { id: "floor", label: "Keep checking above ($)", isMoney: true, value: settings.minimum_checking_floor ?? 0 },
         { id: "days", label: "Look ahead", value: String(transferAdviceDays(settings)), chips: [["30", "30 days", "#5aa2ff"], ["45", "45 days", "#5aa2ff"], ["60", "60 days", "#5aa2ff"], ["90", "90 days", "#5aa2ff"], ["120", "120 days", "#5aa2ff"]] },
+        { id: "openDue", label: "Also check until the next open statement is due", value: settings.transfer_advice_open_due === false ? "off" : "on", chips: [["on", "On", "#4ade80"], ["off", "Off", "#8e8e93"]] },
       ],
       save: (values) => {
         if (!(values.floor >= 0)) return "Type an amount of 0 or more.";
         settings.minimum_checking_floor = Math.round(values.floor * 100) / 100;
         settings.transfer_advice_days = Number(values.days);
+        settings.transfer_advice_open_due = values.openDue !== "off";
       },
     }),
     hsaname: () => ({

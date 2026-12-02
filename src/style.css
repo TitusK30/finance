@@ -3014,3 +3014,7 @@ html[data-style="classic"] .wl2-badge, html[data-style="classic"] .wl2-add { bor
 .route-text b { font-size: 15px; }
 .route-text em { font-style: normal; font-size: 12.5px; color: var(--muted-text); }
 .route-row .retire-use { flex: none; margin: 0; min-height: 34px; padding: 6px 14px; }
+
+/* Checking forecast: the second verdict, until the next open statement is due */
+.forecast-card .open-due-line { margin-top: 8px; line-height: 1.35; }
+.forecast-card .open-due-line b { margin-right: 4px; }
