@@ -315,13 +315,12 @@ function showCards(settings) {
     const guessedSplit = estimatedStatementSplit(card, store, accountIdForCard(store, settings, cardKey), today);
     const closedTotal = guessedSplit ? guessedSplit.closedAmount : closed.reduce((sum, statement) => sum + statement.amount, 0);
     const openTotal = guessedSplit ? guessedSplit.openAmount : open.reduce((sum, statement) => sum + statement.amount, 0); // the open statement already includes pending charges
-    const guessHint = guessedSplit ? `<div class="small pending-hint">estimate \u00b7 waiting on the bank</div>` : "";
     const closedDueRow = guessedSplit ? dateRow("Due", dueDateForCharge(card, guessedSplit.closeDate), today, 7, 14)
       : closed.length ? dateRow("Due", closed[0].due_date, today, 7, 14) : `<div class="date-row"><span>Nothing due</span></div>`;
     const openDueRow = open.length ? dateRow("Due", open[0].due_date, today, -1, -1) : "";
     return `<div class="tile card-tile"><div class="tile-row card-tile-head"><span class="card-tile-name"><span class="mini-card-chip"></span>${escapeHtml(card.display_name)}</span></div>
       <div class="statement-pair">
-        <div class="statement-panel closed-panel"><div class="stat-label">CLOSED</div><div class="big-number">${moneyHtml(closedTotal)}</div>${guessHint}${closedDueRow}</div>
+        <div class="statement-panel closed-panel"><div class="stat-label">CLOSED</div><div class="big-number">${moneyHtml(closedTotal)}</div>${closedDueRow}</div>
         <div class="statement-panel open-panel"><div class="stat-label">OPEN</div><div class="big-number">${moneyHtml(openTotal)}</div>
           ${dateRow("Closes", closeDate, today, -1, 7)}${openDueRow}</div></div></div>`;
   });
