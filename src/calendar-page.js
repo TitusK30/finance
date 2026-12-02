@@ -88,7 +88,6 @@ function calendarTileHtml(settings) {
   const billTotal = -monthEvents.filter((event) => event.kind === "bill").reduce((sum, event) => sum + event.amount, 0);
   const dollars = (amount) => "$" + Math.round(amount).toLocaleString("en-US");
   const legend = Object.entries(CALENDAR_KINDS).map(([kind, look]) => `<span><i style="--dot:${look.color}"></i>${look.label}</span>`).join("");
-  page.dataset.calendar = "yes";
   return `<div class="tile cal-tile">
       <div class="cal-head">
         <div class="cal-title"><b>${monthLabel(yearMonth)}</b><span>${payTotal ? `<em class="positive">+${dollars(payTotal)}</em> pay` : ""}${payTotal && billTotal ? " &middot; " : ""}${billTotal ? `${dollars(billTotal)} bills` : ""}</span></div>
@@ -108,7 +107,8 @@ function showCalendarPage(settings) {
 function showHomeCalendar(settings) {
   const box = document.getElementById("home-month-calendar");
   if (!box) return;
-  box.innerHTML = homeLayoutOf(settings).hidden.includes("monthcal") ? "" : calendarTileHtml(settings);
+  // Never let the Home calendar stop the rest of the app from drawing.
+  try { box.innerHTML = homeLayoutOf(settings).hidden.includes("monthcal") ? "" : calendarTileHtml(settings); } catch (error) { box.innerHTML = ""; }
 }
 
 // Everything on the picked day: pay first, then bills and card payments, then tasks; + Add task for that day.
