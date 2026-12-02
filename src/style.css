@@ -2908,3 +2908,11 @@ html[data-style="classic"] .wl2-badge, html[data-style="classic"] .wl2-add { bor
 .math-row.is-total { border-top: 1px dashed var(--bar-track); margin-top: 4px; padding-top: 12px; font-weight: 700; }
 .math-row.is-total b { font-size: 18px; }
 .math-row.is-aside { opacity: 0.7; font-size: 13px; }
+
+/* Budget rows: each category gets a soft wash of its own color */
+#page-budget .budget-tile .budget-card.bb-row { margin: 0 0 8px; padding: 13px 14px 11px; border: 0; border-radius: 16px; background: linear-gradient(135deg, color-mix(in srgb, var(--category-color) 16%, transparent), color-mix(in srgb, var(--category-color) 7%, transparent)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--category-color) 14%, transparent); }
+#page-budget .budget-tile .budget-card.bb-row:first-child { margin-top: 4px; }
+#page-budget .budget-tile .budget-card.bb-row:last-child { margin-bottom: 0; }
+#page-budget .budget-card.bb-row:active { background: color-mix(in srgb, var(--category-color) 22%, transparent); }
+#page-budget .budget-card.bb-row.is-lifted { background: color-mix(in srgb, var(--category-color) 22%, var(--tile-background)); border-radius: 16px; }
+#page-budget .bb-row .budget-track { background: color-mix(in srgb, var(--category-color) 14%, rgb(var(--ink) / 0.06)); }
