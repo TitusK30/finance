@@ -377,6 +377,21 @@ const SPENDING_BLOCK_NAMES = { hero: "Total spent", review: "Needs a look", owed
 const SPENDING_BLOCK_LOOKS = { hero: ["&#128184;", "#5aa2ff"], review: ["&#128064;", "#f87171"], owed: ["&#128184;", "#34d399"], pending: ["&#9203;", "#fbbf24"],
   categories: ["&#128722;", "#fb923c"], bills: ["&#129534;", "#fbbf24"], transfers: ["&#128257;", "#5aa2ff"], savings: ["&#127974;", "#5aa2ff"], recurring: ["&#128260;", "#fbbf24"],
   questions: ["&#128172;", "#818cf8"], reports: ["&#128202;", "#5aa2ff"] };
+// Spending sections (the number is the section): a bold line goes between sections, never between blocks of the same section.
+const SPENDING_BLOCK_GROUPS = { hero: 0, review: 1, owed: 1, pending: 1, categories: 2, bills: 3, transfers: 3, savings: 3, recurring: 3, questions: 4, reports: 5 };
+function spendingBlocksWithDividers(blockOrder, blocksByKey) {
+  let html = "";
+  let previousGroup = null;
+  for (const key of blockOrder) {
+    const blockHtml = blocksByKey[key];
+    if (!blockHtml || !String(blockHtml).trim()) continue;
+    const group = key in SPENDING_BLOCK_GROUPS ? SPENDING_BLOCK_GROUPS[key] : key;
+    if (previousGroup !== null && group !== previousGroup && key !== "questions") html += `<div class="section-line"></div>`;
+    html += blockHtml;
+    previousGroup = group;
+  }
+  return html;
+}
 function spendingLayoutOf(settings) {
   const layout = blockLayoutOf(settings.spending_layout, SPENDING_BLOCK_NAMES);
   // Needs a look and Owed to you are newer: a saved order without them gets them right under Total spent.
@@ -748,7 +763,7 @@ function showSpendingPage(settings) {
   page.innerHTML = `<h2>Spending</h2>
     <div class="tile-row month-nav">${monthButton("‹", olderMonth)}<b>${monthLabel(spendingMonthShown)}</b>${monthButton("›", newerMonth)}</div>
     ${spendingToolbarHtml()}${savedFiltersHtml(settings)}<div id="spending-results" hidden></div>
-    <div id="spending-main">${layout.order.filter((key) => !layout.hidden.includes(key)).map((key) => spendingBlocks[key]).join("")}
+    <div id="spending-main">${spendingBlocksWithDividers(layout.order.filter((key) => !layout.hidden.includes(key)), spendingBlocks)}
     <button class="customize-home" data-customize-spending>&#9881;&#65039; Customize Spending</button></div>`;
   refreshSpendingResults(settings);
 }

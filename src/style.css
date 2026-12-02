@@ -2946,3 +2946,24 @@ html[data-style="classic"] .wl2-badge, html[data-style="classic"] .wl2-add { bor
 /* Earnings and Retirement: the same bold section dividers as Home (only between blocks that have content) */
 :is(#earnings-blocks, #page-retire) > [data-page-block]:not(:empty) ~ [data-page-block]:not(:empty) { position: relative; margin-top: 30px; }
 :is(#earnings-blocks, #page-retire) > [data-page-block]:not(:empty) ~ [data-page-block]:not(:empty)::before { content: ""; position: absolute; left: 0; right: 0; top: -16px; height: 2px; border-radius: 2px; background: rgb(var(--ink) / 0.2); }
+
+/* Other tabs: the same bold section dividers (only between sections that have content; loan stats stay with the loan total, the task list with its key) */
+#page-bills > :is(#bills-total, [data-page-block]):not([hidden]):not(:empty) ~ :is(#bills-total, [data-page-block]):not([hidden]):not(:empty),
+#page-cards > [data-page-block]:not([hidden]):not(:empty) ~ [data-page-block]:not([hidden]):not(:empty),
+#page-goals > [data-page-block]:not([hidden]):not(:empty) ~ [data-page-block]:not([hidden]):not(:empty),
+#page-hsa > [data-page-block]:not([hidden]):not(:empty) ~ [data-page-block]:not([hidden]):not(:empty),
+#car-summary > [data-page-block]:not([hidden]):not(:empty) ~ [data-page-block]:not([hidden]):not(:empty):not([data-page-block="stats"]),
+#page-todo > [data-page-block]:not([hidden]):not(:empty) ~ [data-page-block]:not([hidden]):not(:empty):not([data-page-block="list"]) { position: relative; margin-top: 30px; }
+#page-bills > :is(#bills-total, [data-page-block]):not([hidden]):not(:empty) ~ :is(#bills-total, [data-page-block]):not([hidden]):not(:empty)::before,
+#page-cards > [data-page-block]:not([hidden]):not(:empty) ~ [data-page-block]:not([hidden]):not(:empty)::before,
+#page-goals > [data-page-block]:not([hidden]):not(:empty) ~ [data-page-block]:not([hidden]):not(:empty)::before,
+#page-hsa > [data-page-block]:not([hidden]):not(:empty) ~ [data-page-block]:not([hidden]):not(:empty)::before,
+#car-summary > [data-page-block]:not([hidden]):not(:empty) ~ [data-page-block]:not([hidden]):not(:empty):not([data-page-block="stats"])::before,
+#page-todo > [data-page-block]:not([hidden]):not(:empty) ~ [data-page-block]:not([hidden]):not(:empty):not([data-page-block="list"])::before { content: ""; position: absolute; left: 0; right: 0; top: -16px; height: 2px; border-radius: 2px; background: rgb(var(--ink) / 0.2); }
+
+/* Spending: a line between its sections (added by spendingBlocksWithDividers) */
+.section-line { height: 2px; margin: 16px 0 18px; border-radius: 2px; background: rgb(var(--ink) / 0.2); }
+
+/* Set up and Settings: each titled group gets a bold colored line above its title */
+.setup-group-title { position: relative; margin-top: 40px; }
+.setup-group-title::before { content: ""; position: absolute; left: -6px; right: -6px; top: -18px; height: 3px; border-radius: 3px; background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 25%, transparent)); }
