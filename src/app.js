@@ -284,6 +284,14 @@ function nextOpenStatementDue(settings) {
 
 // The checking forecast card: the transfer verdict up top (hold it to edit the floor and look-ahead), the low point and its cause behind a tap.
 const FORECAST_OPEN_KEY = "finance_forecast_open";
+// How much of the low point is cushion above the floor (0 to 1), drawn as a thin bar: fuller = more room.
+function forecastRoomShare(settings, forecast) {
+  const lowest = forecast.lowest_balance;
+  if (!(lowest > 0)) return 0;
+  const floor = settings.minimum_checking_floor || 0;
+  return Math.max(0, Math.min(1, (lowest - floor) / lowest)).toFixed(3);
+}
+
 function showTransferAdvice(settings, forecast, chartForecast) {
   const box = document.getElementById("transfer-advice");
   const floor = formatMoney(settings.minimum_checking_floor);
@@ -297,7 +305,7 @@ function showTransferAdvice(settings, forecast, chartForecast) {
   box.innerHTML = `<details class="tile forecast-card ${needsTransfer ? "status-bad" : "status-good"}"${isOpen ? " open" : ""}>
     <summary class="status-row" data-item-hold="transfer:0"><span class="status-icon">${needsTransfer ? "!" : "&#10003;"}</span>
       <div>${summary}</div><span class="outlook-chevron">&#8250;</span></summary>
-    <div class="forecast-low small">Lowest ${formatMoney(forecast.lowest_balance)} on ${shortMonthDay(forecast.lowest_balance_date)}</div></details>`;
+    <div class="forecast-low small"><span>Lowest ${formatMoney(forecast.lowest_balance)} on ${shortMonthDay(forecast.lowest_balance_date)}</span><i class="forecast-room" aria-hidden="true"><b style="--room:${forecastRoomShare(settings, forecast)}"></b></i></div></details>`;
   box.querySelector("details").addEventListener("toggle", (event) => localStorage.setItem(FORECAST_OPEN_KEY, event.target.open ? "yes" : "no"));
 }
 
@@ -354,10 +362,20 @@ function showCards(settings) {
 }
 
 // One line of the timeline: an icon, the label (with a card's open or closed tag) and the amount.
+// Today's balance line: the number the bank shows now. When bills from the last few days have not reached the bank yet,
+// a tiny pill quietly shows where checking lands once they do.
+function todayBalanceHtml(settings, forecast) {
+  const onTheWay = forecast.today.events.some((event) => event.is_on_the_way);
+  const shownNow = onTheWay ? settings.starting_balances.checking_balance : forecast.today.checking_balance;
+  const landsAt = onTheWay ? `<span class="lands-pill" title="After the bills on their way">&#9719; ${formatMoney(forecast.today.checking_balance)}</span>` : "";
+  return `<div class="timeline-balance small">${landsAt}balance <b>${formatMoney(shownNow)}</b></div>`;
+}
+
 function timelineEventHtml(event) {
   const isIncome = event.amount >= 0;
   const estimateTag = event.is_estimate ? " (est.)" : "";
-  return `<div class="timeline-event"><span class="timeline-icon ${isIncome ? "timeline-in" : "timeline-out"}">${isIncome ? "&#8593;" : "&#8595;"}</span>
+  const icon = event.is_on_the_way ? `<span class="timeline-icon timeline-way" aria-label="On its way, not at the bank yet" title="On its way">&#9719;</span>` : `<span class="timeline-icon ${isIncome ? "timeline-in" : "timeline-out"}">${isIncome ? "&#8593;" : "&#8595;"}</span>`;
+  return `<div class="timeline-event${event.is_on_the_way ? " is-on-the-way" : ""}">${icon}
     <span class="timeline-label">${event.label}${estimateTag}${event.card_state ? `<span class="pay-chip">${event.card_state}${event.days_until_close !== undefined ? ` \u00b7 ${event.days_until_close}d` : ""}</span>` : ""}</span><b class="${isIncome ? "positive" : "negative"}">${formatMoney(event.amount)}</b></div>`;
 }
 
@@ -384,7 +402,7 @@ function showCalendar(forecast, settings) {
   dayBlocks.unshift(`<div class="timeline-day"><div class="timeline-date"><span class="small">${todayParts.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" })}</span><b>${todayParts.getUTCDate()}</b><span class="small">${todayParts.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" })}</span></div>
       <div class="timeline-dot"></div>
       ${todayIsQuiet ? `<div class="tile today-hero"><div class="today-eyebrow">Today \u00b7 Checking</div><div class="today-number">${formatMoney(forecast.today.checking_balance)}</div><div class="small">Nothing scheduled today</div></div>`
-        : `<div class="tile timeline-card"><div class="timeline-event"><span class="timeline-label">Today</span></div>${alreadyInBalance}${forecast.today.events.map(timelineEventHtml).join("")}<div class="timeline-balance small">balance <b>${formatMoney(forecast.today.checking_balance)}</b></div></div>`}</div>`);
+        : `<div class="tile timeline-card"><div class="timeline-event"><span class="timeline-label">Today</span></div>${alreadyInBalance}${forecast.today.events.map(timelineEventHtml).join("")}${todayBalanceHtml(settings, forecast)}</div>`}</div>`);
   document.getElementById("calendar-list").innerHTML = `<div class="timeline">${dayBlocks.join("")}</div>`;
 }
 

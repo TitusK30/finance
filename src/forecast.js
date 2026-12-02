@@ -135,7 +135,7 @@ function buildForecast(settings, horizonDays, whatIfPurchases = []) {
   let checkingBalance = settings.starting_balances.checking_balance;
 
   // Today: a card statement due today that the bank still shows as owed has not left checking yet, so it comes out now.
-  const todayBills = unpaidBillsDueToday.map((bill) => ({ label: bill.name, amount: -bill.amount, is_estimate: Boolean(bill.varies) }));
+  const todayBills = unpaidBillsDueToday.map((bill) => ({ label: bill.name, amount: -bill.amount, is_estimate: Boolean(bill.varies), is_on_the_way: true }));
   const todayEvents = [...todayBills, ...(cardPaymentsByDueDate[startDate] || []).map((cardPayment) => ({ label: cardPayment.label, amount: -cardPayment.amount, card_state: cardPayment.isOpen ? "open" : "closed" }))];
   for (const event of todayEvents) checkingBalance = roundToCents(checkingBalance + event.amount);
   const today = { date: startDate, events: todayEvents, checking_balance: checkingBalance };

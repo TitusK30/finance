@@ -3014,3 +3014,23 @@ html[data-style="classic"] .wl2-badge, html[data-style="classic"] .wl2-add { bor
 .route-text b { font-size: 15px; }
 .route-text em { font-style: normal; font-size: 12.5px; color: var(--muted-text); }
 .route-row .retire-use { flex: none; margin: 0; min-height: 34px; padding: 6px 14px; }
+
+/* On-its-way bills on Today and the calmer forecast card */
+.timeline-way { background: rgb(251 191 36 / .14); color: rgb(251 191 36); font-size: 15px; }
+.timeline-event.is-on-the-way .timeline-label, .timeline-event.is-on-the-way b { opacity: .78; }
+.lands-pill { float: left; font-size: 11px; padding: 2px 8px; border-radius: 999px; color: rgb(251 191 36); background: rgb(251 191 36 / .1); }
+.status-good { --fc: 74 222 128; }
+.status-bad { --fc: 248 113 113; }
+.forecast-card { transition: box-shadow .4s ease; }
+.forecast-card[open] { box-shadow: 0 8px 28px rgb(var(--fc) / .08); }
+.forecast-card .status-icon { transition: transform .35s cubic-bezier(.34, 1.56, .64, 1); }
+.forecast-card[open] .status-icon { transform: scale(1.08); }
+.forecast-card .outlook-chevron { transition: transform .38s cubic-bezier(.34, 1.56, .64, 1); }
+.forecast-low { display: grid; gap: 8px; padding: 0 16px 14px; }
+.forecast-card[open] .forecast-low { animation: forecast-fold .4s cubic-bezier(.2, .8, .2, 1) backwards; }
+.forecast-room { display: block; height: 5px; border-radius: 999px; background: rgb(var(--ink) / .08); overflow: hidden; }
+.forecast-room b { display: block; height: 100%; width: calc(var(--room) * 100%); min-width: 6px; border-radius: inherit; background: linear-gradient(90deg, rgb(var(--fc) / .45), rgb(var(--fc))); transform-origin: left; }
+.forecast-card[open] .forecast-room b { animation: forecast-fill .7s .1s cubic-bezier(.2, .8, .2, 1) backwards; }
+@keyframes forecast-fold { from { opacity: 0; transform: translateY(-8px); } }
+@keyframes forecast-fill { from { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .forecast-card * { animation: none !important; transition: none !important; } }
