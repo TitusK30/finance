@@ -403,24 +403,24 @@ body { overflow-x: clip; } /* clip, not hidden: hidden turns body into its own s
 #page-bills .bill-tile .tile-row b:last-child { white-space: nowrap; }
 
 /* Tasks */
-#page-todo .legend { gap: 6px; margin-bottom: 12px; flex-wrap: nowrap; }
+:is(#page-todo, #home-month-calendar) .legend { gap: 6px; margin-bottom: 12px; flex-wrap: nowrap; }
 .legend-pill { display: inline-flex; align-items: center; gap: 5px; background: var(--tile-background); border-radius: 999px; padding: 5px 9px; font-size: 11px; white-space: nowrap; }
-#page-todo .todo-tile { --todo-color: var(--bar-track); display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 14px; padding: 14px 16px 14px 20px; border-left: 0; box-shadow: inset 5px 0 0 var(--todo-color); background-image: linear-gradient(135deg, color-mix(in srgb, var(--todo-color) 13%, transparent), transparent 60%); animation: todo-rise 0.25s ease backwards; transition: opacity 0.3s ease, transform 0.18s ease; }
-#page-todo .todo-overdue, #page-todo .todo-soon { --todo-color: var(--bad); }
-#page-todo .todo-upcoming { --todo-color: var(--warning); }
-#page-todo .todo-later { --todo-color: var(--good); }
-#page-todo .todo-none { --todo-color: #64748b; }
-#page-todo .todo-done { --todo-color: #64748b; opacity: 0.6; }
+:is(#page-todo, #home-month-calendar) .todo-tile { --todo-color: var(--bar-track); display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 14px; padding: 14px 16px 14px 20px; border-left: 0; box-shadow: inset 5px 0 0 var(--todo-color); background-image: linear-gradient(135deg, color-mix(in srgb, var(--todo-color) 13%, transparent), transparent 60%); animation: todo-rise 0.25s ease backwards; transition: opacity 0.3s ease, transform 0.18s ease; }
+:is(#page-todo, #home-month-calendar) .todo-overdue, :is(#page-todo, #home-month-calendar) .todo-soon { --todo-color: var(--bad); }
+:is(#page-todo, #home-month-calendar) .todo-upcoming { --todo-color: var(--warning); }
+:is(#page-todo, #home-month-calendar) .todo-later { --todo-color: var(--good); }
+:is(#page-todo, #home-month-calendar) .todo-none { --todo-color: #64748b; }
+:is(#page-todo, #home-month-calendar) .todo-done { --todo-color: #64748b; opacity: 0.6; }
 @keyframes todo-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-#page-todo .todo-check { width: 34px; height: 34px; border-radius: 50%; margin: 0; padding: 0; display: grid; place-items: center; background: transparent; border: 2px solid var(--todo-color); color: transparent; font-size: 18px; font-weight: 700; transition: background 0.2s ease, color 0.2s ease, transform 0.2s ease; }
-#page-todo .todo-check.is-done, #page-todo .todo-ticking .todo-check { background: var(--good); border-color: var(--good); color: var(--on-accent); transform: scale(1.1); }
-#page-todo .todo-ticking .todo-name { text-decoration: line-through; opacity: 0.6; }
-#page-todo .todo-ticking { opacity: 0.7; }
-#page-todo .todo-name { font-size: 17px; line-height: 1.25; display: block; }
-#page-todo .todo-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
-#page-todo .todo-date { font-size: 13px; color: var(--muted-text); border: 0; text-decoration: none; background: var(--bar-track); border-radius: 999px; padding: 4px 11px; }
-#page-todo .todo-pill { font-size: 12px; font-weight: 600; color: var(--todo-color); background: color-mix(in srgb, var(--todo-color) 16%, transparent); border-radius: 999px; padding: 4px 10px; }
-#page-todo .todo-tile .remove-link { display: none; }
+:is(#page-todo, #home-month-calendar) .todo-check { width: 34px; height: 34px; border-radius: 50%; margin: 0; padding: 0; display: grid; place-items: center; background: transparent; border: 2px solid var(--todo-color); color: transparent; font-size: 18px; font-weight: 700; transition: background 0.2s ease, color 0.2s ease, transform 0.2s ease; }
+:is(#page-todo, #home-month-calendar) .todo-check.is-done, :is(#page-todo, #home-month-calendar) .todo-ticking .todo-check { background: var(--good); border-color: var(--good); color: var(--on-accent); transform: scale(1.1); }
+:is(#page-todo, #home-month-calendar) .todo-ticking .todo-name { text-decoration: line-through; opacity: 0.6; }
+:is(#page-todo, #home-month-calendar) .todo-ticking { opacity: 0.7; }
+:is(#page-todo, #home-month-calendar) .todo-name { font-size: 17px; line-height: 1.25; display: block; }
+:is(#page-todo, #home-month-calendar) .todo-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+:is(#page-todo, #home-month-calendar) .todo-date { font-size: 13px; color: var(--muted-text); border: 0; text-decoration: none; background: var(--bar-track); border-radius: 999px; padding: 4px 11px; }
+:is(#page-todo, #home-month-calendar) .todo-pill { font-size: 12px; font-weight: 600; color: var(--todo-color); background: color-mix(in srgb, var(--todo-color) 16%, transparent); border-radius: 999px; padding: 4px 10px; }
+:is(#page-todo, #home-month-calendar) .todo-tile .remove-link { display: none; }
 /* Set up lists delete by swipe, like everywhere else: the remove control stays in the row (the swipe's Delete presses it) but is hidden. */
 #page-setup [data-setup-remove-card], #page-setup [data-setup-remove-bill], #page-setup [data-setup-remove-subscription], #page-setup [data-setup-remove-override], #page-setup [data-setup-remove-othercard], #page-setup [data-setup-remove-benefit], #page-setup [data-setup-remove-rule] { display: none; }
 #add-todo-button, #add-pto-button { width: 100%; margin: 4px 0 0; padding: 14px; border-radius: 14px; font-size: 16px; }
@@ -1843,52 +1843,52 @@ html[data-mode="light"] .year-card .year-big { color: hsl(var(--card-hue) 60% 38
 .year-dots i.is-on { width: 18px; border-radius: 999px; background: var(--main-text); }
 @keyframes year-pop { from { transform: scale(0.6); opacity: 0; } }
 /* ---- Calendar, redesigned: one card (month, key, chosen day), a one-line task key, calm task rows ---- */
-#page-todo .cal-tile { padding: 16px 14px 14px; }
-#page-todo .cal-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-#page-todo .cal-title { display: grid; justify-items: start; gap: 2px; }
-#page-todo .cal-title b { font-size: 21px; font-weight: 800; letter-spacing: -0.01em; }
-#page-todo .cal-title span { font-size: 12px; color: var(--muted-text); }
-#page-todo .cal-title em { font-style: normal; font-weight: 600; }
-#page-todo .cal-nav { display: flex; align-items: center; gap: 6px; }
-#page-todo .cal-arrow { width: 34px; height: 34px; font-size: 20px; }
-#page-todo .cal-today { position: static; padding: 7px 12px; }
-#page-todo .cal-weekdays { margin: 14px 0 2px; }
-#page-todo .cal-cell { height: 46px; padding-top: 6px; }
-#page-todo .cal-legend { flex-wrap: nowrap; justify-content: center; gap: 14px; margin-top: 8px; padding-top: 0; border-top: 0; font-size: 11px; white-space: nowrap; }
-#page-todo .cal-agenda { margin: 12px -14px -14px; padding: 14px 14px 12px; border-top: 1px solid rgb(var(--ink) / 0.07); background: rgb(var(--ink) / 0.025); }
-#page-todo .tile.cal-tile { overflow: hidden; }
-#page-todo .cal-agenda-head { display: flex; align-items: center; gap: 10px; padding: 0 2px 10px; }
-#page-todo .cal-agenda-head b { font-size: 16px; flex: 1; }
-#page-todo .cal-net { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
-#page-todo .cal-add { margin: 0; padding: 6px 12px; border-radius: 999px; border: 0; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-size: 13px; font-weight: 700; }
-#page-todo .cal-event { padding: 10px 12px; margin-bottom: 6px; border-radius: 14px; box-shadow: none; background: var(--tile-background); }
-#page-todo .cal-event-icon { width: 30px; height: 30px; border-radius: 10px; font-size: 14px; }
-#page-todo .cal-empty { padding: 10px; background: none; font-size: 13px; }
-#page-todo .cal-agenda .todo-row { background: var(--tile-background); border-radius: 14px; margin-bottom: 6px; }
+:is(#page-todo, #home-month-calendar) .cal-tile { padding: 16px 14px 14px; }
+:is(#page-todo, #home-month-calendar) .cal-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+:is(#page-todo, #home-month-calendar) .cal-title { display: grid; justify-items: start; gap: 2px; }
+:is(#page-todo, #home-month-calendar) .cal-title b { font-size: 21px; font-weight: 800; letter-spacing: -0.01em; }
+:is(#page-todo, #home-month-calendar) .cal-title span { font-size: 12px; color: var(--muted-text); }
+:is(#page-todo, #home-month-calendar) .cal-title em { font-style: normal; font-weight: 600; }
+:is(#page-todo, #home-month-calendar) .cal-nav { display: flex; align-items: center; gap: 6px; }
+:is(#page-todo, #home-month-calendar) .cal-arrow { width: 34px; height: 34px; font-size: 20px; }
+:is(#page-todo, #home-month-calendar) .cal-today { position: static; padding: 7px 12px; }
+:is(#page-todo, #home-month-calendar) .cal-weekdays { margin: 14px 0 2px; }
+:is(#page-todo, #home-month-calendar) .cal-cell { height: 46px; padding-top: 6px; }
+:is(#page-todo, #home-month-calendar) .cal-legend { flex-wrap: nowrap; justify-content: center; gap: 14px; margin-top: 8px; padding-top: 0; border-top: 0; font-size: 11px; white-space: nowrap; }
+:is(#page-todo, #home-month-calendar) .cal-agenda { margin: 12px -14px -14px; padding: 14px 14px 12px; border-top: 1px solid rgb(var(--ink) / 0.07); background: rgb(var(--ink) / 0.025); }
+:is(#page-todo, #home-month-calendar) .tile.cal-tile { overflow: hidden; }
+:is(#page-todo, #home-month-calendar) .cal-agenda-head { display: flex; align-items: center; gap: 10px; padding: 0 2px 10px; }
+:is(#page-todo, #home-month-calendar) .cal-agenda-head b { font-size: 16px; flex: 1; }
+:is(#page-todo, #home-month-calendar) .cal-net { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+:is(#page-todo, #home-month-calendar) .cal-add { margin: 0; padding: 6px 12px; border-radius: 999px; border: 0; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-size: 13px; font-weight: 700; }
+:is(#page-todo, #home-month-calendar) .cal-event { padding: 10px 12px; margin-bottom: 6px; border-radius: 14px; box-shadow: none; background: var(--tile-background); }
+:is(#page-todo, #home-month-calendar) .cal-event-icon { width: 30px; height: 30px; border-radius: 10px; font-size: 14px; }
+:is(#page-todo, #home-month-calendar) .cal-empty { padding: 10px; background: none; font-size: 13px; }
+:is(#page-todo, #home-month-calendar) .cal-agenda .todo-row { background: var(--tile-background); border-radius: 14px; margin-bottom: 6px; }
 
-#page-todo div.todo-key { display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 18px 0 4px; white-space: nowrap; }
-#page-todo div.todo-key::-webkit-scrollbar { display: none; }
+:is(#page-todo, #home-month-calendar) div.todo-key { display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 18px 0 4px; white-space: nowrap; }
+:is(#page-todo, #home-month-calendar) div.todo-key::-webkit-scrollbar { display: none; }
 .todo-key-chip { display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 5px 10px; border-radius: 999px; background: rgb(var(--ink) / 0.05); font-size: 12px; color: var(--muted-text); }
 .todo-key-chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--todo-color); }
 .todo-key-chip b { color: var(--main-text); font-variant-numeric: tabular-nums; }
 .todo-key-chip.is-zero { opacity: 0.45; }
-#page-todo .todo-soon, #page-todo .todo-overdue { --todo-color: var(--bad); }
-#page-todo .todo-upcoming { --todo-color: var(--warning); }
-#page-todo .todo-later { --todo-color: var(--good); }
-#page-todo .todo-none, #page-todo .todo-done { --todo-color: #64748b; }
-#page-todo .todo-head { margin-top: 10px; }
+:is(#page-todo, #home-month-calendar) .todo-soon, :is(#page-todo, #home-month-calendar) .todo-overdue { --todo-color: var(--bad); }
+:is(#page-todo, #home-month-calendar) .todo-upcoming { --todo-color: var(--warning); }
+:is(#page-todo, #home-month-calendar) .todo-later { --todo-color: var(--good); }
+:is(#page-todo, #home-month-calendar) .todo-none, :is(#page-todo, #home-month-calendar) .todo-done { --todo-color: #64748b; }
+:is(#page-todo, #home-month-calendar) .todo-head { margin-top: 10px; }
 
-#page-todo .todo-group { border-radius: 18px; background: var(--tile-background); overflow: hidden; margin-bottom: 10px; }
-#page-todo .todo-tile.todo-row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; padding: 12px 14px; margin: 0; border: 0; border-radius: 0; box-shadow: none; background-image: none; background-color: var(--tile-background); animation: todo-rise 0.25s ease backwards; }
-#page-todo .todo-group .todo-row + .todo-row { border-top: 1px solid rgb(var(--ink) / 0.06); }
-#page-todo .todo-row .todo-check { width: 26px; height: 26px; border-width: 2px; font-size: 14px; }
-#page-todo .todo-row .todo-name { font-size: 15px; font-weight: 600; line-height: 1.25; }
-#page-todo .todo-row .todo-body { display: grid; gap: 2px; min-width: 0; }
-#page-todo .todo-row .todo-date { padding: 0; background: none; font-size: 12px; color: var(--muted-text); justify-self: start; }
-#page-todo .todo-when { font-size: 12px; font-weight: 700; color: var(--todo-color); white-space: nowrap; font-variant-numeric: tabular-nums; }
-#page-todo .todo-later .todo-when, #page-todo .todo-none .todo-when { color: var(--muted-text); font-weight: 600; }
-#page-todo .todo-done.todo-row { opacity: 0.55; }
-#page-todo .todo-done-list .todo-tile { opacity: 1; }
+:is(#page-todo, #home-month-calendar) .todo-group { border-radius: 18px; background: var(--tile-background); overflow: hidden; margin-bottom: 10px; }
+:is(#page-todo, #home-month-calendar) .todo-tile.todo-row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; padding: 12px 14px; margin: 0; border: 0; border-radius: 0; box-shadow: none; background-image: none; background-color: var(--tile-background); animation: todo-rise 0.25s ease backwards; }
+:is(#page-todo, #home-month-calendar) .todo-group .todo-row + .todo-row { border-top: 1px solid rgb(var(--ink) / 0.06); }
+:is(#page-todo, #home-month-calendar) .todo-row .todo-check { width: 26px; height: 26px; border-width: 2px; font-size: 14px; }
+:is(#page-todo, #home-month-calendar) .todo-row .todo-name { font-size: 15px; font-weight: 600; line-height: 1.25; }
+:is(#page-todo, #home-month-calendar) .todo-row .todo-body { display: grid; gap: 2px; min-width: 0; }
+:is(#page-todo, #home-month-calendar) .todo-row .todo-date { padding: 0; background: none; font-size: 12px; color: var(--muted-text); justify-self: start; }
+:is(#page-todo, #home-month-calendar) .todo-when { font-size: 12px; font-weight: 700; color: var(--todo-color); white-space: nowrap; font-variant-numeric: tabular-nums; }
+:is(#page-todo, #home-month-calendar) .todo-later .todo-when, :is(#page-todo, #home-month-calendar) .todo-none .todo-when { color: var(--muted-text); font-weight: 600; }
+:is(#page-todo, #home-month-calendar) .todo-done.todo-row { opacity: 0.55; }
+:is(#page-todo, #home-month-calendar) .todo-done-list .todo-tile { opacity: 1; }
 
 .exact-bubble { margin: 0 0 0 6px; padding: 4px 10px; border-radius: 999px; border: 0; background: rgb(var(--ink) / 0.07); color: var(--muted-text); font-size: 12px; font-weight: 600; vertical-align: middle; }
 .tool-chips + .exact-bubble { margin: 8px 0 0; }
@@ -2018,10 +2018,10 @@ html[data-style="classic"] :is(.retire-badge) { width: 10px; height: 10px; borde
 /* Tasks and Goals: a calm count line, a color key that wraps, done tasks folded away, dashed add buttons */
 .todo-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .todo-count { font-size: 13px; font-weight: 600; color: var(--muted-text); }
-#page-todo .todo-key { display: flex; flex-wrap: wrap; gap: 6px; overflow: visible; white-space: normal; margin-bottom: 12px; }
-#page-todo .todo-key .legend-pill { gap: 6px; }
-#page-todo .todo-key .legend-pill b { color: var(--main-text); }
-#page-todo .todo-key .legend-pill.is-zero { opacity: 0.5; }
+:is(#page-todo, #home-month-calendar) .todo-key { display: flex; flex-wrap: wrap; gap: 6px; overflow: visible; white-space: normal; margin-bottom: 12px; }
+:is(#page-todo, #home-month-calendar) .todo-key .legend-pill { gap: 6px; }
+:is(#page-todo, #home-month-calendar) .todo-key .legend-pill b { color: var(--main-text); }
+:is(#page-todo, #home-month-calendar) .todo-key .legend-pill.is-zero { opacity: 0.5; }
 .todo-dot-none { background: #64748b; }
 .todo-empty { text-align: center; padding: 18px; }
 .todo-done-list { margin: 6px 0 4px; }
@@ -2031,8 +2031,8 @@ html[data-style="classic"] :is(.retire-badge) { width: 10px; height: 10px; borde
 .todo-done-list[open] > summary::before { transform: rotate(90deg); }
 .todo-done-list > summary b { padding: 1px 8px; border-radius: 999px; background: rgb(var(--ink) / 0.08); color: var(--main-text); font-size: 12px; }
 .todo-done-list .todo-tile { opacity: 0.7; }
-#page-todo #add-todo-button.add-dashed, #page-goals #add-goal-button.add-dashed { margin-top: 8px; padding: 13px; background: transparent; border: 1px dashed color-mix(in srgb, var(--accent) 55%, transparent); color: var(--accent); font-weight: 600; box-shadow: none; }
-#page-todo #add-todo-button.add-dashed:active, #page-goals #add-goal-button.add-dashed:active { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+:is(#page-todo, #home-month-calendar) #add-todo-button.add-dashed, #page-goals #add-goal-button.add-dashed { margin-top: 8px; padding: 13px; background: transparent; border: 1px dashed color-mix(in srgb, var(--accent) 55%, transparent); color: var(--accent); font-weight: 600; box-shadow: none; }
+:is(#page-todo, #home-month-calendar) #add-todo-button.add-dashed:active, #page-goals #add-goal-button.add-dashed:active { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 #page-goals [data-page-block] + [data-page-block] > h2:first-child, #page-goals [data-page-block] + [data-page-block] > :first-child > h2:first-child { margin-top: 26px; }
 
 /* Known amounts for a month (Bills edit sheet and tiles) */
@@ -2220,8 +2220,8 @@ html[data-style="classic"] :is(.retire-badge) { width: 10px; height: 10px; borde
 .cal-empty { padding: 18px; text-align: center; font-size: 14px; color: var(--muted-text); border-radius: 16px; background: rgb(var(--ink) / 0.03); }
 .cal-add { margin-top: 4px; }
 .cal-hint { text-align: center; margin-top: 8px; opacity: 0.7; }
-#page-todo .todo-key { margin-top: 18px; }
-#page-todo .todo-head h2 { margin: 18px 0 8px; }
+:is(#page-todo, #home-month-calendar) .todo-key { margin-top: 18px; }
+:is(#page-todo, #home-month-calendar) .todo-head h2 { margin: 18px 0 8px; }
 
 /* ===== Card playbook: calmer controls ===== */
 .playbook-tune { margin-top: 10px; border-radius: 14px; background: rgb(var(--ink) / 0.04); }
@@ -2978,3 +2978,39 @@ html[data-style="classic"] .wl2-badge, html[data-style="classic"] .wl2-add { bor
 .ot-list .ot-row { margin-bottom: 6px; padding: 10px 12px; border: 0; border-radius: 14px; background: rgb(var(--ink) / 0.04); box-shadow: inset 3px 0 0 rgb(var(--ink) / 0.12); }
 .ot-list .ot-row.is-ot { box-shadow: inset 3px 0 0 #4ade80; background: color-mix(in srgb, #4ade80 8%, transparent); }
 .pay-next-strip em { font-style: normal; font-size: 12px; color: var(--muted-text); }
+
+/* Add points / Add a benefit: soft tinted pills with a round plus */
+#page-rewards .add-dashed { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 12px; padding: 14px; border: 0; border-radius: 18px; font-size: 15px; font-weight: 600; background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 16%, transparent), color-mix(in srgb, var(--accent) 6%, transparent)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent); transition: transform 0.15s ease, background 0.2s ease; }
+#page-rewards .add-dashed::before { content: "+"; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font-size: 18px; line-height: 1; color: var(--on-accent); background: var(--accent); }
+#page-rewards .add-dashed:active { transform: scale(0.98); }
+#page-rewards .section-line { margin: 26px 0 8px; }
+
+/* Retirement: roomier, easier to touch and read */
+#page-retire .retire-control { padding: 18px 0; }
+#page-retire .retire-head + .retire-control { padding-top: 4px; }
+#page-retire .retire-control-top { font-size: 15px; }
+#page-retire .exact-bubble { padding: 8px 14px; font-size: 12.5px; }
+#page-retire .retire-mode button, #page-retire .retire-per button, #page-retire .retire-chips button { min-height: 36px; padding: 8px 12px; font-size: 13px; border-radius: 10px; }
+#page-retire .retire-readout { margin-top: 2px; font-size: 13.5px; }
+#page-retire .retire-detail { min-height: 58px; }
+#page-retire .retire-head b { font-size: 16px; }
+#page-retire .retire-match { padding: 13px 14px; border-radius: 16px; }
+#page-retire .retire-match em.is-gain { color: #4ade80; }
+
+/* Retirement target: one big number you tap to type */
+.retire-target { display: grid; gap: 4px; justify-items: start; }
+.retire-target > span:first-child { font-size: 13px; font-weight: 600; color: var(--muted-text); }
+#page-retire .retire-target-number { display: inline-flex; align-items: center; gap: 10px; margin: 0; padding: 4px 0; border: 0; background: none; color: var(--retire-color); font-size: 38px; font-weight: 700; letter-spacing: -0.5px; font-variant-numeric: tabular-nums; }
+#page-retire .retire-target-number i { font-style: normal; font-size: 14px; padding: 6px 9px; border-radius: 999px; color: var(--muted-text); background: rgb(var(--ink) / 0.07); }
+.retire-target-sub { font-size: 13px; color: var(--muted-text); }
+.retire-verdict { font-size: 14px; }
+
+/* How to get there: one row per way */
+.retire-route { padding: 14px; }
+.route-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid rgb(var(--ink) / 0.06); }
+.retire-head + .route-row { border-top: 0; }
+.route-icon { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; font-size: 18px; background: color-mix(in srgb, var(--retire-color) 16%, var(--raised-background)); }
+.route-text { flex: 1; display: grid; gap: 2px; min-width: 0; }
+.route-text b { font-size: 15px; }
+.route-text em { font-style: normal; font-size: 12.5px; color: var(--muted-text); }
+.route-row .retire-use { flex: none; margin: 0; min-height: 34px; padding: 6px 14px; }

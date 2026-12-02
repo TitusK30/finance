@@ -112,7 +112,7 @@ function showBalances(settings) {
 }
 
 // ---- Customize Home: the order of the blocks and which are hidden live in settings.home_layout.
-const HOME_BLOCK_NAMES = { outlook: "Left to spend", transfer: "Checking forecast", balances: "Balances", changes: "Since yesterday", score: "Credit score", cards: "Credit cards", calendar: "Next 40 days" }; // this order is the default Home order
+const HOME_BLOCK_NAMES = { outlook: "Left to spend", transfer: "Checking forecast", balances: "Balances", changes: "Since yesterday", score: "Credit score", cards: "Credit cards", monthcal: "Calendar", calendar: "Next 40 days" }; // this order is the default Home order
 // A saved layout ({ order, hidden }) checked against the known blocks; new blocks join at the end.
 function blockLayoutOf(savedLayout, blockNames) {
   const layout = savedLayout || {};
@@ -126,6 +126,11 @@ function homeLayoutOf(settings) {
   // Since yesterday always sits right under Balances.
   layout.order = layout.order.filter((key) => key !== "changes");
   layout.order.splice(layout.order.indexOf("balances") + 1, 0, "changes");
+  // The month calendar is new: a saved Home order without it gets it right under Credit cards.
+  if (!savedOrder.includes("monthcal")) {
+    layout.order = layout.order.filter((key) => key !== "monthcal");
+    layout.order.splice(layout.order.indexOf("cards") + 1, 0, "monthcal");
+  }
   return layout;
 }
 
@@ -137,10 +142,11 @@ function applyHomeLayout(settings) {
     block.hidden = layout.hidden.includes(key);
     container.appendChild(block);
   }
+  showHomeCalendar(settings);
 }
 
 // Icon and color for each Home block in the Customize sheet.
-const HOME_BLOCK_LOOKS = { outlook: ["&#128181;", "#4ade80"], earned: ["&#128176;", "#34d399"], balances: ["&#128176;", "#5aa2ff"], score: ["&#128200;", "#a78bfa"], transfer: ["&#128202;", "#5aa2ff"], changes: ["&#128340;", "#f59e0b"], cards: ["&#128179;", "#fb923c"], calendar: ["&#128467;&#65039;", "#f472b6"] };
+const HOME_BLOCK_LOOKS = { outlook: ["&#128181;", "#4ade80"], earned: ["&#128176;", "#34d399"], balances: ["&#128176;", "#5aa2ff"], score: ["&#128200;", "#a78bfa"], transfer: ["&#128202;", "#5aa2ff"], changes: ["&#128340;", "#f59e0b"], cards: ["&#128179;", "#fb923c"], monthcal: ["&#128197;", "#5aa2ff"], calendar: ["&#128467;&#65039;", "#f472b6"] };
 
 // Customize Home: drag a row by its handle to move it, flip the switch to show or hide it. Changes apply right away.
 function openCustomizeHome() {

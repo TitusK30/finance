@@ -28,16 +28,19 @@ function dateAtAge(birthDate, age) {
 // What goes in each year, from you and from your employer.
 // mode "percent": percent of your yearly salary. mode "amount": amount every "paycheck", "week" or "month".
 // Employer match: matchRate % of what you put in, on up to matchUpTo % of your salary (50% up to 6% is common).
-function retirementYearlyAmounts({ salary, checksPerYear, mode, percent, amount, per, matchRate = 0, matchUpTo = 0 }) {
+function retirementYearlyAmounts({ salary, checksPerYear, mode, percent, amount, per, matchRate = 0, matchUpTo = 0, freeYearly = 0 }) {
   const timesPerYear = { paycheck: checksPerYear, week: 52, month: 12 }[per] || checksPerYear;
   const you = mode === "amount" ? (amount || 0) * timesPerYear : ((salary || 0) * (percent || 0)) / 100;
   const percentOfPay = salary > 0 ? (you / salary) * 100 : null;
   const matchedPercent = percentOfPay === null ? 0 : Math.min(percentOfPay, matchUpTo || 0);
   const match = ((salary || 0) * matchedPercent * (matchRate || 0)) / 10000;
+  // Free company stock: added by work on top, never taken from your paycheck (only present when there is some).
+  const free = Math.max(0, freeYearly || 0);
   return {
-    you: retirementRound(you), match: retirementRound(match), total: retirementRound(you + match),
+    you: retirementRound(you), match: retirementRound(match), total: retirementRound(you + match + free),
     perCheckYou: retirementRound(you / checksPerYear), perCheckMatch: retirementRound(match / checksPerYear),
     percentOfPay: percentOfPay === null ? null : Math.round(percentOfPay * 10) / 10,
+    ...(free > 0 ? { free: retirementRound(free), perCheckFree: retirementRound(free / checksPerYear) } : {}),
   };
 }
 
@@ -70,10 +73,10 @@ function ageReachingGoal({ goal, balance, yearlyIn, returnPercent, currentAge })
 }
 
 // The percent of pay you would need to put in to reach the goal by the retire age (null if over 100%).
-function percentNeededForGoal({ goal, balance, salary, checksPerYear, matchRate, matchUpTo, returnPercent, months }) {
+function percentNeededForGoal({ goal, balance, salary, checksPerYear, matchRate, matchUpTo, returnPercent, months, freeYearly = 0 }) {
   if (!(salary > 0) || !(goal > 0)) return null;
   const endFor = (percent) => {
-    const amounts = retirementYearlyAmounts({ salary, checksPerYear, mode: "percent", percent, matchRate, matchUpTo });
+    const amounts = retirementYearlyAmounts({ salary, checksPerYear, mode: "percent", percent, matchRate, matchUpTo, freeYearly });
     return projectRetirement({ balance, yearlyIn: amounts.total, returnPercent, months }).final;
   };
   if (endFor(0) >= goal) return 0;
@@ -85,6 +88,27 @@ function percentNeededForGoal({ goal, balance, salary, checksPerYear, matchRate,
     if (endFor(middle) >= goal) high = middle; else low = middle;
   }
   return Math.ceil(high * 10) / 10;
+}
+
+// Working backwards from a target: the total that must go into the account each year (you + work + free stock together)
+// to reach the goal in "months" months, and the one-time amount that would do it today instead.
+function yearlyNeededForGoal({ goal, balance, returnPercent, months }) {
+  if (!(goal > 0) || !(months > 0)) return null;
+  if (projectRetirement({ balance, yearlyIn: 0, returnPercent, months }).final >= goal) return 0;
+  let low = 0;
+  let high = goal;
+  for (let step = 0; step < 40; step++) {
+    const middle = (low + high) / 2;
+    if (projectRetirement({ balance, yearlyIn: middle, returnPercent, months }).final >= goal) high = middle; else low = middle;
+  }
+  return Math.ceil(high);
+}
+
+function lumpSumNeededToday({ goal, balance, yearlyIn, returnPercent, months }) {
+  const final = projectRetirement({ balance, yearlyIn, returnPercent, months }).final;
+  if (final >= goal) return 0;
+  const growthFactor = Math.pow(1 + (returnPercent || 0) / 100, months / 12);
+  return Math.ceil((goal - final) / growthFactor);
 }
 
 // ---- Playing with your mix ----
@@ -127,4 +151,4 @@ function pretaxOrRoth({ yearly, taxNowPercent, taxLaterPercent, years, returnPer
   return { traditional, roth, half, winner, difference: retirementRound(Math.abs(traditional - roth)), taxSavedNowEachYear: retirementRound(yearly * taxNowPercent / 100) };
 }
 
-if (typeof module !== "undefined") module.exports = { MIX_BUCKETS, mixOutlook, stocksShareOfHoldings, futureValueOfYearly, pretaxOrRoth, RETIREMENT_WITHDRAW_RATE, ageOn, dateAtAge, retirementYearlyAmounts, projectRetirement, ageReachingGoal, percentNeededForGoal };
+if (typeof module !== "undefined") module.exports = { MIX_BUCKETS, mixOutlook, stocksShareOfHoldings, futureValueOfYearly, pretaxOrRoth, RETIREMENT_WITHDRAW_RATE, ageOn, dateAtAge, retirementYearlyAmounts, projectRetirement, ageReachingGoal, percentNeededForGoal, yearlyNeededForGoal, lumpSumNeededToday };

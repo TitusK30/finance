@@ -55,11 +55,18 @@ function calendarEventsInMonth(settings, yearMonth) {
   return events;
 }
 
-function showCalendarPage(settings) {
-  const page = document.getElementById("page-todo");
+// The day picked on the calendar (today until you tap another).
+function calendarSelectedDay() {
   const today = todayText();
   const yearMonth = calendarMonthOnScreen();
-  const selected = calendarDaySelected && calendarDaySelected.startsWith(yearMonth) ? calendarDaySelected : yearMonth === today.slice(0, 7) ? today : `${yearMonth}-01`;
+  return calendarDaySelected && calendarDaySelected.startsWith(yearMonth) ? calendarDaySelected : yearMonth === today.slice(0, 7) ? today : `${yearMonth}-01`;
+}
+
+// The month card (grid, color key and the picked day's agenda). Used on the Calendar tab and, if shown, on Home.
+function calendarTileHtml(settings) {
+  const today = todayText();
+  const yearMonth = calendarMonthOnScreen();
+  const selected = calendarSelectedDay();
   const events = calendarEventsInMonth(settings, yearMonth);
   const [year, monthNumber] = yearMonth.split("-").map(Number);
   const firstWeekday = new Date(Date.UTC(year, monthNumber - 1, 1)).getUTCDay();
@@ -82,15 +89,26 @@ function showCalendarPage(settings) {
   const dollars = (amount) => "$" + Math.round(amount).toLocaleString("en-US");
   const legend = Object.entries(CALENDAR_KINDS).map(([kind, look]) => `<span><i style="--dot:${look.color}"></i>${look.label}</span>`).join("");
   page.dataset.calendar = "yes";
-  page.innerHTML = `<div data-page-block="calendar"><div class="tile cal-tile">
+  return `<div class="tile cal-tile">
       <div class="cal-head">
         <div class="cal-title"><b>${monthLabel(yearMonth)}</b><span>${payTotal ? `<em class="positive">+${dollars(payTotal)}</em> pay` : ""}${payTotal && billTotal ? " &middot; " : ""}${billTotal ? `${dollars(billTotal)} bills` : ""}</span></div>
         <div class="cal-nav">${yearMonth !== today.slice(0, 7) || selected !== today ? `<button class="cal-today" data-cal-today>Today</button>` : ""}<button class="cal-arrow" data-cal-shift="-1" aria-label="Previous month">&#8249;</button><button class="cal-arrow" data-cal-shift="1" aria-label="Next month">&#8250;</button></div></div>
       <div class="cal-weekdays">${["S", "M", "T", "W", "T", "F", "S"].map((letter) => `<span>${letter}</span>`).join("")}</div>
       <div class="cal-grid" id="cal-grid">${cells.join("")}</div>
       <div class="cal-legend">${legend}</div>
-      ${calendarAgendaHtml(settings, selected, events[selected] || [])}</div></div>
-    ${todoListBlocksHtml(settings, selected)}`;
+      ${calendarAgendaHtml(settings, selected, events[selected] || [])}</div>`;
+}
+
+function showCalendarPage(settings) {
+  document.getElementById("page-todo").innerHTML = `<div data-page-block="calendar">${calendarTileHtml(settings)}</div>${todoListBlocksHtml(settings, calendarSelectedDay())}`;
+  showHomeCalendar(settings);
+}
+
+// The optional Home block: the same month card, skipped while the block is hidden.
+function showHomeCalendar(settings) {
+  const box = document.getElementById("home-month-calendar");
+  if (!box) return;
+  box.innerHTML = homeLayoutOf(settings).hidden.includes("monthcal") ? "" : calendarTileHtml(settings);
 }
 
 // Everything on the picked day: pay first, then bills and card payments, then tasks; + Add task for that day.
@@ -127,7 +145,7 @@ function addTaskWithSheet(dueDate) {
 }
 
 document.addEventListener("click", (event) => {
-  if (!event.target.closest("#page-todo")) return;
+  if (!event.target.closest("#page-todo, #home-month-calendar")) return;
   const dayButton = event.target.closest("[data-cal-day]");
   const shiftButton = event.target.closest("[data-cal-shift]");
   const addButton = event.target.closest("[data-add-task]");
@@ -144,8 +162,7 @@ function changeCalendarMonth(step) {
   if (calendarMonthShown === todayText().slice(0, 7)) calendarMonthShown = null;
   calendarDaySelected = null;
   showCalendarPage(loadSettings());
-  const grid = document.getElementById("cal-grid");
-  if (grid) grid.classList.add(step > 0 ? "slide-from-right" : "slide-from-left");
+  for (const grid of document.querySelectorAll(".cal-grid")) grid.classList.add(step > 0 ? "slide-from-right" : "slide-from-left");
 }
 
 // Swipe the grid sideways to change months (the menu's edge swipe still works from the very left edge).

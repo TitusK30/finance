@@ -189,8 +189,8 @@ function showRewardsPage(settings) {
   const placeOf = (tileHtml) => { const place = pointsOrder.indexOf(tileHtml.match(/data-order-key="([^"]*)"/)[1]); return place < 0 ? pointsOrder.length : place; };
   const orderedPointTiles = [...pointTiles.split("\n<!--tile-->"), ...otherPointTiles.split("\n<!--tile-->")].filter(Boolean)
     .map((tileHtml, position) => ({ tileHtml, place: placeOf(tileHtml), position })).sort((first, second) => first.place - second.place || first.position - second.position).map((entry) => entry.tileHtml).join("");
-  document.getElementById("page-rewards").innerHTML = `<h2>Points</h2><div class="points-list">${orderedPointTiles}</div>${orderedPointTiles ? `<div class="small benefit-hint">Hold to change, hold and drag to move, swipe to delete.</div>` : ""}<button id="add-points-button" class="add-dashed">+ Add points</button>${showPointsButton}<h2>Card benefits</h2><div class="benefit-list">${benefitTiles}</div>${benefitTiles ? `<div class="small benefit-hint">Hold to change, hold and drag to move, swipe to delete.</div>` : ""}
-    <button id="add-benefit-button" class="add-dashed">+ Add a benefit</button>`;
+  document.getElementById("page-rewards").innerHTML = `<h2>Points</h2><div class="points-list">${orderedPointTiles}</div><button id="add-points-button" class="add-dashed">Add points</button>${showPointsButton}<div class="section-line"></div><h2>Card benefits</h2><div class="benefit-list">${benefitTiles}</div>
+    <button id="add-benefit-button" class="add-dashed">Add a benefit</button>`;
 }
 
 function expiryText(expiresMonth, settings) {

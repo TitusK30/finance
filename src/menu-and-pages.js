@@ -203,8 +203,8 @@ const PAGE_BLOCKS = {
     looks: { goals: ["&#127919;", "#4ade80"], money: ["&#128176;", "#fbbf24"], bydate: ["&#127937;", "#5aa2ff"], setamount: ["&#128184;", "#a78bfa"], canbuy: ["&#128161;", "#5aa2ff"], saveup: ["&#128055;", "#2dd4bf"], wishlist: ["&#127873;", "#f472b6"] } },
   hsa: { holder: "page-hsa", names: { balance: "Balance and numbers", projection: "Projected balance", money: "Money coming and going" },
     looks: { balance: ["&#129657;", "#ff6b6b"], projection: ["&#128200;", "#7fe3bb"], money: ["&#128176;", "#fbbf24"] } },
-  retire: { holder: "page-retire", names: { now: "Balance and retirement amount", holdings: "What you own", tools: "Mix and Roth tools", chart: "How it grows", plan: "Play with it", numbers: "Paycheck, year, growth", goal: "Your goal", details: "About you" },
-    looks: { now: ["&#127749;", "#fb923c"], holdings: ["&#128202;", "#5aa2ff"], tools: ["&#127898;&#65039;", "#a78bfa"], chart: ["&#128200;", "#7fe3bb"], plan: ["&#127898;&#65039;", "#a78bfa"], numbers: ["&#128176;", "#4ade80"], goal: ["&#127937;", "#fbbf24"], details: ["&#128100;", "#5aa2ff"] } },
+  retire: { holder: "page-retire", names: { now: "Balance and retirement amount", goal: "Your target", route: "How to get there", chart: "How it grows", plan: "Play with it", numbers: "Paycheck, year, growth", holdings: "What you own", tools: "Mix and Roth tools", details: "About you" },
+    looks: { now: ["&#127749;", "#fb923c"], holdings: ["&#128202;", "#5aa2ff"], tools: ["&#127898;&#65039;", "#a78bfa"], chart: ["&#128200;", "#7fe3bb"], plan: ["&#127898;&#65039;", "#a78bfa"], numbers: ["&#128176;", "#4ade80"], goal: ["&#127937;", "#fbbf24"], route: ["&#129517;", "#4ade80"], details: ["&#128100;", "#5aa2ff"] } },
 };
 
 function pageLayoutOf(settings, pageKey) {

@@ -32,13 +32,17 @@ function retirementPicture(settings) {
   const retireAge = currentAge === null ? null : Math.max(Math.ceil(currentAge), plan.retire_age);
   const months = currentAge === null ? plan.retire_in_years * 12 : Math.max(0, Math.round((retireAge - currentAge) * 12));
   const retireDate = currentAge === null ? addMonthsToDate(today, months) : dateAtAge(retirement.birth_date, retireAge);
-  const amounts = retirementYearlyAmounts({ salary: salary.amount, checksPerYear, mode: plan.mode, percent: plan.percent, amount: plan.amount, per: plan.per, matchRate: retirement.match_rate || 0, matchUpTo: retirement.match_up_to || 0 });
+  const freeYearly = (retirement.free_stock_per_paycheck || 0) * checksPerYear;
+  const amounts = retirementYearlyAmounts({ salary: salary.amount, freeYearly, checksPerYear, mode: plan.mode, percent: plan.percent, amount: plan.amount, per: plan.per, matchRate: retirement.match_rate || 0, matchUpTo: retirement.match_up_to || 0 });
   const balance = retirement.balance || 0;
   const projection = projectRetirement({ balance, yearlyIn: amounts.total, returnPercent: plan.return_percent, months });
-  const goal = salary.amount ? Math.round((salary.amount * plan.goal_share) / 100 / RETIREMENT_WITHDRAW_RATE) : plan.goal_amount;
+  // The target is a number you type, or (until you type one) enough to pay a share of your pay.
+  const goal = salary.amount && plan.goal_source !== "amount" ? Math.round((salary.amount * plan.goal_share) / 100 / RETIREMENT_WITHDRAW_RATE) : plan.goal_amount;
   const goalAge = ageReachingGoal({ goal, balance, yearlyIn: amounts.total, returnPercent: plan.return_percent, currentAge: currentAge === null ? 0 : currentAge });
-  const percentNeeded = percentNeededForGoal({ goal, balance, salary: salary.amount, checksPerYear, matchRate: retirement.match_rate || 0, matchUpTo: retirement.match_up_to || 0, returnPercent: plan.return_percent, months });
-  return { retirement, plan, salary, checksPerYear, frequency: (settings.paycheck || {}).frequency || "weekly", currentAge, retireAge, months, retireDate, amounts, balance, projection, goal, goalAge, percentNeeded };
+  const percentNeeded = percentNeededForGoal({ goal, balance, salary: salary.amount, checksPerYear, matchRate: retirement.match_rate || 0, matchUpTo: retirement.match_up_to || 0, returnPercent: plan.return_percent, months, freeYearly });
+  const yearlyNeeded = yearlyNeededForGoal({ goal, balance, returnPercent: plan.return_percent, months });
+  const lumpSum = lumpSumNeededToday({ goal, balance, yearlyIn: amounts.total, returnPercent: plan.return_percent, months });
+  return { yearlyNeeded, lumpSum, freeYearly, retirement, plan, salary, checksPerYear, frequency: (settings.paycheck || {}).frequency || "weekly", currentAge, retireAge, months, retireDate, amounts, balance, projection, goal, goalAge, percentNeeded };
 }
 
 function addMonthsToDate(dateText, months) {
@@ -69,7 +73,7 @@ function retireNowHtml(picture) {
     <div class="huge-number">${retirement.linked ? formatMoney(picture.balance) : editableNumber("retirement.balance", "Retirement balance", retirement.balance, true)}</div>
     <div class="retire-arrow"><span>Today</span><i></i><span>At retirement</span></div>
     <div class="retire-then"><b>${retireDollars(projection.final)}</b><em>${retireWhenText(picture)}</em></div>
-    <div class="small">About ${retireDollars((projection.final * RETIREMENT_WITHDRAW_RATE) / 12)} a month to live on (the 4% rule)</div></div>`;
+    <div class="small">About ${retireDollars((projection.final * RETIREMENT_WITHDRAW_RATE) / 12)} a month to live on</div></div>`;
 }
 
 function retireChartHtml(picture) {
@@ -85,7 +89,7 @@ function retireChartHtml(picture) {
   const startLabel = currentAge === null ? "Now" : `Age ${Math.floor(currentAge)}`;
   const endLabel = currentAge === null ? `${Math.round(picture.months / 12)} yrs` : `Age ${picture.retireAge}`;
   const putInShare = projection.final > 0 ? Math.max(0, Math.min(100, (projection.putIn / projection.final) * 100)) : 100;
-  return `<div class="tile retire-chart"><div class="retire-head"><b>How it grows</b><span class="small">${goal ? "dashed line = your goal" : ""}</span></div>
+  return `<div class="tile retire-chart"><div class="retire-head"><b>How it grows</b></div>
     <svg viewBox="-4 -10 ${width + 8} ${height + 14}" preserveAspectRatio="none" class="retire-svg">
       <defs><linearGradient id="retire-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--retire-color)" stop-opacity="0.4"/><stop offset="1" stop-color="var(--retire-color)" stop-opacity="0"/></linearGradient></defs>
       <polygon points="0,${height} ${line} ${width},${height}" fill="url(#retire-fill)"/>
@@ -103,7 +107,7 @@ function retirePlanHtml(picture) {
     ? `<input type="range" min="5" max="45" step="1" value="${plan.retire_in_years}" data-retire-slider="retire_in_years">`
     : `<input type="range" min="${Math.max(40, Math.ceil(picture.currentAge))}" max="75" step="1" value="${picture.retireAge}" data-retire-slider="retire_age">`;
   const perChips = [["paycheck", "a paycheck"], ["week", "a week"], ["month", "a month"]].map(([value, label]) => `<button class="${plan.per === value ? "is-on" : ""}" data-retire-per="${value}">${label}</button>`).join("");
-  return `<div class="tile retire-plan"><div class="retire-head"><b>Play with it</b><span class="small">updates as you slide</span></div>
+  return `<div class="tile retire-plan"><div class="retire-head"><b>Play with it</b></div>
     <div class="retire-control"><div class="retire-control-top"><span>You put in${plan.mode === "percent" && picture.salary.amount ? ` ${exactBubbleHtml("percent")}` : ""}</span><span class="retire-mode"><button class="${plan.mode === "percent" ? "is-on" : ""}" data-retire-mode="percent">% of pay</button><button class="${plan.mode === "amount" ? "is-on" : ""}" data-retire-mode="amount">$ amount</button></span></div>
       ${plan.mode === "percent"
         ? `<input type="range" min="0" max="25" step="0.5" value="${plan.percent}" data-retire-slider="percent"${picture.salary.amount ? "" : " disabled"}>`
@@ -142,6 +146,17 @@ function typeRetireExact(key) {
 
 // What work adds. Always visible, so the match is never forgotten, and it says when part of the match is left on the table.
 function retireMatchHtml(picture) {
+  return retireMatchOnlyHtml(picture) + retireFreeStockHtml(picture);
+}
+
+// Free company stock work adds each paycheck on top (not taken from your pay).
+function retireFreeStockHtml(picture) {
+  const { retirement, amounts } = picture;
+  if (!(retirement.free_stock_per_paycheck > 0)) return `<button class="retire-match is-empty" data-retire-edit="freestock">&#127775; <span>Does work give you free company stock? <b>Add it</b></span></button>`;
+  return `<button class="retire-match" data-retire-edit="freestock">&#127775; <span>Free company stock <b>${formatMoney(retirement.free_stock_per_paycheck)}</b> a paycheck \u00b7 <b>${retireDollars(amounts.free || 0)}</b> a year<em class="is-gain">Added by work, not taken from your pay</em></span></button>`;
+}
+
+function retireMatchOnlyHtml(picture) {
   const { retirement, amounts, salary, checksPerYear } = picture;
   if (!retirement.match_rate) return `<button class="retire-match is-empty" data-retire-edit="match">&#127873; <span>Does work match what you put in? <b>Add it</b></span></button>`;
   const fullMatch = salary.amount > 0 ? retirementYearlyAmounts({ salary: salary.amount, checksPerYear, mode: "percent", percent: retirement.match_up_to, matchRate: retirement.match_rate, matchUpTo: retirement.match_up_to }).match : 0;
@@ -164,43 +179,69 @@ function retireReadouts(picture) {
 function retireNumbersHtml(picture) {
   const { amounts, projection } = picture;
   return `<div class="retire-stats">
-    <div><span>Each paycheck</span><b>${formatMoney(amounts.perCheckYou + amounts.perCheckMatch)}</b><em>${amounts.match > 0 ? `you ${formatMoney(amounts.perCheckYou)} + work ${formatMoney(amounts.perCheckMatch)}` : "from you"}</em></div>
+    <div><span>Each paycheck</span><b>${formatMoney(amounts.perCheckYou + amounts.perCheckMatch + (amounts.perCheckFree || 0))}</b><em>${amounts.match > 0 || amounts.free ? `you ${formatMoney(amounts.perCheckYou)}${amounts.match > 0 ? ` + match ${formatMoney(amounts.perCheckMatch)}` : ""}${amounts.free ? ` + stock ${formatMoney(amounts.perCheckFree)}` : ""}` : "from you"}</em></div>
     <div><span>Each year</span><b>${retireDollars(amounts.total)}</b><em>${picture.checksPerYear} paychecks</em></div>
     <div><span>Growth earned</span><b class="positive">${retireShort(Math.max(0, projection.growth))}</b><em>on ${retireShort(projection.putIn)} put in</em></div></div>`;
 }
 
 function retireGoalHtml(picture) {
-  const { goal, projection, goalAge, percentNeeded, salary, plan } = picture;
+  const { goal, projection, salary, plan } = picture;
   if (!goal) return "";
   const share = Math.min(100, (projection.final / goal) * 100);
   const onTrack = projection.final >= goal;
-  const goalWhen = goalAge === null ? "not by age 100 at this pace" : picture.currentAge === null ? `in ${Math.round(goalAge * 10) / 10} years` : `at age ${Math.floor(goalAge)} · ${monthAndYear(dateAtAge(picture.retirement.birth_date, goalAge))}`;
-  const shareChips = [60, 80, 100].map((value) => `<button class="${plan.goal_share === value ? "is-on" : ""}" data-retire-goal-share="${value}">${value}% of pay</button>`).join("");
-  return `<div class="tile retire-goal${onTrack ? " is-on-track" : ""}"><div class="retire-head"><b>Your goal</b><b>${retireShort(goal)}</b></div>
-    <div class="small">${salary.amount ? `Enough to pay you ${retireDollars((salary.amount * plan.goal_share) / 100)} a year (${plan.goal_share}% of your pay) at 4% a year` : "Tap to set your goal amount"}</div>
-    ${salary.amount ? `<div class="retire-chips">${shareChips}</div>` : `<button class="retire-link" data-retire-edit="goal">Set goal amount</button>`}
+  const typedGoal = plan.goal_source === "amount" || !salary.amount;
+  const shareChips = salary.amount ? [60, 80, 100].map((value) => `<button class="${!typedGoal && plan.goal_share === value ? "is-on" : ""}" data-retire-goal-share="${value}">${value}% of pay</button>`).join("") : "";
+  return `<div class="tile retire-goal${onTrack ? " is-on-track" : ""}"><div class="retire-target"><span>I want to have</span>
+    <button class="retire-target-number" data-retire-edit="goal">${retireDollars(goal)}<i>&#9998;</i></button>
+    <span class="retire-target-sub">by ${retireWhenText(picture)} \u00b7 about ${retireDollars((goal * RETIREMENT_WITHDRAW_RATE) / 12)} a month</span></div>
+    <div class="retire-chips">${shareChips}<button class="${typedGoal ? "is-on" : ""}" data-retire-edit="goal">Type a number</button></div>
     <div class="retire-goal-bar"><i style="width:${share}%"></i></div>
-    <div class="retire-goal-lines">
-      <div>${onTrack ? "&#9989; <b>On track</b>" : `&#9888;&#65039; <b>Short ${retireShort(goal - projection.final)}</b>`} at ${retireWhenText(picture)}</div>
-      <div>&#127937; At this pace you reach it <b>${goalWhen}</b></div>
-      ${percentNeeded !== null && !onTrack ? `<div>&#128161; To reach it on time, put in <b>${percentNeeded}%</b> of pay <button class="retire-use" data-retire-use-percent="${percentNeeded}">Use ${percentNeeded}%</button></div>` : ""}
-    </div></div>`;
+    <div class="retire-verdict">${onTrack ? `&#9989; <b>On track</b> \u00b7 you'd have ${retireShort(projection.final)}` : `&#9888;&#65039; <b>Short ${retireShort(goal - projection.final)}</b> \u00b7 you'd have ${retireShort(projection.final)}`}</div></div>`;
+}
+
+// Working backwards from the target: what to do to get there, one clear way per row.
+function retireRouteHtml(picture) {
+  const { goal, projection, goalAge, percentNeeded, salary, plan, yearlyNeeded, lumpSum, amounts, checksPerYear, retirement } = picture;
+  if (!goal) return "";
+  const onTrack = projection.final >= goal;
+  const row = (icon, title, detail, button = "") => `<div class="route-row"><span class="route-icon">${icon}</span><span class="route-text"><b>${title}</b><em>${detail}</em></span>${button}</div>`;
+  const workAdds = amounts.match + (amounts.free || 0);
+  const perCheckAll = formatMoney((yearlyNeeded || 0) / checksPerYear);
+  const rows = [];
+  if (onTrack) {
+    rows.push(row("&#127881;", "Keep going as you are", `Your plan reaches ${retireShort(projection.final)}, ${retireShort(projection.final - goal)} above your target`));
+  } else {
+    rows.push(row("&#128176;", `Put in ${percentNeeded !== null ? `${percentNeeded}% of pay` : `${retireDollars(yearlyNeeded)} a year in all`}`,
+      percentNeeded !== null
+        ? `${formatMoney((salary.amount * percentNeeded) / 100 / checksPerYear)} a paycheck from you${workAdds > 0 ? `, plus ${retireDollars(workAdds)} a year from work` : ""}`
+        : `About ${perCheckAll} a paycheck from every source together`,
+      percentNeeded !== null ? `<button class="retire-use" data-retire-use-percent="${percentNeeded}">Use</button>` : ""));
+    if (goalAge !== null) {
+      const useAge = picture.currentAge === null ? `data-retire-use-years="${Math.ceil(goalAge)}"` : `data-retire-use-age="${Math.ceil(goalAge)}"`;
+      rows.push(row("&#128197;", picture.currentAge === null ? `Or retire in ${Math.round(goalAge * 10) / 10} years` : `Or retire at ${Math.ceil(goalAge)}`, "Keep putting in what you do now", `<button class="retire-use" ${useAge}>Use</button>`));
+    }
+    rows.push(row("&#127873;", `Or add ${retireDollars(lumpSum)} today`, "One lump sum now, then change nothing else"));
+  }
+  rows.push(row("&#127970;", workAdds > 0 ? `Work already adds ${retireDollars(workAdds)} a year` : "Work adds nothing yet",
+    workAdds > 0 ? `${amounts.match > 0 ? `match ${retireDollars(amounts.match)}` : ""}${amounts.match > 0 && amounts.free ? " + " : ""}${amounts.free ? `free stock ${retireDollars(amounts.free)}` : ""}, none of it from your pay` : "Add your match or free company stock under About you"));
+  return `<div class="tile retire-route"><div class="retire-head"><b>How to get to ${retireShort(goal)}</b></div>${rows.join("")}</div>`;
 }
 
 function retireDetailsHtml(picture) {
   const { retirement, salary, checksPerYear } = picture;
   const frequency = RETIRE_FREQUENCY_NAMES[picture.frequency] || picture.frequency;
   const row = (key, label, value, note) => `<button class="retire-detail" data-retire-edit="${key}"><span><b>${label}</b><em>${note}</em></span><span>${value}</span><span class="retire-chevron">&#8250;</span></button>`;
-  return `<div class="tile retire-details"><div class="retire-head"><b>About you</b><span class="small">tap to change</span></div>
+  return `<div class="tile retire-details"><div class="retire-head"><b>About you</b></div>
     ${row("salary", "Salary", salary.amount ? retireDollars(salary.amount) + "/yr" : "Add", salary.from === "hourly" ? "from your hourly rate" : salary.from === "typed" ? "before taxes" : "before taxes, for % of pay")}
     ${row("birthday", "Birthday", retirement.birth_date ? `age ${Math.floor(picture.currentAge)}` : "Add", "for your ages and dates")}
+    ${row("freestock", "Free company stock", retirement.free_stock_per_paycheck > 0 ? `${formatMoney(retirement.free_stock_per_paycheck)} a paycheck` : "None", "added by work, not from your pay")}
     ${row("match", "Employer match", retirement.match_rate ? `${retirement.match_rate}% up to ${retirement.match_up_to}%` : "None", "free money from work")}
     <div class="retire-detail is-fixed"><span><b>Paid</b><em>from Set up</em></span><span>${frequency} · ${checksPerYear}/yr</span></div></div>
     <div class="small retire-note">Estimates only: real growth goes up and down, and this is not financial advice.</div>`;
 }
 
 function retireBlocks(picture) {
-  return { now: retireNowHtml(picture), holdings: holdingsBlockHtml(), tools: retireToolsHtml(), chart: retireChartHtml(picture), plan: retirePlanHtml(picture), numbers: retireNumbersHtml(picture), goal: retireGoalHtml(picture), details: retireDetailsHtml(picture) };
+  return { now: retireNowHtml(picture), holdings: holdingsBlockHtml(), tools: retireToolsHtml(), chart: retireChartHtml(picture), plan: retirePlanHtml(picture), numbers: retireNumbersHtml(picture), goal: retireGoalHtml(picture), route: retireRouteHtml(picture), details: retireDetailsHtml(picture) };
 }
 
 function showRetirementPage(settings) {
@@ -222,7 +263,7 @@ function fillRetireReadouts(picture) {
 function redrawRetirementLive() {
   const picture = retirementPicture(loadSettings());
   const blocks = retireBlocks(picture);
-  for (const key of ["now", "chart", "numbers", "goal"]) { const box = document.querySelector(`[data-retire-block="${key}"]`); if (box) box.innerHTML = blocks[key]; }
+  for (const key of ["now", "chart", "numbers", "goal", "route"]) { const box = document.querySelector(`[data-retire-block="${key}"]`); if (box) box.innerHTML = blocks[key]; }
   fillRetireReadouts(picture);
 }
 
@@ -257,11 +298,15 @@ document.addEventListener("click", (event) => {
   const per = event.target.closest("[data-retire-per]");
   const goalShare = event.target.closest("[data-retire-goal-share]");
   const usePercent = event.target.closest("[data-retire-use-percent]");
+  const useAge = event.target.closest("[data-retire-use-age]");
+  const useYears = event.target.closest("[data-retire-use-years]");
   const edit = event.target.closest("[data-retire-edit]");
   if (mode) return saveRetirementPlan({ mode: mode.dataset.retireMode }, mode.dataset.retireMode === "percent" ? "Putting in a % of pay." : "Putting in a set dollar amount.");
   if (per) return saveRetirementPlan({ per: per.dataset.retirePer }, `Amount is now ${per.textContent}.`);
-  if (goalShare) return saveRetirementPlan({ goal_share: Number(goalShare.dataset.retireGoalShare) }, `Goal: ${goalShare.dataset.retireGoalShare}% of your pay each year.`);
+  if (goalShare) return saveRetirementPlan({ goal_share: Number(goalShare.dataset.retireGoalShare), goal_source: "share" }, `Goal: ${goalShare.dataset.retireGoalShare}% of your pay each year.`);
   if (usePercent) return saveRetirementPlan({ mode: "percent", percent: Math.min(25, Math.ceil(Number(usePercent.dataset.retireUsePercent) * 2) / 2) }, `Putting in ${usePercent.dataset.retireUsePercent}% of pay.`);
+  if (useAge) return saveRetirementPlan({ retire_age: Math.min(75, Number(useAge.dataset.retireUseAge)) }, `Retiring at ${Math.min(75, Number(useAge.dataset.retireUseAge))}.`);
+  if (useYears) return saveRetirementPlan({ retire_in_years: Math.min(45, Number(useYears.dataset.retireUseYears)) }, `Retiring in ${Math.min(45, Number(useYears.dataset.retireUseYears))} years.`);
   if (edit) editRetirementDetail(edit.dataset.retireEdit);
   const exact = event.target.closest("[data-retire-exact]");
   if (exact) typeRetireExact(exact.dataset.retireExact);
@@ -280,8 +325,10 @@ function editRetirementDetail(kind) {
         { id: "rate", label: "Work adds this % of what you put in (100 = dollar for dollar, 0 = none)", value: retirement.match_rate || 0, type: "number" },
         { id: "upto", label: "On up to this % of your pay", value: retirement.match_up_to || 0, type: "number" }],
       save: (values) => { retirement.match_rate = Math.max(0, Number(values.rate) || 0); retirement.match_up_to = Math.max(0, Number(values.upto) || 0); }, done: "Employer match saved." },
-    goal: { title: "Goal amount", icon: "&#127937;", fields: [{ id: "goal", label: "How much you want saved by retirement ($)", value: retirementPlanOf(settings).goal_amount, isMoney: true }],
-      save: (values) => { if (!(values.goal > 0)) return "Type an amount."; retirement.plan = { ...retirementPlanOf(settings), goal_amount: Math.round(values.goal) }; }, done: "Goal saved." },
+    freestock: { title: "Free company stock", icon: "&#127775;", fields: [{ id: "stock", label: "Free stock work adds each paycheck ($). It does not come out of your pay", value: retirement.free_stock_per_paycheck || "", isMoney: true }],
+      save: (values) => { retirement.free_stock_per_paycheck = values.stock > 0 ? Math.round(values.stock * 100) / 100 : 0; }, done: "Free company stock saved." },
+    goal: { title: "Your target", icon: "&#127937;", fields: [{ id: "goal", label: "How much you want to have at retirement ($)", value: retirementPlanOf(settings).goal_amount, isMoney: true }],
+      save: (values) => { if (!(values.goal > 0)) return "Type an amount."; retirement.plan = { ...retirementPlanOf(settings), goal_amount: Math.round(values.goal), goal_source: "amount" }; }, done: "Goal saved." },
   };
   const editor = editors[kind];
   if (!editor) return;
