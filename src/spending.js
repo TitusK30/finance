@@ -504,6 +504,32 @@ function pendingAmountOnCard(card) {
   return roundCents(card.balances_by_statement.reduce((sum, statement) => sum + (statement.pending_amount || 0), 0));
 }
 
+// The bank reports a new statement a day or two after it closes. Until then everything sits in Open.
+// This guesses the split for those days: charges dated on or before the close day are Closed, later ones stay Open.
+// Returns null when no guess is needed (the bank already shows a closed statement, no recent close day, nothing to move).
+const ESTIMATE_MAX_DAYS_AFTER_CLOSE = 5;
+function estimatedStatementSplit(card, store, accountId, todayDateText) {
+  const hasClosedStatement = card.balances_by_statement.some((statement) => !statement.still_accumulating);
+  const openStatement = card.balances_by_statement.find((statement) => statement.still_accumulating);
+  if (hasClosedStatement || !openStatement || !accountId || !card.statement_close_day) return null;
+  const [todayYear, todayMonth, todayDay] = todayDateText.split("-").map(Number);
+  let lastCloseDate = null;
+  for (let daysBack = 0; daysBack <= 31 && !lastCloseDate; daysBack++) {
+    const day = new Date(Date.UTC(todayYear, todayMonth - 1, todayDay - daysBack));
+    const lastDayOfThatMonth = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth() + 1, 0)).getUTCDate();
+    if (day.getUTCDate() === Math.min(card.statement_close_day, lastDayOfThatMonth)) lastCloseDate = day.toISOString().slice(0, 10);
+  }
+  const daysSinceClose = lastCloseDate ? Math.round((new Date(todayDateText) - new Date(lastCloseDate)) / 86400000) : 0;
+  if (daysSinceClose < 1 || daysSinceClose > ESTIMATE_MAX_DAYS_AFTER_CLOSE) return null;
+  const chargedAfterClose = roundCents(Object.values(store.transactions)
+    .filter((charge) => charge.account_id === accountId && charge.date > lastCloseDate && charge.amount > 0)
+    .reduce((sum, charge) => sum + charge.amount, 0));
+  const openAmount = roundCents(Math.min(openStatement.amount, chargedAfterClose));
+  const closedAmount = roundCents(openStatement.amount - openAmount);
+  if (closedAmount < 0.005) return null;
+  return { closedAmount, openAmount, closeDate: lastCloseDate };
+}
+
 // A replaced card (lost or stolen) comes back from the bank as a new account with new last digits, and the bank
 // often copies the old card's recent charges onto it. Move the old card's charges onto the new account and drop
 // the copies, so nothing shows twice and the card's history stays in one place.
@@ -524,4 +550,4 @@ function mergeReplacedCardAccount(store, oldMask, newMask) {
   return updated;
 }
 
-if (typeof module !== "undefined") module.exports = { setChargeFlags, chargeFlagOf, paybackShareOf, purchaseDateOf, merchantKeyOf, linkRefunds, possibleDuplicates, savedFor, isInterest, isPaycheckSized, mergeReplacedCardAccount, isRefund, refundsInMonth, payDeposits, setChargeSplits, chargeParts, setChargeNotes, chargeNoteOf, tagsFromText, setSavingsAccountWords, isCardPayment, isSavingsMove, isMoneyMovedNotSpent, savingsMovesInMonth, plainMerchantText, setTransactionCategories, categoryDisplayName, spendingCategoryChoices, expectedPaychecks, paydayDepositMatches, paidEarlyPaydays, setMerchantRules, mergeHistoryBackup, transfersInMonth, earnedInMonth, usualPayDeposit, categoryOf, pendingAmountOnCard, emptyTransactionStore, applyTransactionChanges, spendingCharges, monthsWithSpending, monthlyBreakdown, monthComparison, previousYearMonth, pendingCharges, pendingTotalsByAccount, accountIdForCard, pendingChargesForCard, merchantName, CATEGORY_NAMES };
+if (typeof module !== "undefined") module.exports = { estimatedStatementSplit, setChargeFlags, chargeFlagOf, paybackShareOf, purchaseDateOf, merchantKeyOf, linkRefunds, possibleDuplicates, savedFor, isInterest, isPaycheckSized, mergeReplacedCardAccount, isRefund, refundsInMonth, payDeposits, setChargeSplits, chargeParts, setChargeNotes, chargeNoteOf, tagsFromText, setSavingsAccountWords, isCardPayment, isSavingsMove, isMoneyMovedNotSpent, savingsMovesInMonth, plainMerchantText, setTransactionCategories, categoryDisplayName, spendingCategoryChoices, expectedPaychecks, paydayDepositMatches, paidEarlyPaydays, setMerchantRules, mergeHistoryBackup, transfersInMonth, earnedInMonth, usualPayDeposit, categoryOf, pendingAmountOnCard, emptyTransactionStore, applyTransactionChanges, spendingCharges, monthsWithSpending, monthlyBreakdown, monthComparison, previousYearMonth, pendingCharges, pendingTotalsByAccount, accountIdForCard, pendingChargesForCard, merchantName, CATEGORY_NAMES };
