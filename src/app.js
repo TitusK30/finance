@@ -4,6 +4,16 @@ const MINIMUM_ADVICE_DAYS = 60;
 function transferAdviceDays(settings) {
   return [30, 45, 60, 90, 120].includes(settings.transfer_advice_days) ? settings.transfer_advice_days : MINIMUM_ADVICE_DAYS;
 }
+// "open" = look ahead until the soonest open statement is due, instead of a fixed number of days.
+function transferAdviceLooksToOpenDue(settings) {
+  return settings.transfer_advice_days === "open" && Boolean(nextOpenStatementDue(settings));
+}
+// How many days the Home advice looks ahead.
+function transferAdviceHorizon(settings) {
+  return transferAdviceLooksToOpenDue(settings)
+    ? Math.max(1, daysBetween(settings.starting_balances.as_of_date, nextOpenStatementDue(settings).date))
+    : transferAdviceDays(settings);
+}
 
 function formatMoney(amount) {
   if (Math.abs(amount) < 0.005) amount = 0; // never "-$0.00"
@@ -269,40 +279,22 @@ function nextOpenStatementDue(settings) {
   return dues[0] || null;
 }
 
-// The second verdict (on unless switched off in the hold sheet): does checking stay above the floor until the next open statement is due?
-function openDueVerdictHtml(settings) {
-  if (settings.transfer_advice_open_due === false) return { html: "", needsTransfer: false, lowLine: "" };
-  const due = nextOpenStatementDue(settings);
-  if (!due) return { html: "", needsTransfer: false, lowLine: "" };
-  const dueForecast = buildForecast(settings, Math.max(1, daysBetween(settings.starting_balances.as_of_date, due.date)));
-  const needsTransfer = dueForecast.savings_transfer_needed > 0;
-  const where = `until ${escapeHtml(due.name)} is due (${shortMonthDay(due.date)})`;
-  const html = `<div class="small open-due-line"><b class="${needsTransfer ? "negative" : "positive"}">${needsTransfer ? "!" : "&#10003;"}</b> ${needsTransfer
-    ? `${transferSentence(settings, dueForecast)}, ${where}`
-    : `Stays above ${formatMoney(settings.minimum_checking_floor)} ${where}`}</div>`;
-  const cause = lowPointCause([dueForecast.today, ...dueForecast.days], dueForecast.lowest_balance_date);
-  const lowLine = `Until then, lowest ${formatMoney(dueForecast.lowest_balance)} on ${formatDate(dueForecast.lowest_balance_date)}${cause ? ` after ${escapeHtml(cause.label)} (${formatMoney(-cause.amount)})` : ""}.`;
-  return { html, needsTransfer, lowLine };
-}
-
 // The checking forecast card: the transfer verdict up top (hold it to edit the floor and look-ahead), the low point and its cause behind a tap.
 const FORECAST_OPEN_KEY = "finance_forecast_open";
 function showTransferAdvice(settings, forecast, chartForecast) {
   const box = document.getElementById("transfer-advice");
   const floor = formatMoney(settings.minimum_checking_floor);
   const needsTransfer = forecast.savings_transfer_needed > 0;
-  const cause = lowPointCause([forecast.today, ...forecast.days], forecast.lowest_balance_date);
-  const causeText = cause ? ` after ${escapeHtml(cause.label)} (${formatMoney(-cause.amount)})` : "";
+  const openDue = transferAdviceLooksToOpenDue(settings) ? nextOpenStatementDue(settings) : null;
+  const reach = openDue ? `until ${shortMonthDay(openDue.date)}` : `for ${forecast.days.length} days`;
   const summary = needsTransfer
-    ? `<b>${transferSentence(settings, forecast)}</b><div class="small">Checking drops to ${formatMoney(forecast.lowest_balance)} on ${formatDate(forecast.lowest_balance_date)}, under your ${floor} floor.</div>`
-    : `<b>No transfer needed</b><div class="small">Checking stays above ${floor} for the next ${forecast.days.length} days.</div>`;
-  const lowLine = `Lowest ${formatMoney(forecast.lowest_balance)} on ${formatDate(forecast.lowest_balance_date)}${causeText}.`;
-  const openDue = openDueVerdictHtml(settings);
+    ? `<b>${transferSentence(settings, forecast)}</b><div class="small">Dips under ${floor} on ${formatDate(forecast.lowest_balance_date)}.</div>`
+    : `<b>No transfer needed</b><div class="small">Stays above ${floor} ${reach}.</div>`;
   const isOpen = localStorage.getItem(FORECAST_OPEN_KEY) === "yes";
-  box.innerHTML = `<details class="tile forecast-card ${needsTransfer || openDue.needsTransfer ? "status-bad" : "status-good"}"${isOpen ? " open" : ""}>
+  box.innerHTML = `<details class="tile forecast-card ${needsTransfer ? "status-bad" : "status-good"}"${isOpen ? " open" : ""}>
     <summary class="status-row" data-item-hold="transfer:0"><span class="status-icon">${needsTransfer ? "!" : "&#10003;"}</span>
-      <div>${summary}${openDue.html}</div><span class="outlook-chevron">&#8250;</span></summary>
-    <div class="forecast-low small">${lowLine}${openDue.lowLine ? `<br>${openDue.lowLine}` : ""}</div></details>`;
+      <div>${summary}</div><span class="outlook-chevron">&#8250;</span></summary>
+    <div class="forecast-low small">Lowest ${formatMoney(forecast.lowest_balance)} on ${shortMonthDay(forecast.lowest_balance_date)}</div></details>`;
   box.querySelector("details").addEventListener("toggle", (event) => localStorage.setItem(FORECAST_OPEN_KEY, event.target.open ? "yes" : "no"));
 }
 
@@ -625,7 +617,7 @@ function showEverything() {
   document.getElementById("home-date").textContent = new Date(todayText() + "T12:00:00").toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
   showBalances(settings);
   try { showMonthOutlook(settings); } catch (error) { document.getElementById("month-outlook").innerHTML = ""; }
-  showTransferAdvice(settings, transferAdviceDays(settings) === MINIMUM_ADVICE_DAYS ? forecast : buildForecast(settings, transferAdviceDays(settings)), forecast);
+  showTransferAdvice(settings, transferAdviceHorizon(settings) === MINIMUM_ADVICE_DAYS ? forecast : buildForecast(settings, transferAdviceHorizon(settings)), forecast);
   try { showHomeChanges(settings, forecast); } catch (error) { document.getElementById("home-changes").innerHTML = ""; }
   showCards(settings);
   showCalendar(forecast, settings);
@@ -650,7 +642,7 @@ document.getElementById("settings-file-input").addEventListener("change", async 
   if (!incomingSettings.credit_cards) { showDataNote("That file is not a settings file."); return; }
   // Keep what you typed into the Rewards and HSA pages if the file doesn't have it.
   const previousSettings = loadSettings();
-  for (const sectionName of ["rewards", "card_benefits", "hsa", "retirement", "credit_utilization", "overtime", "pto", "car_loan", "loans", "todo_items", "savings_goals", "net_worth_history", "credit_scores", "annual_card_fees", "card_expirations", "other_cards", "account_masks", "card_masks", "hidden_tabs", "expected_money", "transfers_ignore_text", "merchant_rules", "transaction_categories", "category_budgets", "other_points", "home_layout", "spending_layout", "card_order", "points_order", "budget_order", "budget_plan", "monthly_budgets", "usual_budgets", "card_products", "card_point_values", "card_playbook_pins", "card_playbook_amounts", "card_playbook_balance", "card_playbook_manual", "wishlist", "theme", "transfer_advice_days", "transfer_advice_open_due", "menu_order", "menu_labels", "page_layouts", "notifications", "save_this_month", "charge_splits", "charge_notes", "manual_assets", "paycheck_breakdown", "charge_flags", "duplicates_ok", "saved_filters", "planner_layout", "optional_monthly_variable_spending_allowance"]) {
+  for (const sectionName of ["rewards", "card_benefits", "hsa", "retirement", "credit_utilization", "overtime", "pto", "car_loan", "loans", "todo_items", "savings_goals", "net_worth_history", "credit_scores", "annual_card_fees", "card_expirations", "other_cards", "account_masks", "card_masks", "hidden_tabs", "expected_money", "transfers_ignore_text", "merchant_rules", "transaction_categories", "category_budgets", "other_points", "home_layout", "spending_layout", "card_order", "points_order", "budget_order", "budget_plan", "monthly_budgets", "usual_budgets", "card_products", "card_point_values", "card_playbook_pins", "card_playbook_amounts", "card_playbook_balance", "card_playbook_manual", "wishlist", "theme", "transfer_advice_days", "menu_order", "menu_labels", "page_layouts", "notifications", "save_this_month", "charge_splits", "charge_notes", "manual_assets", "paycheck_breakdown", "charge_flags", "duplicates_ok", "saved_filters", "planner_layout", "optional_monthly_variable_spending_allowance"]) {
     if (!incomingSettings[sectionName] && previousSettings) incomingSettings[sectionName] = previousSettings[sectionName];
   }
   keepBankAndTypedData(incomingSettings, previousSettings);
