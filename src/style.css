@@ -2942,3 +2942,7 @@ html[data-style="classic"] .wl2-badge, html[data-style="classic"] .wl2-add { bor
 #home-blocks > [data-home-block="cards"]::before, #home-blocks > [data-home-block="calendar"]::before { height: 3px; background: linear-gradient(90deg, var(--divider-color, #fb923c), color-mix(in srgb, var(--divider-color, #fb923c) 25%, transparent)); }
 #home-blocks > [data-home-block="cards"] { --divider-color: #fb923c; }
 #home-blocks > [data-home-block="calendar"] { --divider-color: #f472b6; }
+
+/* Earnings and Retirement: the same bold section dividers as Home (only between blocks that have content) */
+:is(#earnings-blocks, #page-retire) > [data-page-block]:not(:empty) ~ [data-page-block]:not(:empty) { position: relative; margin-top: 30px; }
+:is(#earnings-blocks, #page-retire) > [data-page-block]:not(:empty) ~ [data-page-block]:not(:empty)::before { content: ""; position: absolute; left: 0; right: 0; top: -16px; height: 2px; border-radius: 2px; background: rgb(var(--ink) / 0.2); }
