@@ -81,8 +81,7 @@ function overtimeWorkedHtml(settings, picture) {
       <div><span>Hours a month</span><b>${summary.hoursPerMonth}</b><em>on average</em></div><div><span>Extra a month</span><b>${dollars(summary.extraPerMonth)}</b><em>take-home</em></div></div>
     ${overtimeHourPay && overtime.months.length > 1 ? `<div class="weekday-chart earnings-chart ot-chart" style="grid-template-columns:repeat(${Math.min(12, overtime.months.length)}, 1fr)">${bars}</div>` : ""}
     ${summary.mostHours ? `<div class="small ot-best">Most: ${summary.mostHours.hours} hrs the ${period} of ${workWeekText(settings, summary.mostHours.date)}</div>` : ""}
-    <details class="ot-list"><summary>Every paycheck &middot; ${overtime.checks.length}</summary>${rows}</details>
-    <div class="small insight-foot">Regular check ${formatMoney(regularPay)}${overtimeHourPay ? ` &middot; 1 overtime hr \u2248 ${formatMoney(overtimeHourPay)} take-home` : ""}. Anything above regular counts as overtime. Averages use full months only. Hold to change.</div></div>`;
+    <details class="ot-list"><summary><span class="ot-list-icon">&#129534;</span><b>Every paycheck</b><i class="ot-list-count">${overtime.checks.length}</i><span class="ot-list-chevron">&#8250;</span></summary>${rows}</details></div>`;
 }
 
 // ---- Next paycheck and pay at a glance. Hold it to change your usual pay.
@@ -94,6 +93,8 @@ function nextPaycheckHtml(settings) {
     .sort((first, second) => first.date.localeCompare(second.date)).slice(0, 4);
   if (!coming.length || !paycheck.usual_take_home_amount) return `<button class="add-dashed" data-setup-open="paycheck">+ Add your pay to see your next paychecks</button>`;
   const next = coming[0];
+  // Overtime changes every check, so a future amount is only shown when you typed it or set a one-time amount.
+  const amountIsKnown = (entry) => entry.typed || entry.amount !== paycheck.usual_take_home_amount;
   const daysAway = Math.round((new Date(next.date + "T12:00:00") - new Date(todayText() + "T12:00:00")) / 86400000);
   const perYear = paycheck.usual_take_home_amount * paychecksPerYear(paycheck);
   const rates = plannerPayRates(settings);
@@ -102,11 +103,10 @@ function nextPaycheckHtml(settings) {
   return `<div class="tile pay-next" data-item-hold="paycheck:0">
     <div class="pay-next-head"><div><div class="small">Next paycheck</div><div class="pay-next-date">${dayName(next.date)}</div></div>
       <div class="pay-next-count"><b>${daysAway}</b><span>day${daysAway === 1 ? "" : "s"}</span></div></div>
-    <div class="pay-next-amount"><span>${moneyHtml(next.amount)}</span>${next.typed ? `<span class="pay-next-tag">you typed it</span>` : next.amount !== paycheck.usual_take_home_amount ? `<span class="pay-next-tag">one-time amount</span>` : ""}</div>
-    <div class="pay-next-strip">${coming.slice(1).map((entry) => `<div><span>${shortMonthDay(entry.date)}</span><b>${dollars(entry.amount)}</b></div>`).join("")}</div>
+    ${amountIsKnown(next) ? `<div class="pay-next-amount"><span>${moneyHtml(next.amount)}</span>${next.typed ? `<span class="pay-next-tag">you typed it</span>` : `<span class="pay-next-tag">one-time amount</span>`}</div>` : ""}
+    <div class="pay-next-strip">${coming.slice(1).map((entry) => `<div><span>${new Date(entry.date + "T12:00:00").toLocaleDateString("en-US", { weekday: "short" })}</span><b>${shortMonthDay(entry.date)}</b>${amountIsKnown(entry) ? `<em>${dollars(entry.amount)}</em>` : ""}</div>`).join("")}</div>
     <div class="pay-glance"><div><span>A check</span><b>${dollars(paycheck.usual_take_home_amount)}</b></div><div><span>A month</span><b>${dollars(perYear / 12)}</b></div>
-      <div><span>A year</span><b>${dollars(perYear)}</b></div><div><span>An hour</span><b>${rates.perHour ? "$" + rates.perHour.toFixed(2) : "–"}</b></div></div>
-    <div class="small pay-next-hint">Take-home pay${rates.perOvertimeHour ? ` \u00b7 an overtime hour brings home ${"$" + rates.perOvertimeHour.toFixed(2)}` : ""}. Hold to change your pay and hours.</div></div>`;
+      <div><span>A year</span><b>${dollars(perYear)}</b></div><div><span>An hour</span><b>${rates.perHour ? "$" + rates.perHour.toFixed(2) : "–"}</b></div></div></div>`;
 }
 
 function editUsualPay() {
@@ -148,8 +148,7 @@ function earningsHistoryHtml(months, shownMonth) {
   const bars = months.map((entry) => `<button class="weekday-bar earnings-bar${entry.yearMonth === shownMonth ? " is-top" : ""}${entry.yearMonth === thisMonth ? " is-now" : ""}" data-earnings-month="${entry.yearMonth}"><b>${short(entry.total)}</b><div class="weekday-column"><i style="height:${Math.max(3, Math.round((entry.total / biggest) * 100))}%"></i></div><span>${monthLabel(entry.yearMonth).slice(0, 3)}</span></button>`).join("");
   return `<h2 class="budget-section-title">History</h2><div class="tile earnings-history">
     <div class="earnings-stats"><div><span>Average month</span><b>${short(stats.average)}</b></div><div><span>Best month</span><b>${stats.best ? short(stats.best.total) : "–"}</b><em>${stats.best ? monthLabel(stats.best.yearMonth).slice(0, 3) : ""}</em></div><div><span>${thisMonth.slice(0, 4)} so far</span><b>${short(thisYear)}</b></div></div>
-    <div class="weekday-chart earnings-chart" style="grid-template-columns:repeat(${months.length}, 1fr)">${bars}</div>
-    <div class="small insight-foot">Pay deposits each month. Tap a month to see it above; this month is still going.</div></div>`;
+    <div class="weekday-chart earnings-chart" style="grid-template-columns:repeat(${months.length}, 1fr)">${bars}</div></div>`;
 }
 
 document.addEventListener("click", (event) => {
