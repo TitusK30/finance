@@ -38,7 +38,11 @@ function showBudgetPage(settings) {
   document.getElementById("budget-left").innerHTML = yearMonth === thisMonth ? monthOutlookHtml(settings) : budgetMonthResultHtml(settings, store, billMatches, yearMonth);
   document.getElementById("budget-list").innerHTML = budgetsTileHtml(settings, month, yearMonth);
   document.getElementById("budget-plan").innerHTML = budgetPlanCardHtml(settings);
-  document.getElementById("budget-wishlist").innerHTML = wishlistHtml(settings);
+}
+
+// The wishlist lives on the Goals tab.
+function showWishlist(settings) {
+  document.getElementById("goals-wishlist").innerHTML = wishlistHtml(settings);
 }
 
 // A finished month: what came in, what went out, what was left. A month still to come: its saved plan, if any.
@@ -152,7 +156,7 @@ function editWish(position) {
     },
   }, () => {
     saveSettings(settings);
-    showBudgetPage(settings);
+    showWishlist(settings);
     showToast(isNew ? "Added to your wishlist." : "Wish saved.");
   });
 }
@@ -165,7 +169,7 @@ document.addEventListener("click", async (event) => {
     const settings = loadSettings();
     const [removed] = settings.wishlist.splice(Number(removeButton.dataset.removeWish), 1);
     saveSettings(settings);
-    showBudgetPage(settings);
+    showWishlist(settings);
     showToast(`${removed.name} removed from your wishlist.`);
     return;
   }
@@ -184,7 +188,7 @@ document.addEventListener("click", async (event) => {
   else if (picked === "got") {
     wish.got = true;
     saveSettings(settings);
-    showBudgetPage(settings);
+    showWishlist(settings);
     showToast(`Nice: ${wish.name} moved to Got it.`);
   } else if (picked === "save") {
     const tool = { ...saveUpTool, startState: () => ({ name: wish.name, cost: Math.round(wishMiddle(wish)), saved: 0, mode: "check", perCheck: 150, byDate: addDays(todayText(), 90) }) };

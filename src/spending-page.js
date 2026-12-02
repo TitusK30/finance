@@ -123,6 +123,17 @@ function billsStillToPay(billMatches, yearMonth) {
   return [...(month.unseen || []), ...(month.upcoming || [])].sort((first, second) => first.expected.localeCompare(second.expected));
 }
 
+// The numbers behind the tile, folded away: a few short rows, each with its pieces in a quiet line underneath.
+// rows = [label, note, amount, look] where look is "total" (a line above) or "aside" (quiet).
+function outlookMathHtml(rows) {
+  const rowHtml = ([label, note, amount, look]) => `<div class="math-row${look ? " is-" + look : ""}"><span>${label}${note ? `<small>${note}</small>` : ""}</span><b>${amount}</b></div>`;
+  return `<details class="outlook-math"><summary>How it adds up</summary><div class="math-rows">${rows.map(rowHtml).join("")}</div></details>`;
+}
+function expectedPayRow(earnedSoFar, ahead, estimatedEarned, money) {
+  const note = ahead.known ? `${money(earnedSoFar)} so far + ${money(ahead.amount)} from ${ahead.count} more payday${ahead.count === 1 ? "" : "s"}` : `${money(earnedSoFar)} so far`;
+  return ["Expected pay", note, money(estimatedEarned)];
+}
+
 const OUTLOOK_OPEN_KEY = "finance_outlook_open"; // remembers whether the Left to spend tile is open
 
 // Left to spend this month: on Home and at the top of the Budget tab (the same tile, kept in step).
@@ -187,13 +198,12 @@ function monthOutlookHtml(settings) {
       ${legend("dot-else", "Spent", everythingElse)}${legend("dot-bills", "Bills paid", billsCharged)}
       ${legend("dot-unpaid", "Bills to pay", billsUnpaid)}${legend("dot-left", "Left", Math.max(left, 0))}
     </div>
-    <div class="outlook-rows">
-      <div class="tile-row"><span>Earned so far</span><b class="positive">${money(earnedSoFar)}</b></div>
-      <div class="tile-row"><span>${ahead.known ? `${ahead.count} more payday${ahead.count === 1 ? "" : "s"}` : "More paydays"}</span><b>+${money(ahead.amount)}</b></div>
-      <div class="tile-row outlook-total"><span>Estimated earned</span><b>${money(estimatedEarned)}</b></div>
-      <div class="tile-row"><span>Estimated spent, with bills still to pay</span><b>&minus;${money(estimatedSpent)}</b></div>
-      ${savingAmount > 0 ? `<div class="tile-row outlook-save-row"><span>Set aside to save</span><b>&minus;${money(savingAmount)}</b></div>` : ""}
-      <div class="tile-row outlook-total"><span>Left to spend (estimate)</span><b class="${left >= 0 ? "positive" : "negative"}">${money(left)}</b></div>
+    ${outlookMathHtml([
+      expectedPayRow(earnedSoFar, ahead, estimatedEarned, money),
+      ["Expected out", `${money(everythingElse)} spent + ${money(billsCharged)} bills paid + ${money(billsUnpaid)} still due`, "&minus;" + money(estimatedSpent)],
+      ...(savingAmount > 0 ? [["Set aside to save", "", "&minus;" + money(savingAmount)]] : []),
+      ["Left to spend", "", `<span class="${left >= 0 ? "positive" : "negative"}">${money(left)}</span>`, "total"],
+    ])}
     </div></div></details>`;
 }
 // Budget view of the same tile. Planned for the month = your budgets + the bills, subscriptions and expenses expected this month
@@ -220,17 +230,14 @@ function budgetOutlookHtml({ budgetTotal, everythingElse, billsCharged, billsUnp
       ${legend("dot-else", "Spent", everythingElse)}${legend("dot-bills", "Bills paid", billsCharged)}
       ${legend("dot-unpaid", "Bills to pay", billsUnpaid)}${legend("dot-left", "Left", Math.max(left, 0))}
     </div>
-    <div class="outlook-rows">
-      <div class="tile-row"><span>Earned so far</span><b class="positive">${money(earnedSoFar)}</b></div>
-      <div class="tile-row"><span>${ahead.known ? `${ahead.count} more payday${ahead.count === 1 ? "" : "s"}` : "More paydays"}</span><b>+${money(ahead.amount)}</b></div>
-      <div class="tile-row outlook-total"><span>Estimated earned</span><b>${money(estimatedEarned)}</b></div>
-      <div class="tile-row"><span>Your budgets</span><b>${money(budgetTotal)}</b></div>
-      <div class="tile-row"><span>Bills, subscriptions and expenses</span><b>${money(billsExpected)}</b></div>
-      <div class="tile-row outlook-total"><span>Planned for the month</span><b>${money(planned)}</b></div>
-      <div class="tile-row"><span>Spent so far, bills paid included</span><b>&minus;${money(spentSoFar)}</b></div>
-      <div class="tile-row"><span>Bills still to pay</span><b>&minus;${money(billsUnpaid)}</b></div>
-      <div class="tile-row outlook-total"><span>Left in your budget</span><b class="${left >= 0 ? "positive" : "negative"}">${money(left)}</b></div>
-      <div class="tile-row outlook-aside"><span>Expected to keep (earned minus plan)</span><b>${money(estimatedEarned - planned)}</b></div>
+    ${outlookMathHtml([
+      expectedPayRow(earnedSoFar, ahead, estimatedEarned, money),
+      ["Planned out", `${money(budgetTotal)} budgets + ${money(billsExpected)} bills and subs`, "&minus;" + money(planned)],
+      ["Spent so far", `${money(everythingElse)} spending + ${money(billsCharged)} bills paid`, "&minus;" + money(spentSoFar)],
+      ["Bills still to pay", "", "&minus;" + money(billsUnpaid)],
+      ["Left in your budget", "", `<span class="${left >= 0 ? "positive" : "negative"}">${money(left)}</span>`, "total"],
+      ["Expected to keep", "pay minus plan", money(estimatedEarned - planned), "aside"],
+    ])}
     </div></div></details>`;
 }
 const OUTLOOK_MODE_KEY = "finance_outlook_mode"; // "budget" or "even", this phone only

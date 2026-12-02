@@ -1,6 +1,7 @@
 // Goals tab (savings goals) and Track tab (net worth history, credit score log, monthly recap).
 
 function showGoalsPage(settings) {
+  showWishlist(settings);
   const savingsBalance = settings.starting_balances.savings_balance;
   const goals = goalsWithSaved(settings.savings_goals, savingsBalance);
   const followsSavings = goals.some((goal) => goal.tracks_savings);

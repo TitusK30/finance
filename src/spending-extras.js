@@ -260,12 +260,9 @@ function budgetsTileHtml(settings, month, yearMonth = budgetMonthOnScreen()) {
       <div class="budget-ring" style="--ring-percent:${Math.min(100, usedPercent)};--ring-color:${totalLeft < 0 ? "#e88b8b" : usedPercent > monthPacePercent + 5 && isCurrentMonth ? "#e6b85c" : "#7fe3bb"}"><b>${usedPercent}%</b></div>
       <div class="bb-hero-text"><div class="bb-hero-number ${totalLeft < 0 ? "negative" : ""}">${wholeDollars(totalLeft)} <em>${totalLeft >= 0 ? "left" : "over"}</em></div><div class="bb-hero-sub">${subLine}</div></div>
       </div>` : "";
-  // Which set this month uses (its own plan, your usual, or last month's): one chip; tap it for the choices.
-  const source = budgetSourceForMonth(settings, yearMonth);
-  const sourceText = source === "month" ? `Using ${shownName}'s own plan` : source === "usual" ? "Using your usual budgets" : "Using last month's budgets";
   const nextMonthKey = new Date(Date.UTC(year, monthNumber, 1)).toISOString().slice(0, 7);
   const nextMonthReady = (settings.monthly_budgets || {})[nextMonthKey] ? `<span class="bb-chip bb-chip-soft">${monthLabel(nextMonthKey).split(" ")[0]} is planned</span>` : "";
-  const sourceLine = rows.length ? `<div class="bb-meta"><span class="bb-status ${status[0]}">${status[1]}</span><button class="bb-chip" data-budget-source="${yearMonth}">${sourceText} <span>&#9662;</span></button>${nextMonthReady}</div>` : "";
+  const sourceLine = rows.length ? `<div class="bb-meta"><span class="bb-status ${status[0]}">${status[1]}</span>${nextMonthReady}</div>` : "";
   // Spending this month in categories with no budget: folded, tap one to give it a budget.
   const budgeted = new Set([...rows.map((row) => row.category), ...oneTimeRows.map((row) => row.category)]);
   const unbudgeted = month.categories.filter((entry) => !budgeted.has(entry.category) && entry.total > 0).sort((first, second) => second.total - first.total);
@@ -753,44 +750,6 @@ function showSpendingKeepingOpen(settings) {
 document.addEventListener("click", async (event) => {
   const removeButton = event.target.closest("[data-remove-budget]");
   const addButton = event.target.closest("[data-add-budget]");
-  const sourceChip = event.target.closest("[data-budget-source]");
-  let useUsualButton = event.target.closest("[data-budget-use-usual]");
-  let makeUsualButton = event.target.closest("[data-budget-make-usual]");
-  if (sourceChip) {
-    // The chip on the budgets card: what this month's budgets follow, and the two ways to change that.
-    event.preventDefault();
-    const settings = loadSettings();
-    const month = sourceChip.dataset.budgetSource;
-    const source = budgetSourceForMonth(settings, month);
-    const name = monthLabel(month).split(" ")[0];
-    const tick = (isNow) => (isNow ? "  \u2713" : "");
-    const choices = [
-      source === "month" ? { title: `${name}'s own plan${tick(true)}`, detail: `Only for ${name}. What it uses now`, value: "keep", wide: true } : null,
-      settings.usual_budgets ? { title: `My usual budgets${tick(source === "usual")}`, detail: source === "usual" ? "The same every month. What it uses now" : `The same every month${source === "month" ? `; drops ${name}'s own plan` : ""}`, value: source === "usual" ? "keep" : "usual", wide: true } : null,
-      source !== "usual" ? { title: "Keep these every month", detail: `Make ${name}'s budgets your usual`, value: "make", wide: true } : null,
-      { title: source === "month" ? `Re-plan ${name}` : `Give ${name} its own plan`, detail: "From your pay and bills", value: "plan", wide: true },
-    ].filter(Boolean);
-    const picked = await askChoice(`Which budgets should ${name} use?`, choices, "category-picker");
-    if (picked === "keep") return;
-    if (picked === "plan") { openBudgetPlanner(); return; }
-    if (!picked) return;
-    useUsualButton = picked === "usual" ? { dataset: { budgetUseUsual: month } } : null;
-    makeUsualButton = picked === "make" ? { dataset: { budgetMakeUsual: month } } : null;
-  }
-  if (useUsualButton || makeUsualButton) {
-    if (event.preventDefault) event.preventDefault();
-    const settings = loadSettings();
-    const month = (useUsualButton || makeUsualButton).dataset.budgetUseUsual || makeUsualButton.dataset.budgetMakeUsual;
-    if (useUsualButton) { delete settings.monthly_budgets[month]; showToast(`${monthLabel(month).split(" ")[0]} now uses your usual budgets.`); }
-    else {
-      setUsualBudgets(settings, budgetsForMonth(settings, month), month);
-      if (settings.monthly_budgets) delete settings.monthly_budgets[month];
-      showToast("Saved as your usual budgets.");
-    }
-    saveSettings(settings);
-    showSpendingKeepingOpen(settings);
-    return;
-  }
   const unbudgetedChip = event.target.closest("[data-budget-for]");
   if (unbudgetedChip) { openBudgetSheet(unbudgetedChip.dataset.budgetFor); return; }
   if (!removeButton && !addButton) return;

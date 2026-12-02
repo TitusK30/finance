@@ -193,7 +193,7 @@ const PLANNER_TOOLS = [workHoursTool, saveUpTool, cutSubscriptionsTool];
 const TOOLS_OPENED_ELSEWHERE = [timeOffTool]; // Time off + trip lives in the Time off section of Earnings
 
 // The Planner tab is gone: each tool is a row on the tab it belongs to (Cards, Earnings, Budget, Bills).
-const TOOL_HOMES = { workhours: "earnings-workhours", saveup: "budget-saveup", cutsubs: "page-cutsubs" };
+const TOOL_HOMES = { workhours: "earnings-workhours", saveup: "goals-saveup", cutsubs: "page-cutsubs" };
 
 // One tappable row: icon, name, a live line from your data, and a chevron. Tap it to open the tool's sheet.
 function toolRowHtml(tool, settings) {

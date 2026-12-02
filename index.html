@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="apple-touch-icon" href="icon.png">
   <title>Finance OS</title>
-  <link rel="stylesheet" href="src/style.css?v=20261202h">
+  <link rel="stylesheet" href="src/style.css?v=20261202i">
   <script>
     // Theme first, so the page never flashes the wrong colors (themes.js keeps it in step after this).
     try {
@@ -28,7 +28,7 @@
     <div id="lock-pad"></div>
     <button id="lock-side-button" style="visibility:hidden"></button>
   </div>
-  <script src="src/lock.js?v=20261202h"></script>
+  <script src="src/lock.js?v=20261202i"></script>
   <header id="top-bar"><button id="menu-button" aria-label="Menu">&#9776;</button><h1 id="page-title">Finance OS</h1><button id="alerts-button" aria-label="Alerts"><span class="bell-glyph">&#128276;</span><span id="alerts-count" hidden></span></button><button id="apply-top-button" hidden>Apply</button><button id="refresh-top-button" aria-label="Refresh balances"><span class="refresh-glyph">&#8635;</span></button></header>
   <div id="pull-indicator" hidden></div>
   <div id="menu-overlay" hidden></div>
@@ -68,24 +68,6 @@
   <div data-page-block="left" id="budget-left"></div>
   <div data-page-block="budgets" id="budget-list"></div>
   <div data-page-block="plan" id="budget-plan"></div>
-  <div data-page-block="canbuy" class="budget-tool-block">
-  <details id="what-if-tool" class="tile planner-tool" style="--tool-color:#5aa2ff">
-    <summary class="planner-tool-head"><span class="planner-tool-icon">&#128161;</span><span><b>Can I buy it?</b><em>Try a purchase on your forecast</em></span><span class="planner-tool-chevron">&#8250;</span></summary>
-  <section id="what-if-form" class="planner-card wi">
-    <div class="wi-amount"><span>$</span><input id="what-if-amount" type="number" step="0.01" inputmode="decimal" placeholder="0" aria-label="Amount"></div>
-    <input id="what-if-label" class="wi-name" placeholder="What is it?" aria-label="What is it?">
-    <div class="wi-label">When</div>
-    <div class="wi-chips"><button data-whatif-when="today">Today</button><button data-whatif-when="payday">Next payday</button><label class="wi-date" aria-label="Pick a date"><span>&#128197;</span><input id="what-if-date" type="date"></label></div>
-    <div class="wi-label">Pay with</div>
-    <div class="wi-chips" id="what-if-payers"></div>
-    <select id="what-if-paid-with" hidden aria-hidden="true"></select>
-    <button id="what-if-add-button" class="planner-add wi-go">See what happens</button>
-  </section>
-  </details>
-  <section id="what-if-result"></section>
-  </div>
-  <div data-page-block="saveup" id="budget-saveup"></div>
-  <div data-page-block="wishlist" id="budget-wishlist"></div>
   </div>
   </div>
   <div id="page-earnings" hidden>
@@ -221,6 +203,24 @@
         <span class="planner-input"><input id="plan-end-date" type="date"><span class="planner-adorn">&#128197;</span></span></label>
     </div>
     <div id="plan-what-if-result"></div></div>
+  <div data-page-block="canbuy" class="budget-tool-block goal-tool-block">
+  <details id="what-if-tool" class="tile planner-tool" style="--tool-color:#5aa2ff">
+    <summary class="planner-tool-head"><span class="planner-tool-icon">&#128161;</span><span><b>Can I buy it?</b><em>Try a purchase on your forecast</em></span><span class="planner-tool-chevron">&#8250;</span></summary>
+  <section id="what-if-form" class="planner-card wi">
+    <div class="wi-amount"><span>$</span><input id="what-if-amount" type="number" step="0.01" inputmode="decimal" placeholder="0" aria-label="Amount"></div>
+    <input id="what-if-label" class="wi-name" placeholder="What is it?" aria-label="What is it?">
+    <div class="wi-label">When</div>
+    <div class="wi-chips"><button data-whatif-when="today">Today</button><button data-whatif-when="payday">Next payday</button><label class="wi-date" aria-label="Pick a date"><span>&#128197;</span><input id="what-if-date" type="date"></label></div>
+    <div class="wi-label">Pay with</div>
+    <div class="wi-chips" id="what-if-payers"></div>
+    <select id="what-if-paid-with" hidden aria-hidden="true"></select>
+    <button id="what-if-add-button" class="planner-add wi-go">See what happens</button>
+  </section>
+  </details>
+  <section id="what-if-result"></section>
+  </div>
+  <div data-page-block="saveup" id="goals-saveup" class="goal-tool-block"></div>
+  <div data-page-block="wishlist" id="goals-wishlist" class="goal-tool-block"></div>
   </div>
   <div id="page-car" hidden>
     <div id="car-summary"></div>
@@ -250,39 +250,39 @@
     <button id="tab-settings" data-title="Settings"><span class="menu-icon">⚙️</span>Settings</button>
   </nav>
 
-  <script src="src/data-safety.js?v=20261202h"></script>
-  <script src="src/reports.js?v=20261202h"></script>
-  <script src="src/forecast.js?v=20261202h"></script>
-  <script src="src/summaries.js?v=20261202h"></script>
-  <script src="src/spending.js?v=20261202h"></script>
-  <script src="src/spending-tools.js?v=20261202h"></script>
-  <script src="src/plaid-sync.js?v=20261202h"></script>
-  <script src="src/loan.js?v=20261202h"></script>
-  <script src="src/planner-tools.js?v=20261202h"></script>
-  <script src="src/card-catalog.js?v=20261202h"></script>
-  <script src="src/alerts.js?v=20261202h"></script>
-  <script src="src/retirement.js?v=20261202h"></script>
-  <script src="src/bills.js?v=20261202h"></script>
-  <script src="src/logos.js?v=20261202h"></script>
-  <script src="src/spending-page.js?v=20261202h"></script>
-  <script src="src/spending-extras.js?v=20261202h"></script>
-  <script src="src/spending-more.js?v=20261202h"></script>
-  <script src="src/tracking.js?v=20261202h"></script>
-  <script src="src/tracking-pages.js?v=20261202h"></script>
-  <script src="src/extra-pages.js?v=20261202h"></script>
-  <script src="src/loans-page.js?v=20261202h"></script>
-  <script src="src/planner-page.js?v=20261202h"></script>
-  <script src="src/card-playbook-page.js?v=20261202h"></script>
-  <script src="src/retirement-page.js?v=20261202h"></script>
-  <script src="src/budget-page.js?v=20261202h"></script>
-  <script src="src/earnings-page.js?v=20261202h"></script>
-  <script src="src/calendar-page.js?v=20261202h"></script>
-  <script src="src/reports-page.js?v=20261202h"></script>
-  <script src="src/gestures.js?v=20261202h"></script>
-  <script src="src/setup-page.js?v=20261202h"></script>
-  <script src="src/menu-and-pages.js?v=20261202h"></script>
-  <script src="src/alerts-page.js?v=20261202h"></script>
-  <script src="src/themes.js?v=20261202h"></script>
-  <script src="src/app.js?v=20261202h"></script>
+  <script src="src/data-safety.js?v=20261202i"></script>
+  <script src="src/reports.js?v=20261202i"></script>
+  <script src="src/forecast.js?v=20261202i"></script>
+  <script src="src/summaries.js?v=20261202i"></script>
+  <script src="src/spending.js?v=20261202i"></script>
+  <script src="src/spending-tools.js?v=20261202i"></script>
+  <script src="src/plaid-sync.js?v=20261202i"></script>
+  <script src="src/loan.js?v=20261202i"></script>
+  <script src="src/planner-tools.js?v=20261202i"></script>
+  <script src="src/card-catalog.js?v=20261202i"></script>
+  <script src="src/alerts.js?v=20261202i"></script>
+  <script src="src/retirement.js?v=20261202i"></script>
+  <script src="src/bills.js?v=20261202i"></script>
+  <script src="src/logos.js?v=20261202i"></script>
+  <script src="src/spending-page.js?v=20261202i"></script>
+  <script src="src/spending-extras.js?v=20261202i"></script>
+  <script src="src/spending-more.js?v=20261202i"></script>
+  <script src="src/tracking.js?v=20261202i"></script>
+  <script src="src/tracking-pages.js?v=20261202i"></script>
+  <script src="src/extra-pages.js?v=20261202i"></script>
+  <script src="src/loans-page.js?v=20261202i"></script>
+  <script src="src/planner-page.js?v=20261202i"></script>
+  <script src="src/card-playbook-page.js?v=20261202i"></script>
+  <script src="src/retirement-page.js?v=20261202i"></script>
+  <script src="src/budget-page.js?v=20261202i"></script>
+  <script src="src/earnings-page.js?v=20261202i"></script>
+  <script src="src/calendar-page.js?v=20261202i"></script>
+  <script src="src/reports-page.js?v=20261202i"></script>
+  <script src="src/gestures.js?v=20261202i"></script>
+  <script src="src/setup-page.js?v=20261202i"></script>
+  <script src="src/menu-and-pages.js?v=20261202i"></script>
+  <script src="src/alerts-page.js?v=20261202i"></script>
+  <script src="src/themes.js?v=20261202i"></script>
+  <script src="src/app.js?v=20261202i"></script>
 </body>
 </html>
