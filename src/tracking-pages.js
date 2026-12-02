@@ -275,7 +275,7 @@ function askChoice(question, choices, extraClass = "", headerAction = null) {
     cover.className = "date-cover " + extraClass;
     const actionButton = headerAction ? `<button class="sheet-header-action" data-header-action>${headerAction.label}</button>` : "";
     cover.innerHTML = `<div class="date-box"><div class="sheet-title-row"><div class="date-question"></div>${actionButton}</div><div class="choice-list">${choices.map((choice, position) =>
-      `<button class="choice-button${choice.current ? " is-current" : ""}${choice.wide ? " is-wide" : ""}" data-choice="${position}" ${choice.color ? `style="--dot:${choice.color}"` : ""}>${choice.color ? '<i class="choice-dot"></i>' : ""}<b>${escapeHtml(choice.title)}</b><span class="small">${escapeHtml(choice.detail)}</span></button>`).join("")}</div></div>`;
+      `<button class="choice-button${choice.current ? " is-current" : ""}${choice.wide ? " is-wide" : ""}" data-choice="${position}" style="${choice.color ? `--dot:${choice.color};` : ""}${choice.tint ? `--tint:${choice.tint};` : ""}">${choice.color ? '<i class="choice-dot"></i>' : ""}${choice.icon ? `<i class="choice-icon" style="--tint:${choice.tint || "var(--accent)"}">${choice.icon}</i><span class="choice-text"><b>${escapeHtml(choice.title)}</b><span class="small">${escapeHtml(choice.detail)}</span></span>` : `<b>${escapeHtml(choice.title)}</b><span class="small">${escapeHtml(choice.detail)}</span>`}</button>`).join("")}</div></div>`;
     cover.querySelector(".date-question").textContent = question;
     cover.addEventListener("click", (event) => {
       if (event.target.closest("[data-header-action]")) { cover.remove(); resolve(headerAction.value); return; }

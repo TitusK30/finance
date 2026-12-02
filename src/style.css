@@ -3034,3 +3034,38 @@ html[data-style="classic"] .wl2-badge, html[data-style="classic"] .wl2-add { bor
 @keyframes forecast-fold { from { opacity: 0; transform: translateY(-8px); } }
 @keyframes forecast-fill { from { transform: scaleX(0); } }
 @media (prefers-reduced-motion: reduce) { .forecast-card * { animation: none !important; transition: none !important; } }
+
+/* Hold-a-charge sheet: action rows are soft cards with a tinted icon tile instead of dashed boxes */
+.category-picker.charge-sheet .choice-button.is-wide { display: flex; align-items: center; gap: 12px; padding: 12px 14px; min-height: 62px; border: 1px solid rgb(var(--ink) / 0.08); border-radius: 18px; background: linear-gradient(135deg, color-mix(in srgb, var(--tint, var(--dot, var(--accent))) 13%, transparent), rgb(var(--ink) / 0.03)); }
+.category-picker.charge-sheet .choice-button.is-wide b { color: var(--main-text); font-size: 16px; }
+.category-picker.charge-sheet .choice-button.is-wide .small { color: var(--muted-text); font-size: 12.5px; }
+.category-picker.charge-sheet .choice-button.is-wide .choice-dot { display: none; }
+.category-picker.charge-sheet .choice-icon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 13px; font-style: normal; font-size: 20px; font-weight: 700; color: var(--tint); background: color-mix(in srgb, var(--tint) 22%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tint) 35%, transparent); }
+.category-picker.charge-sheet .choice-icon:empty { display: none; }
+.category-picker.charge-sheet .choice-text { display: grid; gap: 1px; min-width: 0; flex: 1; text-align: left; }
+.category-picker.charge-sheet .choice-button.is-wide:not(.is-current)::after { content: "\203A"; font-size: 22px; line-height: 1; color: rgb(var(--ink) / 0.3); }
+.category-picker.charge-sheet .choice-button.is-wide.is-current::after { position: static; transform: none; margin-left: auto; }
+
+/* Planner: Budgeted vs To spend card */
+.pv-hero2 { padding: 14px 16px 16px; border-radius: 20px; background: linear-gradient(145deg, rgb(var(--hc) / 0.14), rgb(var(--ink) / 0.03)); border: 1px solid rgb(var(--hc) / 0.28); box-shadow: 0 10px 24px rgb(0 0 0 / 0.18); }
+.pv-hero2.is-extra { --hc: 90 162 255; }
+.pv-hero2.is-even { --hc: 74 222 128; }
+.pv-hero2.is-over { --hc: 248 113 113; }
+.pv-hero2-head { display: flex; align-items: center; gap: 12px; }
+.pv-hero2-icon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 13px; font-size: 20px; font-weight: 800; color: rgb(var(--hc)); background: rgb(var(--hc) / 0.18); animation: pv-pop .4s cubic-bezier(.34, 1.56, .64, 1); }
+.pv-hero2-head b { display: block; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; color: rgb(var(--hc)); font-variant-numeric: tabular-nums; }
+.pv-hero2-head small { display: block; margin-top: 1px; font-size: 13px; color: var(--muted-text); font-variant-numeric: tabular-nums; }
+.pv-meter { position: relative; height: 10px; margin: 14px 0 2px; border-radius: 999px; background: rgb(var(--ink) / 0.1); overflow: hidden; }
+.pv-meter i { position: absolute; top: 0; bottom: 0; transition: width .35s ease, left .35s ease; }
+.pv-meter-in { left: 0; background: linear-gradient(90deg, rgb(var(--hc) / 0.55), rgb(var(--hc))); border-radius: 999px 0 0 999px; }
+.pv-meter-over { background: repeating-linear-gradient(135deg, rgb(248 113 113), rgb(248 113 113) 5px, rgb(248 113 113 / 0.6) 5px, rgb(248 113 113 / 0.6) 10px); }
+.pv-meter-tick { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--main-text); }
+.pv-hero2-foot { display: flex; justify-content: flex-end; margin-top: 12px; }
+.pv-hero2-foot .pv-extra-actions { display: flex; gap: 8px; }
+.pv-hero2-foot button { padding: 8px 16px; border: 0; border-radius: 999px; font-size: 13px; font-weight: 600; color: rgb(var(--hc)); background: rgb(var(--hc) / 0.16); }
+.pv-hero2-foot button:active { transform: scale(0.95); }
+@keyframes pv-pop { from { transform: scale(0.6); opacity: 0; } }
+.pv-add-category { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: 10px; padding: 13px; border: 0; border-radius: 16px; font-size: 15px; font-weight: 600; color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, transparent); }
+.pv-add-category i { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-style: normal; font-size: 16px; line-height: 1; color: var(--on-accent); background: var(--accent); }
+.pv-add-category:active { transform: scale(0.97); }
+@media (prefers-reduced-motion: reduce) { .pv-hero2-icon { animation: none; } }

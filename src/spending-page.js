@@ -111,7 +111,7 @@ function paydaysAhead(settings, store, yearMonth) {
   for (const typed of typedPay.list) if (typed.date.startsWith(yearMonth)) { result.count++; result.amount += typed.amount; }
   for (let day = Number(todayText().slice(8, 10)) + 1; day <= lastDayOfMonth; day++) {
     const dateText = `${yearMonth}-${String(day).padStart(2, "0")}`;
-    if (isPaydayOn(settings.paycheck, dateText) && !paidEarly.includes(dateText)) { result.count++; result.amount += usualPay; }
+    if (isPaydayOn(settings.paycheck, dateText) && !paidEarly.includes(dateText)) { result.count++; result.amount += (settings.paycheck.one_time_amount_overrides || {})[dateText] ?? usualPay; }
   }
   return result;
 }
@@ -843,20 +843,20 @@ async function chooseCategoryForCharge(transactionId) {
   choices.splice(otherPosition, 1);
   // This month's one-time budgets (a gift, a trip) come first, so a charge can go straight into one.
   const oneTimeNames = oneTimeCategoryNames(settings);
-  const oneTimeChoices = oneTimeBudgetsFor(settings, charge.date.slice(0, 7)).map((extra) => ({ title: `${extra.name}`, detail: "One-time budget", value: extra.category, current: extra.category === current, color: "#f472b6", wide: true }));
+  const oneTimeChoices = oneTimeBudgetsFor(settings, charge.date.slice(0, 7)).map((extra) => ({ title: `${extra.name}`, detail: "One-time budget", value: extra.category, current: extra.category === current, color: "#f472b6", wide: true, icon: oneTimeIcon(extra.kind), tint: "#f472b6" }));
   choices.splice(0, choices.length, ...oneTimeChoices, ...choices.filter((choice) => !oneTimeNames.has(choice.value)));
-  choices.push({ title: "New category\u2026", detail: "Type a name", value: "__new__", wide: true });
-  if (overrides[transactionId]) choices.push({ title: "Back to automatic", detail: "Use the keyword rules again", value: "__auto__", wide: true });
+  choices.push({ title: "New category\u2026", detail: "Type a name", value: "__new__", wide: true, icon: "+", tint: "#a78bfa" });
+  if (overrides[transactionId]) choices.push({ title: "Back to automatic", detail: "Use the keyword rules again", value: "__auto__", wide: true, icon: "&#8634;", tint: "#9ca3af" });
   const hasNote = chargeNoteOf(charge).note || chargeNoteOf(charge).tags.length;
-  choices.unshift({ title: hasNote ? "\u{1F4DD} Edit note and tags" : "\u{1F4DD} Add a note or tags", detail: "", value: "__note__", wide: true });
+  choices.unshift({ title: hasNote ? "Edit note and tags" : "Add a note or tags", detail: "", value: "__note__", wide: true, icon: "&#128221;", tint: "#fbbf24" });
   const payback = (settings.charge_flags || {})[transactionId] && settings.charge_flags[transactionId].payback;
-  if (charge.amount > 0) choices.unshift({ title: payback ? `\u{1F4B8} ${payback.who} pays you back` : "\u{1F4B8} Someone pays me back", detail: payback ? "Change, mark paid back or stop" : "A friend's share, a work expense", value: "__payback__", wide: true });
-  if (charge.amount > 0) choices.unshift({ title: "\u2702\uFE0F Split across categories", detail: "Part groceries, part household", value: "__split__", wide: true });
-  if ((settings.charge_splits || {})[transactionId]) choices.unshift({ title: "Undo split", detail: "Back to one category", value: "__unsplit__", wide: true });
+  if (charge.amount > 0) choices.unshift({ title: payback ? `${payback.who} pays you back` : "Someone pays me back", detail: payback ? "Change, mark paid back or stop" : "A friend's share, a work expense", value: "__payback__", wide: true, icon: "&#128184;", tint: "#34d399" });
+  if (charge.amount > 0) choices.unshift({ title: "Split across categories", detail: "Part groceries, part household", value: "__split__", wide: true, icon: "&#9986;&#65039;", tint: "#5aa2ff" });
+  if ((settings.charge_splits || {})[transactionId]) choices.unshift({ title: "Undo split", detail: "Back to one category", value: "__unsplit__", wide: true, icon: "&#8634;", tint: "#5aa2ff" });
   // "Mark as bill" lives in this sheet (hold a charge); a charge you marked by hand offers "Not a bill" instead.
   const isMarkedBill = loadBillMarks().includes(billMarkKey(charge));
   const billAction = isMarkedBill ? { label: "&#10005; Not a bill", value: "__unmark_bill__" } : { label: "&#129534; Mark as bill", value: "__mark_bill__" };
-  const picked = await askChoice(`${merchantName(charge)} \u00b7 ${formatMoney(charge.amount)}`, choices, "category-picker", billAction);
+  const picked = await askChoice(`${merchantName(charge)} \u00b7 ${formatMoney(charge.amount)}`, choices, "category-picker charge-sheet", billAction);
   if (!picked) return;
   if (picked === "__split__") { splitCharge(transactionId); return; }
   if (picked === "__unsplit__") { undoSplit(transactionId); return; }
