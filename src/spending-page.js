@@ -458,8 +458,30 @@ function spendingQuestionsHtml({ settings, store, month, merchantRows, allCharge
       total: Math.round((monthlyBreakdown(charges, monthKey).total + Object.values(store.transactions).filter((charge) => isBill(charge) && charge.date.startsWith(monthKey) && charge.amount > 0).reduce((sum, charge) => sum + charge.amount, 0)) * 100) / 100 })), yearMonth),
   };
   const bubbles = SPENDING_QUESTIONS.filter(([key]) => spendingAnswers[key]).map((entry) => `<button class="question-bubble" data-spending-question="${entry[0]}"><span class="question-icon">${entry[1]}</span><span>${spendingQuestionText(entry, yearMonth)}</span></button>`).join("");
-  return bubbles ? `<div class="tile questions-tile"><div class="hero-label">Ask about ${monthLabel(yearMonth)}</div><div class="question-list">${bubbles}</div></div>` : "";
+  const questionCount = SPENDING_QUESTIONS.filter(([key]) => spendingAnswers[key]).length;
+  return bubbles ? questionsLauncherHtml("page-spending", `Ask about ${monthLabel(yearMonth)}`, bubbles, questionCount) : "";
 }
+
+// "Ask about..." is one big tap tile; the questions open in a sheet, so scrolling the page never lands inside a list.
+const questionSheets = {};
+function questionsLauncherHtml(pageId, title, bubblesHtml, count) {
+  questionSheets[pageId] = { title, bubblesHtml };
+  return `<button class="questions-tile questions-launch" data-open-questions="${pageId}" aria-label="${title}, ${count} questions"><span class="questions-launch-art" aria-hidden="true"><i>&#128172;</i><i>&#10067;</i></span><span class="questions-launch-text"><b>${title}</b><span>Tap to see ${count} question${count === 1 ? "" : "s"}</span></span><span class="questions-launch-go" aria-hidden="true">&rsaquo;</span></button>`;
+}
+
+document.addEventListener("click", (event) => {
+  const launcher = event.target.closest("[data-open-questions]");
+  if (!launcher) return;
+  const pageId = launcher.dataset.openQuestions;
+  const sheet = questionSheets[pageId];
+  if (!sheet) return;
+  const cover = document.createElement("div");
+  cover.className = "date-cover category-picker answer-sheet";
+  cover.innerHTML = `<div class="date-box"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:#818cf8">&#128172;</span><span>${sheet.title}</span></div>
+    <div class="question-list">${sheet.bubblesHtml}</div><div class="choice-list filter-actions"><button class="choice-button is-wide" data-answer-close><b>Done</b></button></div></div>`;
+  cover.addEventListener("click", (closeEvent) => { if (closeEvent.target === cover || closeEvent.target.closest("[data-answer-close]") || closeEvent.target.closest(".question-bubble")) cover.remove(); });
+  document.getElementById(pageId).appendChild(cover); // inside the page so the question styles apply
+});
 
 // Earned against spent: two bars on the same scale, what is left so far, and (this month) the estimate to month end.
 function earnedSpentAnswerHtml(result, isCurrent, monthName) {

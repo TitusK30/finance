@@ -211,7 +211,7 @@ const EARNINGS_QUESTIONS = [
 
 function earningsQuestionsHtml(settings, store, months, hasBank = true) {
   const toolBubbles = EARNINGS_TOOLS.map(([key, icon, text]) => `<button class="question-bubble" data-earnings-tool="${key}"><span class="question-icon">${icon}</span><span>${text}</span></button>`).join("");
-  if (!hasBank) return `<div class="tile questions-tile"><div class="hero-label">Ask about your pay</div><div class="question-list">${toolBubbles}</div></div>`;
+  if (!hasBank) return questionsLauncherHtml("page-earnings", "Ask about your pay", toolBubbles, EARNINGS_TOOLS.length);
   const thisMonth = todayText().slice(0, 7);
   const thisYear = thisMonth.slice(0, 4);
   const fullMonths = months.filter((entry) => entry.yearMonth !== thisMonth);
@@ -271,7 +271,7 @@ function earningsQuestionsHtml(settings, store, months, hasBank = true) {
       <div class="small insight-foot">From your usual take-home pay over a 40-hour week.</div>` : "",
   };
   const bubbles = EARNINGS_QUESTIONS.filter(([key]) => earningsAnswers[key]).map(([key, icon, text]) => `<button class="question-bubble" data-earnings-question="${key}"><span class="question-icon">${icon}</span><span>${text}</span></button>`).join("");
-  return `<div class="tile questions-tile"><div class="hero-label">Ask about your pay</div><div class="question-list">${bubbles}${toolBubbles}</div></div>`;
+  return questionsLauncherHtml("page-earnings", "Ask about your pay", bubbles + toolBubbles, EARNINGS_QUESTIONS.filter(([key]) => earningsAnswers[key]).length + EARNINGS_TOOLS.length);
 }
 
 document.addEventListener("click", (event) => {
