@@ -83,22 +83,25 @@ function balanceChanges(currentBalances) {
   return { previous: compareDate ? snapshots[compareDate] : null, sinceText: !compareDate ? "" : daysBetween(compareDate, today) === 1 ? "since yesterday" : `since ${shortMonthDay(compareDate)}` };
 }
 
-// Bills due today that the bank has not shown as a charge yet. The live checking balance often drops before the
-// charge itself comes through, so a bill is treated as paid when checking fell by exactly its amount (or all of
-// today's bills together) since the last day this phone saw.
-function billsNotYetInBalance(settings, billsDueToday) {
-  if (billsDueToday.length === 0) return billsDueToday;
+// Checking bills that came due today or in the last few days and that the bank has not shown as a charge yet.
+// The live checking balance often drops before the charge itself comes through, so any combination of these bills whose
+// total equals how far checking fell since the last day this phone saw is treated as already paid; the rest are still owed.
+function billsNotYetInBalance(settings, billsStillOwed) {
+  if (billsStillOwed.length === 0) return billsStillOwed;
   let snapshots = {};
   try { snapshots = JSON.parse(localStorage.getItem(BALANCE_SNAPSHOTS_KEY)) || {}; } catch (error) { snapshots = {}; }
   const earlierDates = Object.keys(snapshots).filter((date) => date < todayText()).sort();
   const before = earlierDates.length ? snapshots[earlierDates[earlierDates.length - 1]] : null;
-  if (!before || typeof before.checking !== "number") return billsDueToday;
+  if (!before || typeof before.checking !== "number") return billsStillOwed;
   const checkingDrop = Math.round((before.checking - settings.starting_balances.checking_balance) * 100) / 100;
-  const sameAmount = (amount) => Math.abs(amount - checkingDrop) < 0.01;
-  const allTogether = billsDueToday.reduce((sum, bill) => sum + bill.amount, 0);
-  if (sameAmount(allTogether)) return [];
-  const alreadyPaid = billsDueToday.find((bill) => sameAmount(bill.amount));
-  return alreadyPaid ? billsDueToday.filter((bill) => bill !== alreadyPaid) : billsDueToday;
+  if (checkingDrop <= 0 || billsStillOwed.length > 12) return billsStillOwed;
+  // Try every combination of the bills (a handful at most) and take the first one that adds up to the drop.
+  for (let combination = 1; combination < (1 << billsStillOwed.length); combination += 1) {
+    const paidOnes = billsStillOwed.filter((bill, position) => combination & (1 << position));
+    const paidTotal = paidOnes.reduce((sum, bill) => sum + bill.amount, 0);
+    if (Math.abs(paidTotal - checkingDrop) < 0.01) return billsStillOwed.filter((bill) => !paidOnes.includes(bill));
+  }
+  return billsStillOwed;
 }
 
 function changeLineHtml(now, before, sinceText) {
@@ -610,7 +613,7 @@ function showEverything() {
   const typedPay = expectedPaychecks(loadTransactionStore(), settings, todayText());
   setPaidEarlyDates([...paidEarlyPaydays(loadTransactionStore(), settings, todayText()), ...typedPay.replacedPaydays]);
   const billsUnseenThisMonth = (matchBills(settings, loadTransactionStore(), loadBillMarks(), todayText()).byMonth[todayText().slice(0, 7)] || { unseen: [] }).unseen;
-  setUnpaidBillsDueToday(billsNotYetInBalance(settings, billsUnseenThisMonth.filter((bill) => bill.kind === "bill" && bill.expected === todayText())));
+  setUnpaidBillsDueToday(billsNotYetInBalance(settings, billsUnseenThisMonth.filter((bill) => bill.kind === "bill" && bill.expected <= todayText() && !bill.overdue)));
   setTypedPaychecks(typedPay.list.filter((entry) => !entry.in_balance)); // one the bank balance already holds must not be added again
   const forecast = buildForecast(settings, MINIMUM_ADVICE_DAYS);
   showStatusLine(settings);
