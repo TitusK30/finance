@@ -3073,3 +3073,11 @@ html[data-style="classic"] .wl2-badge, html[data-style="classic"] .wl2-add { bor
 /* Budget sheet: a name for Other */
 .bs2 .bs-name { width: 100%; box-sizing: border-box; margin-bottom: 14px; padding: 14px 16px; border: 0; border-radius: 16px; font-size: 18px; font-weight: 600; color: var(--main-text); background: var(--bar-track); }
 .bs2 .bs-name::placeholder { color: var(--muted-text); font-weight: 500; }
+
+/* Home: Balances and Checking status are titled sections like Credit cards; Since yesterday sits right under the balance tiles, undivided */
+#home-blocks > [data-home-block="balances"]::before, #home-blocks > [data-home-block="transfer"]::before { height: 3px; background: linear-gradient(90deg, var(--divider-color), color-mix(in srgb, var(--divider-color) 25%, transparent)); }
+#home-blocks > [data-home-block="balances"] { --divider-color: #5aa2ff; }
+#home-blocks > [data-home-block="transfer"] { --divider-color: #4ade80; }
+#home-blocks > [data-home-block="balances"] + [data-home-block="changes"] { margin-top: 12px; }
+#home-blocks > [data-home-block="balances"] + [data-home-block="changes"]::before { display: none; }
+#home-blocks > [data-home-block="balances"] #balance-tiles { margin-bottom: 0; }
