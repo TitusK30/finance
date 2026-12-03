@@ -189,7 +189,7 @@ function showRewardsPage(settings) {
   const placeOf = (tileHtml) => { const place = pointsOrder.indexOf(tileHtml.match(/data-order-key="([^"]*)"/)[1]); return place < 0 ? pointsOrder.length : place; };
   const orderedPointTiles = [...pointTiles.split("\n<!--tile-->"), ...otherPointTiles.split("\n<!--tile-->")].filter(Boolean)
     .map((tileHtml, position) => ({ tileHtml, place: placeOf(tileHtml), position })).sort((first, second) => first.place - second.place || first.position - second.position).map((entry) => entry.tileHtml).join("");
-  document.getElementById("page-rewards").innerHTML = `<h2>Points</h2><div class="points-list">${orderedPointTiles}</div><button id="add-points-button" class="add-dashed">Add points</button>${showPointsButton}<div class="section-line"></div><h2>Card benefits</h2><div class="benefit-list">${benefitTiles}</div>
+  document.getElementById("page-rewards").innerHTML = `<h2 class="home-section"><span class="home-section-icon">&#11088;</span>Points</h2><div class="points-list">${orderedPointTiles}</div><button id="add-points-button" class="add-dashed">Add points</button>${showPointsButton}<div class="section-line"></div><h2 class="home-section"><span class="home-section-icon">&#127873;</span>Card benefits</h2><div class="benefit-list">${benefitTiles}</div>
     <button id="add-benefit-button" class="add-dashed">Add a benefit</button>`;
 }
 
@@ -321,12 +321,12 @@ function showCreditPage(settings) {
     <button class="add-other-card" data-setup-hold-button="newothercard:new">+ Add other card</button>
     <div class="other-fees"><span>Annual fees across all cards</span><b>${formatMoney(totalAnnualFees(settings))} / year</b></div></div>`;
   const noCardsYet = Object.keys(settings.credit_cards).length === 0 ? `<div class="tile empty-start"><span class="empty-start-icon">&#128179;</span><b>No credit cards yet</b><span>Add one to see statements, due dates and how much of each limit you use.</span><button class="add-dashed" data-setup-open="addcard">+ Add a card</button></div>` : "";
-  const holdHint = Object.keys(settings.credit_cards).length ? `<div class="small benefit-hint">Hold a card and drag to move it. Tap Goal for the bar, hold it to change the goal. Hold the bottom line for expiry and fee.</div>` : "";
+  const holdHint = "";
   let playbookTile = "";
   try { playbookTile = cardPlaybookTileHtml(settings); } catch (error) { playbookTile = ""; }
-  document.getElementById("page-credit").innerHTML = `<h2>Credit utilization</h2>${noCardsYet}${cardTiles}${holdHint}${otherCardsTile}`;
+  document.getElementById("page-credit").innerHTML = `<h2 class="home-section"><span class="home-section-icon">&#128179;</span>Credit utilization</h2>${noCardsYet}${cardTiles}${holdHint}${otherCardsTile}`;
   // The card playbook sits under everything else on the Cards tab (after points and benefits).
-  document.getElementById("page-playbook").innerHTML = playbookTile ? `<h2>Card playbook</h2>${playbookTile}` : "";
+  document.getElementById("page-playbook").innerHTML = playbookTile ? `<h2 class="home-section"><span class="home-section-icon">&#127919;</span>Card playbook</h2>${playbookTile}` : "";
 }
 
 // "+ Add other card" opens the same styled sheet as a hold; swiping an other card deletes it.
