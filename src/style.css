@@ -3081,3 +3081,11 @@ html[data-style="classic"] .wl2-badge, html[data-style="classic"] .wl2-add { bor
 #home-blocks > [data-home-block="balances"] + [data-home-block="changes"] { margin-top: 12px; }
 #home-blocks > [data-home-block="balances"] + [data-home-block="changes"]::before { display: none; }
 #home-blocks > [data-home-block="balances"] #balance-tiles { margin-bottom: 0; }
+
+/* Calendar: an empty day shows "Nothing planned." in the header row instead of its own row */
+:is(#page-todo, #home-month-calendar) .cal-agenda.is-empty { padding-bottom: 4px; }
+:is(#page-todo, #home-month-calendar) .cal-agenda.is-empty .cal-agenda-head { padding-bottom: 8px; }
+:is(#page-todo, #home-month-calendar) .cal-agenda-head b { flex: 0 0 auto; }
+:is(#page-todo, #home-month-calendar) .cal-agenda-head .cal-empty-inline { flex: 1; text-align: center; font-size: 13px; font-weight: 400; color: var(--muted-text); }
+:is(#page-todo, #home-month-calendar) .cal-agenda-head .cal-net { margin-left: auto; }
+#home-blocks > [data-home-block="monthcal"]::before { height: 3px; background: linear-gradient(90deg, #5aa2ff, color-mix(in srgb, #5aa2ff 25%, transparent)); }

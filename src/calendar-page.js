@@ -122,8 +122,8 @@ function calendarAgendaHtml(settings, date, dayEvents) {
     return `<div class="cal-event" style="--event-color:${look.color}"${event.bill ? ` data-cal-bill="${event.bill}"` : ""}><span class="cal-event-icon">${look.icon}</span><span class="cal-event-text"><b>${escapeHtml(event.title)}</b><em>${event.detail || ""}</em></span>${amount}</div>`;
   }).join("");
   const net = dayEvents.filter((event) => event.kind !== "task").reduce((sum, event) => sum + event.amount, 0);
-  return `<div class="cal-agenda"><div class="cal-agenda-head"><b>${dayTitle}</b>${net ? `<span class="cal-net ${net > 0 ? "positive" : ""}">${net > 0 ? "+" : "&minus;"}${formatMoney(Math.abs(net))}</span>` : ""}<button class="cal-add" data-add-task="${date}">+ Task</button></div>
-    ${rows || `<div class="cal-empty">Nothing planned.</div>`}
+  return `<div class="cal-agenda${rows ? "" : " is-empty"}"><div class="cal-agenda-head"><b>${dayTitle}</b>${rows ? "" : `<span class="cal-empty-inline">Nothing planned.</span>`}${net ? `<span class="cal-net ${net > 0 ? "positive" : ""}">${net > 0 ? "+" : "&minus;"}${formatMoney(Math.abs(net))}</span>` : ""}<button class="cal-add" data-add-task="${date}">+ Task</button></div>
+    ${rows}
     ${dayEvents.some((event) => event.bill) ? `<div class="small cal-hint">Tap a bill to change it or set this month's exact amount.</div>` : ""}</div>`;
 }
 

@@ -124,7 +124,7 @@ function showBalances(settings) {
 }
 
 // ---- Customize Home: the order of the blocks and which are hidden live in settings.home_layout.
-const HOME_BLOCK_NAMES = { outlook: "Left to spend", transfer: "Checking status", balances: "Balances", changes: "Since yesterday", score: "Credit score", cards: "Credit cards", monthcal: "Calendar", calendar: "Next 40 days" }; // this order is the default Home order
+const HOME_BLOCK_NAMES = { outlook: "Left to spend", transfer: "Checking status", balances: "Balances", changes: "Since yesterday", score: "Credit score", cards: "Credit cards", monthcal: "Financial forecast", calendar: "Next 40 days" }; // this order is the default Home order
 // A saved layout ({ order, hidden }) checked against the known blocks; new blocks join at the end.
 function blockLayoutOf(savedLayout, blockNames) {
   const layout = savedLayout || {};
