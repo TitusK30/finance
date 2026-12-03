@@ -3089,3 +3089,5 @@ html[data-style="classic"] .wl2-badge, html[data-style="classic"] .wl2-add { bor
 :is(#page-todo, #home-month-calendar) .cal-agenda-head .cal-empty-inline { flex: 1; text-align: center; font-size: 13px; font-weight: 400; color: var(--muted-text); }
 :is(#page-todo, #home-month-calendar) .cal-agenda-head .cal-net { margin-left: auto; }
 #home-blocks > [data-home-block="monthcal"]::before { height: 3px; background: linear-gradient(90deg, #5aa2ff, color-mix(in srgb, #5aa2ff 25%, transparent)); }
+:is(#page-todo, #home-month-calendar) .cal-agenda-head .cal-add { margin-left: auto; }
+:is(#page-todo, #home-month-calendar) .cal-agenda-head .cal-empty-inline + .cal-add { margin-left: 0; }
