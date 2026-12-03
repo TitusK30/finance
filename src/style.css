@@ -3091,3 +3091,7 @@ html[data-style="classic"] .wl2-badge, html[data-style="classic"] .wl2-add { bor
 #home-blocks > [data-home-block="monthcal"]::before { height: 3px; background: linear-gradient(90deg, #5aa2ff, color-mix(in srgb, #5aa2ff 25%, transparent)); }
 :is(#page-todo, #home-month-calendar) .cal-agenda-head .cal-add { margin-left: auto; }
 :is(#page-todo, #home-month-calendar) .cal-agenda-head .cal-empty-inline + .cal-add { margin-left: 0; }
+
+/* Home: Budget widget and Credit score are titled sections too */
+#home-blocks > [data-home-block="outlook"] .home-section { margin-top: 0; }
+#home-blocks > [data-home-block="score"]::before { height: 3px; background: linear-gradient(90deg, #a78bfa, color-mix(in srgb, #a78bfa 25%, transparent)); }
