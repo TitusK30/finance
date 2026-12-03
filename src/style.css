@@ -3096,9 +3096,8 @@ html[data-style="classic"] .wl2-badge, html[data-style="classic"] .wl2-add { bor
 #home-blocks > [data-home-block="outlook"] .home-section { margin-top: 0; }
 #home-blocks > [data-home-block="score"]::before { height: 3px; background: linear-gradient(90deg, #a78bfa, color-mix(in srgb, #a78bfa 25%, transparent)); }
 
-/* Cards: titled sections like Home (colored 3px line above each) */
-#page-cards .home-section { margin-top: 0; }
-#page-rewards .section-line { height: 3px; background: linear-gradient(90deg, #fbbf24, color-mix(in srgb, #fbbf24 25%, transparent)); margin: 30px 0 16px; }
-#page-cards > #page-rewards:not(:empty)::before { height: 3px; background: linear-gradient(90deg, #fbbf24, color-mix(in srgb, #fbbf24 25%, transparent)); }
-#page-cards > #page-playbook:not(:empty)::before { height: 3px; background: linear-gradient(90deg, #a78bfa, color-mix(in srgb, #a78bfa 25%, transparent)); }
-#page-cards > #page-credit:not(:empty) ~ #page-rewards::before { height: 3px; }
+/* Cards: titled sections like Home (plain grey divider line, then the title with its fading line) */
+#page-credit .home-section { margin-top: 0; }
+#page-rewards .section-line { margin: 30px 0 0; }
+#page-rewards .home-section { margin-top: 18px; }
+#page-rewards > .home-section:first-child { margin-top: 0; }
