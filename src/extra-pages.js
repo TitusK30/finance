@@ -218,7 +218,7 @@ function closedAndOpenBlocks(card, closingText) {
     const total = statements.reduce((sum, statement) => sum + statement.amount, 0) - pendingExtra;
     const dueText = statements.length ? `due ${shortMonthDay(statements[0].due_date)}` : "nothing due";
     const closingLine = label === "Open" && closingText ? `<div class="small">${closingText}</div>` : "";
-    return `<div><div class="stat-label">${label}</div><div class="big-number">${formatMoney(total)}</div><div class="small">${dueText}</div>${closingLine}</div>`;
+    return `<div><div class="stat-label">${label}</div><div class="big-number">${formatMoney(total)}</div>${closingLine}<div class="small">${dueText}</div></div>`;
   };
   return `<div class="big-pair">${blockFor("Closed", closed, 0)}${blockFor("Open", open, pendingAmount)}</div>`;
 }
@@ -244,8 +244,7 @@ function expectedChargesHtml(plan, estimateMark) {
   const coming = plan.comingCharges;
   if (!coming.length) return "";
   const comingRows = coming.map((charge) => `<div class="tile-row small"><span>${shortMonthDay(charge.date)} \u00b7 ${escapeHtml(charge.name)}</span><span>${formatMoney(charge.amount)}</span></div>`).join("");
-  return `<details class="pending-details expected-details"><summary class="small">+${formatMoney(plan.comingTotal)} expected</summary>${comingRows}
-    <div class="tile-row small expected-at-close"><span>On the statement at close \u00b7 ${shortMonthDay(plan.closeDate)}</span><b>${formatMoney(plan.projectedStatement)}${estimateMark}</b></div></details>`;
+  return `<details class="pending-details expected-details"><summary class="small">+${formatMoney(plan.comingTotal)} expected</summary>${comingRows}</details>`;
 }
 
 // The order of the card tiles: settings.card_order first, then any card not in it yet.
@@ -263,7 +262,7 @@ function showCreditPage(settings) {
     const estimateMark = plan.openBalanceIsGuess ? " est." : "";
     const cardColor = REWARD_COLORS[Math.max(0, Object.keys(settings.credit_cards).indexOf(cardKey)) % REWARD_COLORS.length];
     return `<div class="tile credit-tile" data-card-key="${cardKey}" style="--tile-accent:${cardColor}"><div class="tile-row"><b>${escapeHtml(card.display_name)}</b><b class="percent-badge ${isOverGoal ? "negative" : "positive"}">${plan.limitIsMissing ? "No limit" : plan.projectedPercent + "%"}</b></div>
-      ${closedAndOpenBlocks(card, `Closes ${shortMonthDay(plan.closeDate)} \u00b7 in ${plan.daysUntilClose} day${plan.daysUntilClose === 1 ? "" : "s"}`)}
+      ${closedAndOpenBlocks(card, `closes ${shortMonthDay(plan.closeDate)} \u00b7 ${plan.daysUntilClose}d`)}
       ${pendingDetailsHtml(settings, cardKey)}
       ${expectedChargesHtml(plan, estimateMark)}
       <div class="tile-row small card-facts" data-setup-hold="cardfacts:${cardKey}"><span>${expiryText(settings.card_expirations[cardKey], settings)}</span><span>${annualFeeText(settings, cardKey)}</span></div></div>`;
