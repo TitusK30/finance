@@ -356,6 +356,20 @@ function paidEarlyPaydays(store, settings, today) {
 // scheduled payday closest to it (same window as a real deposit) until the bank shows a pay deposit within 4 days of that
 // date; then the real deposit takes over and the typed one is ignored. Typed paychecks more than 7 days old with no
 // deposit are dropped. Returns { list: still-expected paychecks, replacedPaydays: scheduled paydays they stand in for }.
+// The bank balance moves before a deposit shows up in the charges. So a typed paycheck dated today or earlier counts as
+// "already in your balance" on its own when checking rose by about that much since the last snapshot before its date.
+let checkingNowForPaycheckGuess = null;
+let checkingSnapshotsForPaycheckGuess = {};
+function setCheckingHistory(checkingNow, snapshotsByDate) {
+  checkingNowForPaycheckGuess = typeof checkingNow === "number" ? checkingNow : null;
+  checkingSnapshotsForPaycheckGuess = snapshotsByDate || {};
+}
+function checkingRiseBefore(dateText) {
+  const earlierDates = Object.keys(checkingSnapshotsForPaycheckGuess).filter((date) => date < dateText && checkingSnapshotsForPaycheckGuess[date] && typeof checkingSnapshotsForPaycheckGuess[date].checking === "number").sort();
+  if (checkingNowForPaycheckGuess === null || !earlierDates.length) return null;
+  return roundCents(checkingNowForPaycheckGuess - checkingSnapshotsForPaycheckGuess[earlierDates[earlierDates.length - 1]].checking);
+}
+
 function expectedPaychecks(store, settings, today) {
   const result = { list: [], replacedPaydays: [] };
   const typed = (settings && settings.paycheck && settings.paycheck.expected_paychecks) || [];
@@ -365,7 +379,9 @@ function expectedPaychecks(store, settings, today) {
     if (entry.date < shift(today, -7)) continue;
     const realDepositArrived = payDeposits(store, settings, (transaction) => transaction.date >= shift(entry.date, -4) && transaction.date <= shift(entry.date, 4) && isPaycheckSized(transaction, settings)).length > 0;
     if (realDepositArrived) continue;
-    result.list.push(entry);
+    const rise = entry.in_balance || entry.date > today ? null : checkingRiseBefore(entry.date);
+    const balanceAlreadyHoldsIt = rise !== null && rise >= entry.amount * 0.9;
+    result.list.push(balanceAlreadyHoldsIt ? { ...entry, in_balance: true } : entry);
     let closestPayday = null;
     for (let gap = -4; gap <= 6; gap++) {
       const payday = shift(entry.date, gap);
@@ -550,4 +566,4 @@ function mergeReplacedCardAccount(store, oldMask, newMask) {
   return updated;
 }
 
-if (typeof module !== "undefined") module.exports = { estimatedStatementSplit, setChargeFlags, chargeFlagOf, paybackShareOf, purchaseDateOf, merchantKeyOf, linkRefunds, possibleDuplicates, savedFor, isInterest, isPaycheckSized, mergeReplacedCardAccount, isRefund, refundsInMonth, payDeposits, setChargeSplits, chargeParts, setChargeNotes, chargeNoteOf, tagsFromText, setSavingsAccountWords, isCardPayment, isSavingsMove, isMoneyMovedNotSpent, savingsMovesInMonth, plainMerchantText, setTransactionCategories, categoryDisplayName, spendingCategoryChoices, expectedPaychecks, paydayDepositMatches, paidEarlyPaydays, setMerchantRules, mergeHistoryBackup, transfersInMonth, earnedInMonth, usualPayDeposit, categoryOf, pendingAmountOnCard, emptyTransactionStore, applyTransactionChanges, spendingCharges, monthsWithSpending, monthlyBreakdown, monthComparison, previousYearMonth, pendingCharges, pendingTotalsByAccount, accountIdForCard, pendingChargesForCard, merchantName, CATEGORY_NAMES };
+if (typeof module !== "undefined") module.exports = { estimatedStatementSplit, setChargeFlags, chargeFlagOf, paybackShareOf, purchaseDateOf, merchantKeyOf, linkRefunds, possibleDuplicates, savedFor, isInterest, isPaycheckSized, mergeReplacedCardAccount, isRefund, refundsInMonth, payDeposits, setChargeSplits, chargeParts, setChargeNotes, chargeNoteOf, tagsFromText, setSavingsAccountWords, isCardPayment, isSavingsMove, isMoneyMovedNotSpent, savingsMovesInMonth, plainMerchantText, setTransactionCategories, categoryDisplayName, spendingCategoryChoices, expectedPaychecks, setCheckingHistory, paydayDepositMatches, paidEarlyPaydays, setMerchantRules, mergeHistoryBackup, transfersInMonth, earnedInMonth, usualPayDeposit, categoryOf, pendingAmountOnCard, emptyTransactionStore, applyTransactionChanges, spendingCharges, monthsWithSpending, monthlyBreakdown, monthComparison, previousYearMonth, pendingCharges, pendingTotalsByAccount, accountIdForCard, pendingChargesForCard, merchantName, CATEGORY_NAMES };

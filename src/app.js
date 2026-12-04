@@ -627,6 +627,9 @@ function showEverything() {
   document.getElementById("home-content").hidden = !settings || !basicsAreSet(settings);
   if (!settings) { document.getElementById("start-here").hidden = true; setTimeout(offerRelayRestoreOnFreshPhone, 0); return; }
   showStartHere(settings);
+  let balanceSnapshots = {};
+  try { balanceSnapshots = JSON.parse(localStorage.getItem(BALANCE_SNAPSHOTS_KEY)) || {}; } catch (error) { balanceSnapshots = {}; }
+  setCheckingHistory(settings.starting_balances.checking_balance, balanceSnapshots);
   const typedPay = expectedPaychecks(loadTransactionStore(), settings, todayText());
   setPaidEarlyDates([...paidEarlyPaydays(loadTransactionStore(), settings, todayText()), ...typedPay.replacedPaydays]);
   const billsUnseenThisMonth = (matchBills(settings, loadTransactionStore(), loadBillMarks(), todayText()).byMonth[todayText().slice(0, 7)] || { unseen: [] }).unseen;
