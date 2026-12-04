@@ -209,7 +209,7 @@ function annualFeeText(settings, cardKey) {
 }
 
 // Big numbers: what is on statements that already closed, and what is on the statement still open.
-function closedAndOpenBlocks(card) {
+function closedAndOpenBlocks(card, closingText) {
   const closed = card.balances_by_statement.filter((statement) => !statement.still_accumulating);
   const open = card.balances_by_statement.filter((statement) => statement.still_accumulating);
   const pendingAmount = pendingAmountOnCard(card);
@@ -217,8 +217,8 @@ function closedAndOpenBlocks(card) {
     // Pending charges are inside the open statement's amount, so the big number shows what is posted and pending sits under it.
     const total = statements.reduce((sum, statement) => sum + statement.amount, 0) - pendingExtra;
     const dueText = statements.length ? `due ${shortMonthDay(statements[0].due_date)}` : "nothing due";
-    const pendingText = pendingExtra > 0 ? `<div class="small amber-text">+${formatMoney(pendingExtra)} pending</div>` : "";
-    return `<div><div class="stat-label">${label}</div><div class="big-number">${formatMoney(total)}</div><div class="small">${dueText}</div>${pendingText}</div>`;
+    const closingLine = label === "Open" && closingText ? `<div class="small">${closingText}</div>` : "";
+    return `<div><div class="stat-label">${label}</div><div class="big-number">${formatMoney(total)}</div><div class="small">${dueText}</div>${closingLine}</div>`;
   };
   return `<div class="big-pair">${blockFor("Closed", closed, 0)}${blockFor("Open", open, pendingAmount)}</div>`;
 }
@@ -231,7 +231,7 @@ function pendingDetailsHtml(settings, cardKey) {
   const store = loadTransactionStore();
   const listed = pendingChargesForCard(store, settings, cardKey);
   if (listed.length === 0) return `<div class="small">Pending charges are counted in this card's open amount. The bank does not share the details.</div>`;
-  return `<details class="pending-details"><summary class="small">${listed.length} pending charge${listed.length === 1 ? "" : "s"}</summary>${listed.map((charge) => chargeRowHtml(settings, store, charge)).join("")}</details>`;
+  return `<details class="pending-details"><summary class="small">+${formatMoney(pendingAmount)} pending</summary>${listed.map((charge) => chargeRowHtml(settings, store, charge)).join("")}</details>`;
 }
 
 function shortMonthDay(dateText) {
@@ -248,51 +248,6 @@ function expectedChargesHtml(plan, estimateMark) {
     <div class="tile-row small expected-at-close"><span>On the statement at close \u00b7 ${shortMonthDay(plan.closeDate)}</span><b>${formatMoney(plan.projectedStatement)}${estimateMark}</b></div></details>`;
 }
 
-// One calm bar per card: where the statement is heading at close (fill), the goal you set (tick) and the credit limit (the end).
-// The goal sits at 80% of the width with room to spare past it; when a limit is far away, the last stretch is squeezed
-// and a small break mark shows it. Hold the bar to change this card's goal.
-function creditMeterHtml(card, plan, target, cardKey) {
-  const wholeDollars = (amount) => "$" + Math.round(amount || 0).toLocaleString("en-US");
-  const creditLimit = Math.max(card.credit_limit || 0, 1);
-  const squeezedZoneEnd = Math.min(creditLimit, plan.targetAmount * 1.6);
-  const isSqueezed = squeezedZoneEnd < creditLimit;
-  const zoneShare = isSqueezed ? 0.85 : 1;
-  const positionOf = (amount) => {
-    const clamped = Math.max(0, Math.min(amount, creditLimit));
-    const share = clamped <= squeezedZoneEnd ? (clamped / squeezedZoneEnd) * zoneShare : zoneShare + ((clamped - squeezedZoneEnd) / (creditLimit - squeezedZoneEnd)) * (1 - zoneShare);
-    return Math.round(share * 1000) / 10;
-  };
-  const goalPosition = positionOf(plan.targetAmount);
-  const fillPosition = positionOf(plan.projectedStatement);
-  const isOverGoal = plan.projectedStatement > plan.targetAmount;
-  const goalPercentText = `${Math.round(target.percent * 10) / 10}%`;
-  const overLine = isOverGoal ? `<div class="meter-over">${formatMoney(plan.payDownNeeded)} over goal \u00b7 pay it by ${shortMonthDay(plan.closeDate)}</div>` : "";
-  // The bar folds away (tap the Goal chip on the tile to show it); the over-goal line lives inside the bar, so it shows only when the bar does.
-  const meterIsOpen = openCreditMeters().includes(cardKey);
-  return `<div class="credit-meter${isOverGoal ? " is-over" : ""}" data-setup-hold="cardtarget:${cardKey}" style="--goal-at:${goalPosition}%"${meterIsOpen ? "" : " hidden"}>
-      <div class="meter-track"><div class="meter-fill" style="width:${Math.max(fillPosition, 1.5)}%"></div>${isSqueezed ? `<i class="meter-break"></i>` : ""}<i class="meter-goal"></i><i class="meter-limit"></i></div>
-      <div class="meter-legend">
-        <span><em><i class="meter-key key-goal"></i>${target.isOwn ? "Your goal" : "Goal"} \u00b7 ${goalPercentText}</em><b>${wholeDollars(plan.targetAmount)}</b></span>
-        <span><em><i class="meter-key key-limit"></i>Limit</em><b>${wholeDollars(card.credit_limit)}</b></span>
-      </div>${overLine}</div>`;
-}
-
-// Which cards show their goal bar (tap the Goal chip). Saved on this phone only.
-const CREDIT_METERS_KEY = "finance_card_meters_open";
-function openCreditMeters() {
-  try { return JSON.parse(localStorage.getItem(CREDIT_METERS_KEY)) || []; } catch (error) { return []; }
-}
-document.addEventListener("click", (event) => {
-  const toggle = event.target.closest("[data-meter-toggle]");
-  if (!toggle) return;
-  const cardKey = toggle.dataset.meterToggle;
-  const open = openCreditMeters();
-  const isOpening = !open.includes(cardKey);
-  localStorage.setItem(CREDIT_METERS_KEY, JSON.stringify(isOpening ? [...open, cardKey] : open.filter((key) => key !== cardKey)));
-  showCreditPage(loadSettings());
-  showToast(isOpening ? "Goal bar shown. Hold it to change the goal." : "Goal bar hidden.");
-});
-
 // The order of the card tiles: settings.card_order first, then any card not in it yet.
 function cardOrderOf(settings) {
   return blockLayoutOf({ order: settings.card_order || [] }, settings.credit_cards).order;
@@ -308,9 +263,7 @@ function showCreditPage(settings) {
     const estimateMark = plan.openBalanceIsGuess ? " est." : "";
     const cardColor = REWARD_COLORS[Math.max(0, Object.keys(settings.credit_cards).indexOf(cardKey)) % REWARD_COLORS.length];
     return `<div class="tile credit-tile" data-card-key="${cardKey}" style="--tile-accent:${cardColor}"><div class="tile-row"><b>${escapeHtml(card.display_name)}</b><b class="percent-badge ${isOverGoal ? "negative" : "positive"}">${plan.limitIsMissing ? "No limit" : plan.projectedPercent + "%"}</b></div>
-      <div class="credit-subline"><span>Closes ${shortMonthDay(plan.closeDate)} \u00b7 in ${plan.daysUntilClose} day${plan.daysUntilClose === 1 ? "" : "s"}</span><button class="meter-toggle${openCreditMeters().includes(cardKey) ? " is-open" : ""}" data-meter-toggle="${cardKey}" data-setup-hold="cardtarget:${cardKey}">Goal ${Math.round(target.percent * 10) / 10}%<i>&#8250;</i></button></div>
-      ${creditMeterHtml(card, plan, target, cardKey)}
-      ${closedAndOpenBlocks(card)}
+      ${closedAndOpenBlocks(card, `Closes ${shortMonthDay(plan.closeDate)} \u00b7 in ${plan.daysUntilClose} day${plan.daysUntilClose === 1 ? "" : "s"}`)}
       ${pendingDetailsHtml(settings, cardKey)}
       ${expectedChargesHtml(plan, estimateMark)}
       <div class="tile-row small card-facts" data-setup-hold="cardfacts:${cardKey}"><span>${expiryText(settings.card_expirations[cardKey], settings)}</span><span>${annualFeeText(settings, cardKey)}</span></div></div>`;
