@@ -578,9 +578,19 @@ function openBudgetPlanner(onlyMonth) {
     if (draftsByMonth[monthKey]) { state = draftsByMonth[monthKey]; addYourCategoriesToPlan(); return; }
     // Pay and bills follow what the app knows (typed paychecks, known bill amounts) unless you typed that number yourself.
     state = draftsByMonth[monthKey] = { pay: saved.payTyped ? saved.pay : plan.autoPay, bills: saved.billsTyped ? saved.bills : plan.autoBills, payTyped: Boolean(saved.payTyped), billsTyped: Boolean(saved.billsTyped), added: [...(saved.added || [])], save: saved.save ?? 300, setByYou: { ...(saved.setByYou || {}) }, held: { ...(saved.held || {}) }, extras: [...(saved.extras || [])], spread: Boolean(saved.spread) };
+    // A month with no plan of its own starts from your usual budgets, when you have set them.
+    if (!(settings.budget_plan || {})[monthKey] && budgetSourceForMonth(settings, monthKey) !== "month" && Object.keys(usualBudgetAmounts()).length) applyUsualBudgets();
   };
   const addYourCategoriesToPlan = () => { for (const added of state.added) if (!plan.averages.some((entry) => entry.category === added.category)) plan.averages.push({ category: added.category, name: added.name, average: 0 }); };
   const categoryIsYours = (entry) => entry.category in state.setByYou;
+  // Your usual budgets (the every-month set) become this month's amounts; categories not in the plan yet are added.
+  const usualBudgetAmounts = () => (settings.usual_budgets && settings.usual_budgets.budgets) || {};
+  const applyUsualBudgets = () => {
+    const usualAmounts = usualBudgetAmounts();
+    state.setByYou = { ...usualAmounts }; state.held = {}; state.spread = false;
+    for (const category of Object.keys(usualAmounts)) if (!plan.averages.some((entry) => entry.category === category) && !state.added.some((entry) => entry.category === category)) state.added.push({ category, name: categoryDisplayName(category) });
+    addYourCategoriesToPlan();
+  };
   const totals = () => {
     const scheduledTotal = plan.scheduled.reduce((sum, fee) => sum + fee.amount, 0);
     const extrasTotal = state.extras.reduce((sum, extra) => sum + extra.amount, 0);
@@ -599,7 +609,7 @@ function openBudgetPlanner(onlyMonth) {
   cover.className = "date-cover category-picker filter-sheet planner-sheet tool-sheet planner-v2"; // tool-sheet: title and buttons stay put, the middle scrolls
   const moneyInput = (key) => `<span class="pv-input"><i>$</i><input data-planner-input="${key}" type="number" inputmode="decimal" value="${Math.round(state[key])}" aria-label="${key}"></span>`;
   const drawWhen = () => {
-    cover.querySelector(".planner-when").innerHTML = `${onlyMonth ? "" : `<div class="pv-months">${[thisMonth, nextMonth].map((yearMonth) => `<button class="${yearMonth === monthKey ? "is-on" : ""}" data-planner-month="${yearMonth}">${monthName(yearMonth)}</button>`).join("")}</div>`}`;
+    cover.querySelector(".planner-when").innerHTML = `${onlyMonth ? "" : `<div class="pv-months">${[thisMonth, nextMonth].map((yearMonth) => `<button class="${yearMonth === monthKey ? "is-on" : ""}" data-planner-month="${yearMonth}">${monthName(yearMonth)}</button>`).join("")}</div>`}${Object.keys(usualBudgetAmounts()).length ? `<button class="pv-link pv-use-usual" data-planner-usual-budgets="yes">Use my usual budgets</button>` : ""}`;
   };
   // Footer: where the plan goes (just this month, or every month) and Save.
   const drawSaveAs = () => {
@@ -769,6 +779,7 @@ function openBudgetPlanner(onlyMonth) {
     const planRow = event.target.closest("[data-plan-category], [data-plan-extra]");
     if (planRow) { if (planRow.dataset.planCategory) editCategory(planRow.dataset.planCategory); else editOneTime(Number(planRow.dataset.planExtra)); return; }
     if (event.target.closest("[data-planner-resplit]")) { state.held = {}; drawResult(); showToast("Fit the other categories to what's left."); return; }
+    if (event.target.closest("[data-planner-usual-budgets]")) { applyUsualBudgets(); drawResult(); showToast(`${monthName(monthKey)} now uses your usual budgets.`); return; }
     const saveAsButton = event.target.closest("[data-planner-save-as]");
     if (saveAsButton) { saveAs = saveAs === "usual" ? "month" : "usual"; drawSaveAs(); showToast(saveAs === "usual" ? "This plan will become your usual budgets." : `This plan is for ${monthName(monthKey)} only.`); return; }
     if (event.target.closest("[data-planner-apply]")) {

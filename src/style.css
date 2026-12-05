@@ -3109,3 +3109,4 @@ html[data-style="classic"] .wl2-badge, html[data-style="classic"] .wl2-add { bor
 .planner-v2 .planner-hero { position: static; }
 .pv-usual-button { width: 100%; border: 0; border-radius: 999px; padding: 10px 14px; font: inherit; font-size: 13px; font-weight: 600; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); cursor: pointer; }
 .pv-usual-button.is-on { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+.pv-use-usual { display: block; margin: 8px 2px 0; }
