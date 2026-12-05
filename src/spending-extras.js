@@ -650,7 +650,7 @@ function openBudgetPlanner(onlyMonth) {
     const tickPercent = Math.max(0, result.everythingElse) / budgetedTotal * 100;
     const heroLook = result.everythingElse <= 0 || extra < 0 ? "is-over" : extra < 5 ? "is-even" : "is-extra";
     const heroIcon = heroLook === "is-over" ? "!" : heroLook === "is-even" ? "&#10003;" : "+";
-    const heroTitle = result.everythingElse <= 0 ? "Nothing left to budget" : extra < 0 ? `Over by ${wholeDollars(-extra)}` : extra < 5 ? "Every dollar has a job" : `${wholeDollars(extra)} extra`;
+    const heroTitle = result.everythingElse <= 0 ? "Nothing left to budget" : extra < 0 ? `Over by ${wholeDollars(-extra)}` : extra < 5 ? `Saving ${wholeDollars(state.save)}` : `${wholeDollars(extra)} extra`;
     const hero = `<div class="pv-hero2 ${heroLook}"><div class="pv-hero2-head"><span class="pv-hero2-icon">${heroIcon}</span><div><b>${heroTitle}</b><small>${wholeDollars(plannedTotal)} budgeted of ${wholeDollars(result.everythingElse)}</small></div></div>
       <div class="pv-meter"><i class="pv-meter-in" style="width:${insidePercent}%"></i><i class="pv-meter-over" style="left:${insidePercent}%;width:${overPercent}%"></i>${overPercent > 0 ? `<em class="pv-meter-tick" style="left:${tickPercent}%"></em>` : ""}</div>
       ${state.spread || extraActions ? `<div class="pv-hero2-foot">${state.spread ? `<button class="pv-link" data-planner-extra="usual">Back to usual</button>` : extraActions}</div>` : ""}</div>`;
