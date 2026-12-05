@@ -188,7 +188,8 @@ function cardUtilizationPlan(settings, cardKey, targetPercent) {
   const closeDate = nextStatementCloseDate(card, asOfDate);
   const openStatement = (card.balances_by_statement || []).find((statement) => statement.still_accumulating);
   const openBalanceNow = openStatement ? openStatement.amount : 0;
-  const comingCharges = cardChargesBetween(settings, cardKey, asOfDate, closeDate);
+  // Refill items like a toll tag are not counted: their charges come and go on their own.
+  const comingCharges = cardChargesBetween(settings, cardKey, asOfDate, closeDate).filter((charge) => !charge.isRefill);
   const comingTotal = comingCharges.reduce((total, charge) => roundMoney(total + charge.amount), 0);
   const projectedStatement = roundMoney(openBalanceNow + comingTotal);
   const targetAmount = roundMoney((card.credit_limit * targetPercent) / 100);

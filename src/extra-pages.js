@@ -263,7 +263,7 @@ function showCreditPage(settings) {
     const estimateMark = plan.openBalanceIsGuess ? " est." : "";
     const cardColor = REWARD_COLORS[Math.max(0, Object.keys(settings.credit_cards).indexOf(cardKey)) % REWARD_COLORS.length];
     return `<div class="tile credit-tile" data-card-key="${cardKey}" style="--tile-accent:${cardColor}"><div class="tile-row"><b>${escapeHtml(card.display_name)}</b><b class="percent-badge ${isOverGoal ? "negative" : "positive"}">${plan.limitIsMissing ? "No limit" : plan.projectedPercent + "%"}</b></div>
-      ${closedAndOpenBlocks(card, `closes ${shortMonthDay(plan.closeDate)} \u00b7 ${plan.daysUntilClose}d`, plan.comingCharges.filter((charge) => !charge.isRefill).reduce((sum, charge) => roundMoney(sum + charge.amount), 0))}
+      ${closedAndOpenBlocks(card, `closes ${shortMonthDay(plan.closeDate)} \u00b7 ${plan.daysUntilClose}d`, plan.comingTotal)}
       <div class="tile-row small card-facts" data-setup-hold="cardfacts:${cardKey}"><span>${expiryText(settings.card_expirations[cardKey], settings)}</span><span>${annualFeeText(settings, cardKey)}</span></div></div>`;
   }).join("");
   const otherCardRows = settings.other_cards.map((otherCard, position) =>
