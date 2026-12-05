@@ -272,7 +272,7 @@ function budgetsTileHtml(settings, month, yearMonth = budgetMonthOnScreen()) {
   const empty = rows.length ? "" : `<div class="budget-empty"><b>No budgets for ${shownName} yet</b><span>Plan them from your pay and usual spending, or add one yourself.</span></div>`;
   return `<div class="tile budget-tile budget-board bb no-swipe-parent"><div class="bb-head"><div class="hero-label bb-title">Budgets</div><button class="bb-edit" data-edit-month-budget="${yearMonth}">Edit ${shownName} budget</button></div>${hero}${empty}${sourceLine}
     <div class="budget-cards">${cards}</div>${oneTimeHtml}${unbudgetedHtml}
-    ${rows.length ? "" : `<div class="bb-actions"><button data-plan-budgets="yes" class="is-main">&#10024; Plan my budgets</button></div>`}<button class="bb-add-link" data-add-budget="yes">+ Add a budget</button></div>`;
+    ${rows.length ? "" : `<div class="bb-actions"><button data-plan-budgets="yes" class="is-main">&#10024; Plan my budgets</button></div>`}<button class="bb-add-link" data-add-budget="yes">+ Add a category</button></div>`;
 }
 
 // How much went to one category in a month (bills left out, like the budget bars).
