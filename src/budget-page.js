@@ -72,13 +72,7 @@ function budgetMonthResultHtml(settings, store, billMatches, yearMonth) {
 // Plan my budgets: one row like the other tools, with what this month and next month use now.
 function budgetPlanCardHtml(settings) {
   const thisMonth = todayText().slice(0, 7);
-  const statusOf = (yearMonth) => {
-    const count = Object.keys(budgetsForMonth(settings, yearMonth)).length;
-    const source = budgetSourceForMonth(settings, yearMonth);
-    return !count ? "not planned" : source === "month" ? "own plan" : source === "usual" ? "usual" : "last month's";
-  };
-  const short = (yearMonth) => monthLabel(yearMonth).split(" ")[0].slice(0, 3);
-  return `<button class="pto-plan-button tool-row-button" data-plan-budgets="yes" style="--tool-color:#8b9cf7"><span class="planner-tile-icon">&#10024;</span><span><b>Plan my budgets</b><em>${short(thisMonth)}: ${statusOf(thisMonth)} &middot; ${short(nextYearMonth(thisMonth))}: ${statusOf(nextYearMonth(thisMonth))}</em></span><span class="planner-tool-chevron">&#8250;</span></button>`;
+  return `<button class="pto-plan-button tool-row-button" data-plan-budgets="yes" style="--tool-color:#8b9cf7"><span class="planner-tile-icon">&#10024;</span><span><b>Plan my budgets</b></span><span class="planner-tool-chevron">&#8250;</span></button>`;
 }
 
 document.addEventListener("click", (event) => {

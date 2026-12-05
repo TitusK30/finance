@@ -187,7 +187,7 @@ function monthOutlookHtml(settings) {
   if (mode === "budget") return budgetOutlookHtml({ budgetTotal, everythingElse, billsCharged, billsUnpaid, earnedSoFar, ahead, estimatedEarned, daysLeft, isOpen, modeSwitch, money });
   // Tap the tile to open or close it. Closed, it shows just the number left and a thin version of the bar.
   return `<details class="tile outlook-tile ${left >= 0 ? "outlook-good" : "outlook-over"}"${isOpen ? " open" : ""}>
-    <summary><div class="outlook-head"><div><div class="small">Left to break even</div>
+    <summary><div class="outlook-head"><div><div class="small">Left to break even in ${monthLabel(todayText().slice(0, 7)).split(" ")[0]}</div>
       <div class="huge-number ${left >= 0 ? "positive" : "negative"}">${moneyHtml(Math.round(left * 100) / 100)}</div></div><span class="outlook-chevron">&#8250;</span></div>
       ${modeSwitch}<div class="outlook-mini">${segments}</div></summary>
     <div class="outlook-body">
@@ -222,7 +222,7 @@ function budgetOutlookHtml({ budgetTotal, everythingElse, billsCharged, billsUnp
   const legend = (className, label, amount) => `<div class="outlook-legend-item"><span class="dot ${className}"></span><span class="outlook-legend-label">${label}</span><b>${money(amount)}</b><span class="outlook-legend-share">${share(amount)}</span></div>`;
   const perDayLine = left > 0 ? `<div class="outlook-per-day">About <b>${money(left / daysLeft)}</b> a day to spend for the ${daysLeft} day${daysLeft === 1 ? "" : "s"} left</div>` : `<div class="outlook-per-day negative">Over your plan by ${money(-left)} this month</div>`;
   return `<details class="tile outlook-tile ${left >= 0 ? "outlook-good" : "outlook-over"}"${isOpen ? " open" : ""}>
-    <summary><div class="outlook-head"><div><div class="small">Left in your budget</div>
+    <summary><div class="outlook-head"><div><div class="small">Left in your ${monthLabel(todayText().slice(0, 7)).split(" ")[0]} budget</div>
       <div class="huge-number ${left >= 0 ? "positive" : "negative"}">${moneyHtml(Math.round(left * 100) / 100)}</div></div><span class="outlook-chevron">&#8250;</span></div>
       ${modeSwitch}<div class="outlook-mini">${segments}</div></summary>
     <div class="outlook-body">${perDayLine}${segments}

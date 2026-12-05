@@ -598,19 +598,12 @@ function openBudgetPlanner(onlyMonth) {
   const cover = document.createElement("div");
   cover.className = "date-cover category-picker filter-sheet planner-sheet tool-sheet planner-v2"; // tool-sheet: title and buttons stay put, the middle scrolls
   const moneyInput = (key) => `<span class="pv-input"><i>$</i><input data-planner-input="${key}" type="number" inputmode="decimal" value="${Math.round(state[key])}" aria-label="${key}"></span>`;
-  // The month switch sits under the title: this month or next, with one quiet line on what that month uses today.
-  const monthStatus = () => {
-    const source = budgetSourceForMonth(settings, monthKey);
-    const count = Object.keys(budgetsForMonth(settings, monthKey)).length;
-    if (!count) return `${monthName(monthKey)} has no budgets yet`;
-    return source === "month" ? `${monthName(monthKey)} has its own plan` : source === "usual" ? `${monthName(monthKey)} uses your usual budgets` : `${monthName(monthKey)} uses last month's budgets`;
-  };
   const drawWhen = () => {
-    cover.querySelector(".planner-when").innerHTML = `${onlyMonth ? "" : `<div class="pv-months">${[thisMonth, nextMonth].map((yearMonth) => `<button class="${yearMonth === monthKey ? "is-on" : ""}" data-planner-month="${yearMonth}">${monthName(yearMonth)}</button>`).join("")}</div>`}<div class="pv-status">${monthStatus()}</div>`;
+    cover.querySelector(".planner-when").innerHTML = `${onlyMonth ? "" : `<div class="pv-months">${[thisMonth, nextMonth].map((yearMonth) => `<button class="${yearMonth === monthKey ? "is-on" : ""}" data-planner-month="${yearMonth}">${monthName(yearMonth)}</button>`).join("")}</div>`}`;
   };
   // Footer: where the plan goes (just this month, or every month) and Save.
   const drawSaveAs = () => {
-    cover.querySelector(".planner-save-as").innerHTML = onlyMonth ? "" : `<div class="pv-save-as">${[["month", `${monthName(monthKey)} only`], ["usual", "Every month"]].map(([value, label]) => `<button class="${saveAs === value ? "is-on" : ""}" data-planner-save-as="${value}">${label}</button>`).join("")}</div>`;
+    cover.querySelector(".planner-save-as").innerHTML = `<button class="pv-usual-button${saveAs === "usual" ? " is-on" : ""}" data-planner-save-as="toggle">${saveAs === "usual" ? "&#10003; This will be your every-month budget" : "Make this your every-month budget"}</button>`;
     cover.querySelector("[data-planner-apply] b").textContent = saveAs === "usual" ? "Save as my usual" : `Save for ${monthName(monthKey)}`;
   };
   const drawTop = () => { drawWhen(); };
@@ -756,7 +749,7 @@ function openBudgetPlanner(onlyMonth) {
   });
   cover.addEventListener("click", (event) => {
     const monthButton = event.target.closest("[data-planner-month]");
-    if (monthButton) { monthKey = monthButton.dataset.plannerMonth; loadMonth(); drawTop(); drawMoney(); drawResult(); drawSaveAs(); showToast(`Planning ${monthLabel(monthKey)}.`); return; }
+    if (monthButton) { monthKey = monthButton.dataset.plannerMonth; loadMonth(); drawTop(); drawMoney(); drawResult(); drawSaveAs(); return; }
     if (event.target.closest("[data-planner-add-oneoff]")) { editOneTime(null); return; }
     if (event.target.closest("[data-planner-add-category]")) { addCategory(); return; }
     const extraButton = event.target.closest("[data-planner-extra]");
@@ -777,7 +770,7 @@ function openBudgetPlanner(onlyMonth) {
     if (planRow) { if (planRow.dataset.planCategory) editCategory(planRow.dataset.planCategory); else editOneTime(Number(planRow.dataset.planExtra)); return; }
     if (event.target.closest("[data-planner-resplit]")) { state.held = {}; drawResult(); showToast("Fit the other categories to what's left."); return; }
     const saveAsButton = event.target.closest("[data-planner-save-as]");
-    if (saveAsButton) { saveAs = saveAsButton.dataset.plannerSaveAs; drawSaveAs(); showToast(saveAs === "usual" ? "This plan will become your usual budgets." : `This plan is for ${monthName(monthKey)} only.`); return; }
+    if (saveAsButton) { saveAs = saveAs === "usual" ? "month" : "usual"; drawSaveAs(); showToast(saveAs === "usual" ? "This plan will become your usual budgets." : `This plan is for ${monthName(monthKey)} only.`); return; }
     if (event.target.closest("[data-planner-apply]")) {
       const picked = totals().suggestions.filter((entry) => entry.suggested > 0);
       if (!picked.length) { showToast("Nothing to set yet: pay is less than bills, savings and one-time costs."); return; }
