@@ -642,8 +642,7 @@ function openBudgetPlanner(onlyMonth) {
     // 1. The one number: what is budgeted out of what there is to spend, and what to do with the rest.
     const extraLine = result.everythingElse <= 0 ? `<span class="negative">Nothing left after bills and savings</span>` : extra < 0 ? `<span class="negative">Over by <b>${wholeDollars(-extra)}</b></span>`
       : extra < 5 ? `<span class="positive">Every dollar has a job</span>` : `<span><b>${wholeDollars(extra)}</b> extra</span>`;
-    const extraActions = extra >= 5 ? `<span class="pv-extra-actions"><button data-planner-extra="save">Save it</button><button data-planner-extra="spread">Spread it</button></span>`
-      : Object.keys(state.held).length && extra <= -5 ? `<span class="pv-extra-actions"><button data-planner-resplit>Fit the others</button></span>` : "";
+    const extraActions = Object.keys(state.held).length && extra <= -5 ? `<span class="pv-extra-actions"><button data-planner-resplit>Fit the others</button></span>` : "";
     const budgetedTotal = Math.max(1, plannedTotal, result.everythingElse);
     const insidePercent = Math.min(plannedTotal, Math.max(0, result.everythingElse)) / budgetedTotal * 100;
     const overPercent = Math.max(0, plannedTotal - Math.max(0, result.everythingElse)) / budgetedTotal * 100;
