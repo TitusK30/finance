@@ -261,7 +261,7 @@ function budgetsTileHtml(settings, month, yearMonth = budgetMonthOnScreen()) {
       <div class="bb-hero-text"><div class="bb-hero-number ${totalLeft < 0 ? "negative" : ""}">${wholeDollars(totalLeft)} <em>${totalLeft >= 0 ? "left" : "over"}</em></div><div class="bb-hero-sub">${subLine}</div></div>
       </div>` : "";
   const nextMonthKey = new Date(Date.UTC(year, monthNumber, 1)).toISOString().slice(0, 7);
-  const nextMonthReady = (settings.monthly_budgets || {})[nextMonthKey] ? `<span class="bb-chip bb-chip-soft">${monthLabel(nextMonthKey).split(" ")[0]} is planned</span>` : "";
+  const nextMonthReady = "";
   const sourceLine = rows.length ? `<div class="bb-meta"><span class="bb-status ${status[0]}">${status[1]}</span>${nextMonthReady}</div>` : "";
   // Spending this month in categories with no budget: folded, tap one to give it a budget.
   const budgeted = new Set([...rows.map((row) => row.category), ...oneTimeRows.map((row) => row.category)]);
