@@ -3048,7 +3048,7 @@ html[data-style="classic"] .wl2-badge, html[data-style="classic"] .wl2-add { bor
 
 /* Planner: Budgeted vs To spend card */
 .pv-hero2 { padding: 14px 16px 16px; border-radius: 20px; background: linear-gradient(145deg, rgb(var(--hc) / 0.14), rgb(var(--ink) / 0.03)); border: 1px solid rgb(var(--hc) / 0.28); box-shadow: 0 10px 24px rgb(0 0 0 / 0.18); }
-.pv-hero2.is-extra { --hc: 90 162 255; }
+.pv-hero2.is-extra { --hc: 74 222 128; }
 .pv-hero2.is-even { --hc: 74 222 128; }
 .pv-hero2.is-over { --hc: 248 113 113; }
 .pv-hero2-head { display: flex; align-items: center; gap: 12px; }

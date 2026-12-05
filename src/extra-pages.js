@@ -209,18 +209,19 @@ function annualFeeText(settings, cardKey) {
 }
 
 // Big numbers: what is on statements that already closed, and what is on the statement still open.
-function closedAndOpenBlocks(card, closingText) {
+function closedAndOpenBlocks(card, closingText, expectedExtra) {
   const closed = card.balances_by_statement.filter((statement) => !statement.still_accumulating);
   const open = card.balances_by_statement.filter((statement) => statement.still_accumulating);
-  const pendingAmount = pendingAmountOnCard(card);
-  const blockFor = (label, statements, pendingExtra) => {
-    // Pending charges are inside the open statement's amount, so the big number shows what is posted and pending sits under it.
-    const total = statements.reduce((sum, statement) => sum + statement.amount, 0) - pendingExtra;
-    const dueText = statements.length ? `due ${shortMonthDay(statements[0].due_date)}` : "nothing due";
+  const blockFor = (label, statements, extra) => {
+    // The open statement's amount already holds pending charges; coming (expected) charges are added on top.
+    const total = statements.reduce((sum, statement) => sum + statement.amount, 0) + extra;
+    const dueDate = statements.length ? statements[0].due_date : "";
+    const daysToDue = dueDate ? Math.round((new Date(dueDate + "T12:00:00") - new Date(todayText() + "T12:00:00")) / 86400000) : 0;
+    const dueText = dueDate ? `due ${shortMonthDay(dueDate)}${label === "Closed" && daysToDue >= 0 ? ` \u00b7 ${daysToDue}d` : ""}` : "nothing due";
     const closingLine = label === "Open" && closingText ? `<div class="small">${closingText}</div>` : "";
     return `<div><div class="stat-label">${label}</div><div class="big-number">${formatMoney(total)}</div>${closingLine}<div class="small">${dueText}</div></div>`;
   };
-  return `<div class="big-pair">${blockFor("Closed", closed, 0)}${blockFor("Open", open, pendingAmount)}</div>`;
+  return `<div class="big-pair">${blockFor("Closed", closed, 0)}${blockFor("Open", open, expectedExtra)}</div>`;
 }
 
 // The pending charges behind a card's pending amount, when the bank shares them.
@@ -262,9 +263,7 @@ function showCreditPage(settings) {
     const estimateMark = plan.openBalanceIsGuess ? " est." : "";
     const cardColor = REWARD_COLORS[Math.max(0, Object.keys(settings.credit_cards).indexOf(cardKey)) % REWARD_COLORS.length];
     return `<div class="tile credit-tile" data-card-key="${cardKey}" style="--tile-accent:${cardColor}"><div class="tile-row"><b>${escapeHtml(card.display_name)}</b><b class="percent-badge ${isOverGoal ? "negative" : "positive"}">${plan.limitIsMissing ? "No limit" : plan.projectedPercent + "%"}</b></div>
-      ${closedAndOpenBlocks(card, `closes ${shortMonthDay(plan.closeDate)} \u00b7 ${plan.daysUntilClose}d`)}
-      ${pendingDetailsHtml(settings, cardKey)}
-      ${expectedChargesHtml(plan, estimateMark)}
+      ${closedAndOpenBlocks(card, `closes ${shortMonthDay(plan.closeDate)} \u00b7 ${plan.daysUntilClose}d`, plan.comingCharges.filter((charge) => !charge.isRefill).reduce((sum, charge) => roundMoney(sum + charge.amount), 0))}
       <div class="tile-row small card-facts" data-setup-hold="cardfacts:${cardKey}"><span>${expiryText(settings.card_expirations[cardKey], settings)}</span><span>${annualFeeText(settings, cardKey)}</span></div></div>`;
   }).join("");
   const otherCardRows = settings.other_cards.map((otherCard, position) =>

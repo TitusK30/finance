@@ -137,7 +137,7 @@ function cardChargesBetween(settings, cardKey, afterDateText, throughDateText) {
     for (const subscription of settings.subscriptions_charged_to_cards) {
       if (subscription.card !== cardKey) continue;
       const chargeDays = subscription.assumed_days_of_month || [subscription.day_of_month];
-      if (chargeDays.some((chargeDay) => chargeDay && isDayOfMonth(date, chargeDay))) charges.push({ date, name: subscription.name, amount: (subscription.known_amounts || {})[date.slice(0, 7)] > 0 ? subscription.known_amounts[date.slice(0, 7)] : subscription.amount });
+      if (chargeDays.some((chargeDay) => chargeDay && isDayOfMonth(date, chargeDay))) charges.push({ date, name: subscription.name, isRefill: Boolean(subscription.assumed_days_of_month), amount: (subscription.known_amounts || {})[date.slice(0, 7)] > 0 ? subscription.known_amounts[date.slice(0, 7)] : subscription.amount });
     }
     for (const fee of settings.annual_card_fees || []) {
       if (fee.card === cardKey && Number(date.slice(5, 7)) === fee.month && isDayOfMonth(date, fee.day)) charges.push({ date, name: "Annual fee", amount: fee.amount });
