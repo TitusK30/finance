@@ -154,14 +154,14 @@ function showCreditScoreTile(settings) {
   const [bandName, bandColor] = bandOf(latest.score);
   const previousMonth = lastLogOfMonth[months[1]];
   const change = previousMonth ? latest.score - previousMonth.score : null;
-  const changeLine = change === null ? "" : change === 0 ? `<span class="score-change">no change since ${shortMonthName(previousMonth.date)}</span>`
+  const changeLine = change === null ? "" : change === 0 ? ""
     : `<span class="score-change ${change > 0 ? "change-up" : "change-down"}">${change > 0 ? "\u25b2" : "\u25bc"} ${Math.abs(change)} since ${shortMonthName(previousMonth.date)}</span>`;
   const gaugeShare = Math.max(0, Math.min(100, ((latest.score - 300) / 550) * 100));
   const monthRows = months.map((month, position) => {
     const entry = lastLogOfMonth[month];
     const earlier = lastLogOfMonth[months[position + 1]];
     const monthName = new Date(month + "-15T12:00:00").toLocaleDateString("en-US", { month: "long", year: "numeric" });
-    return `<div class="tile-row small"><span>${monthName}${entry.source ? ` \u00b7 ${escapeHtml(entry.source)}` : ""}</span><span><b>${entry.score}</b> ${earlier ? changeText(entry.score - earlier.score, false) : ""}</span></div>`;
+    return `<div class="tile-row small"><span>${monthName}${entry.source ? ` \u00b7 ${escapeHtml(entry.source)}` : ""}</span><span><b>${entry.score}</b> ${earlier && entry.score !== earlier.score ? changeText(entry.score - earlier.score, false) : ""}</span></div>`;
   }).join("");
   tile.innerHTML = `<details class="tile score-card" data-item-hold="score:latest" style="--score-color:${bandColor}"><summary>
     <div class="score-left"><div class="small">Credit score</div>

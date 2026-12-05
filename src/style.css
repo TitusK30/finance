@@ -3101,3 +3101,8 @@ html[data-style="classic"] .wl2-badge, html[data-style="classic"] .wl2-add { bor
 #page-rewards .section-line { margin: 30px 0 0; }
 #page-rewards .home-section { margin-top: 18px; }
 #page-rewards > .home-section:first-child { margin-top: 0; }
+
+.forecast-card > .status-row { border: 0; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.bb-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 12px; }
+.bb-head .bb-title { margin: 0; }
+.bb-edit { border: 0; border-radius: 999px; padding: 7px 12px; font: inherit; font-size: 12px; font-weight: 600; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); cursor: pointer; }

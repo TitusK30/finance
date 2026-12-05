@@ -270,7 +270,7 @@ function budgetsTileHtml(settings, month, yearMonth = budgetMonthOnScreen()) {
   const unbudgetedHtml = unbudgeted.length ? `<details class="bb-unset"><summary><span>Not budgeted</span><b>${wholeDollars(unbudgetedTotal)}</b><em>${unbudgeted.length} categor${unbudgeted.length === 1 ? "y" : "ies"}</em></summary>
       <div class="budget-unset">${unbudgeted.map((entry) => `<button data-budget-for="${escapeHtml(entry.category)}" style="--category-color:${CATEGORY_COLORS[entry.category] || "#9ca3af"}"><i class="budget-dot"></i>${escapeHtml(entry.name)} <b>${wholeDollars(entry.total)}</b><span>+</span></button>`).join("")}</div></details>` : "";
   const empty = rows.length ? "" : `<div class="budget-empty"><b>No budgets for ${shownName} yet</b><span>Plan them from your pay and usual spending, or add one yourself.</span></div>`;
-  return `<div class="tile budget-tile budget-board bb no-swipe-parent"><div class="hero-label bb-title">Budgets</div>${hero}${empty}${sourceLine}
+  return `<div class="tile budget-tile budget-board bb no-swipe-parent"><div class="bb-head"><div class="hero-label bb-title">Budgets</div><button class="bb-edit" data-edit-month-budget="${yearMonth}">Edit ${shownName} budget</button></div>${hero}${empty}${sourceLine}
     <div class="budget-cards">${cards}</div>${oneTimeHtml}${unbudgetedHtml}
     ${rows.length ? "" : `<div class="bb-actions"><button data-plan-budgets="yes" class="is-main">&#10024; Plan my budgets</button></div>`}<button class="bb-add-link" data-add-budget="yes">+ Add a budget</button></div>`;
 }
@@ -562,11 +562,11 @@ function budgetPlannerData(settings, yearMonth) {
   };
 }
 
-function openBudgetPlanner() {
+function openBudgetPlanner(onlyMonth) {
   const settings = loadSettings();
   const thisMonth = todayText().slice(0, 7);
   const nextMonth = new Date(Date.UTC(Number(thisMonth.slice(0, 4)), Number(thisMonth.slice(5, 7)), 1)).toISOString().slice(0, 7);
-  let monthKey = Number(todayText().slice(8, 10)) >= 22 ? nextMonth : thisMonth; // late in the month, plan the next one
+  let monthKey = onlyMonth || (Number(todayText().slice(8, 10)) >= 22 ? nextMonth : thisMonth); // late in the month, plan the next one; onlyMonth = edit just that month
   let plan, state;
   let saveAs = "month"; // "month" = just the planned month, "usual" = your usual budgets
   const draftsByMonth = {}; // switching months keeps what you typed for each one
@@ -606,11 +606,11 @@ function openBudgetPlanner() {
     return source === "month" ? `${monthName(monthKey)} has its own plan` : source === "usual" ? `${monthName(monthKey)} uses your usual budgets` : `${monthName(monthKey)} uses last month's budgets`;
   };
   const drawWhen = () => {
-    cover.querySelector(".planner-when").innerHTML = `<div class="pv-months">${[thisMonth, nextMonth].map((yearMonth) => `<button class="${yearMonth === monthKey ? "is-on" : ""}" data-planner-month="${yearMonth}">${monthName(yearMonth)}</button>`).join("")}</div><div class="pv-status">${monthStatus()}</div>`;
+    cover.querySelector(".planner-when").innerHTML = `${onlyMonth ? "" : `<div class="pv-months">${[thisMonth, nextMonth].map((yearMonth) => `<button class="${yearMonth === monthKey ? "is-on" : ""}" data-planner-month="${yearMonth}">${monthName(yearMonth)}</button>`).join("")}</div>`}<div class="pv-status">${monthStatus()}</div>`;
   };
   // Footer: where the plan goes (just this month, or every month) and Save.
   const drawSaveAs = () => {
-    cover.querySelector(".planner-save-as").innerHTML = `<div class="pv-save-as">${[["month", `${monthName(monthKey)} only`], ["usual", "Every month"]].map(([value, label]) => `<button class="${saveAs === value ? "is-on" : ""}" data-planner-save-as="${value}">${label}</button>`).join("")}</div>`;
+    cover.querySelector(".planner-save-as").innerHTML = onlyMonth ? "" : `<div class="pv-save-as">${[["month", `${monthName(monthKey)} only`], ["usual", "Every month"]].map(([value, label]) => `<button class="${saveAs === value ? "is-on" : ""}" data-planner-save-as="${value}">${label}</button>`).join("")}</div>`;
     cover.querySelector("[data-planner-apply] b").textContent = saveAs === "usual" ? "Save as my usual" : `Save for ${monthName(monthKey)}`;
   };
   const drawTop = () => { drawWhen(); };
@@ -802,6 +802,8 @@ function openBudgetPlanner() {
 }
 
 document.addEventListener("click", (event) => {
+  const editMonthButton = event.target.closest("[data-edit-month-budget]");
+  if (editMonthButton) { event.preventDefault(); openBudgetPlanner(editMonthButton.dataset.editMonthBudget); return; }
   if (!event.target.closest("[data-plan-budgets]")) return;
   event.preventDefault();
   openBudgetPlanner();

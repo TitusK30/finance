@@ -281,16 +281,7 @@ function nextOpenStatementDue(settings) {
   return dues[0] || null;
 }
 
-// The checking forecast card: the transfer verdict up top (hold it to edit the floor and look-ahead), the low point and its cause behind a tap.
-const FORECAST_OPEN_KEY = "finance_forecast_open";
-// How much of the low point is cushion above the floor (0 to 1), drawn as a thin bar: fuller = more room.
-function forecastRoomShare(settings, forecast) {
-  const lowest = forecast.lowest_balance;
-  if (!(lowest > 0)) return 0;
-  const floor = settings.minimum_checking_floor || 0;
-  return Math.max(0, Math.min(1, (lowest - floor) / lowest)).toFixed(3);
-}
-
+// The checking forecast card: the transfer verdict up top (hold it to edit the floor and look-ahead), nothing folds.
 function showTransferAdvice(settings, forecast, chartForecast) {
   const box = document.getElementById("transfer-advice");
   const floor = formatMoney(settings.minimum_checking_floor);
@@ -300,12 +291,9 @@ function showTransferAdvice(settings, forecast, chartForecast) {
   const summary = needsTransfer
     ? `<b>${transferSentence(settings, forecast)}</b><div class="small">Dips under ${floor} on ${formatDate(forecast.lowest_balance_date)}.</div>`
     : `<b>No transfer needed</b><div class="small">Stays above ${floor} ${reach}.</div>`;
-  const isOpen = localStorage.getItem(FORECAST_OPEN_KEY) === "yes";
-  box.innerHTML = `<details class="tile forecast-card ${needsTransfer ? "status-bad" : "status-good"}"${isOpen ? " open" : ""}>
-    <summary class="status-row" data-item-hold="transfer:0"><span class="status-icon">${needsTransfer ? "!" : "&#10003;"}</span>
-      <div>${summary}</div><span class="outlook-chevron">&#8250;</span></summary>
-    <div class="forecast-low small"><span>Lowest ${formatMoney(forecast.lowest_balance)} on ${shortMonthDay(forecast.lowest_balance_date)}</span><i class="forecast-room" aria-hidden="true"><b style="--room:${forecastRoomShare(settings, forecast)}"></b></i></div></details>`;
-  box.querySelector("details").addEventListener("toggle", (event) => localStorage.setItem(FORECAST_OPEN_KEY, event.target.open ? "yes" : "no"));
+  box.innerHTML = `<div class="tile forecast-card ${needsTransfer ? "status-bad" : "status-good"}">
+    <div class="status-row" data-item-hold="transfer:0"><span class="status-icon">${needsTransfer ? "!" : "&#10003;"}</span>
+      <div>${summary}</div></div></div>`;
 }
 
 // The biggest planned payment between the last money in and the lowest day: the reason checking dips.
