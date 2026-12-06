@@ -22,13 +22,16 @@ function showEarningsPage(settings) {
   const yearMonth = earningsMonthOnScreen();
   const earnedBox = document.getElementById("earnings-earned");
   earnedBox.innerHTML = hasBank || (settings.paycheck.expected_paychecks || []).length
-    ? `${yearMonth !== todayText().slice(0, 7) ? `<button class="earnings-back" data-earnings-month="">&#8249; Back to this month</button>` : ""}${earnedTileHtml(settings, store, yearMonth)}`
+    ? `${yearMonth !== todayText().slice(0, 7) ? `<button class="earnings-back" data-earnings-month="">&#8249; Back to this month</button>` : ""}${earnedTileHtml(settings, store, yearMonth)}${yearMonth === todayText().slice(0, 7) ? nextPaycheckLineHtml(settings) : ""}`
     : (hasRelay() ? `<div class="tile small">Earned this month fills in after the next refresh.</div>` : `<div class="tile empty-start"><span class="empty-start-icon">&#128176;</span><b>Earned fills in from your bank</b><span>Link it to see every paycheck land. Your next paydays below come from your pay settings.</span><button class="add-dashed" data-setup-open="relay">+ Connect my bank</button></div>`);
-  document.getElementById("earnings-next").innerHTML = nextPaycheckHtml(settings);
-  document.getElementById("earnings-paysplit").innerHTML = paysplitHtml(settings);
+  const nextBody = nextPaycheckHtml(settings);
+  document.getElementById("earnings-next").innerHTML = nextBody.startsWith("<button") ? nextBody : earningsFoldHtml("next", "&#128197;", "Pay at a glance", nextBody);
+  document.getElementById("earnings-paysplit").innerHTML = earningsFoldHtml("paysplit", "&#129534;", "Where your paycheck goes", paysplitHtml(settings).replace(/<h2 class="budget-section-title">[^<]*<\/h2>/, ""));
+  document.getElementById("earnings-raises").innerHTML = raisesHtml(settings);
   const months = hasBank ? earningsByMonth(settings, store) : [];
   document.getElementById("earnings-history").innerHTML = months.length > 1 ? earningsHistoryHtml(months, yearMonth) : "";
-  document.getElementById("earnings-overtime-worked").innerHTML = hasBank ? overtimeWorkedHtml(settings, paycheckPicture(settings, store)) : "";
+  const overtimeBody = hasBank ? overtimeWorkedHtml(settings, paycheckPicture(settings, store)) : "";
+  document.getElementById("earnings-overtime-worked").innerHTML = overtimeBody ? earningsFoldHtml("otworked", "&#9201;", "Overtime worked", overtimeBody.replace(/<h2 class="budget-section-title">[^<]*<\/h2>/, "")) : "";
   document.getElementById("earnings-questions").innerHTML = earningsQuestionsHtml(settings, store, months, hasBank);
 }
 
@@ -402,4 +405,95 @@ async function editPaycheckDetails(part) {
 document.addEventListener("click", (event) => {
   const editButton = event.target.closest("[data-paysplit-edit]");
   if (editButton) editPaycheckDetails(editButton.dataset.paysplitEdit);
+});
+
+
+// ---- Cleanup trial: one calm hero line, rarely used blocks fold, and a raise tracker.
+const earningsFoldsOpen = new Set(); // which folds are open (kept while the page redraws)
+
+function earningsFoldHtml(key, icon, title, bodyHtml) {
+  return `<details class="earn-fold" data-earn-fold="${key}"${earningsFoldsOpen.has(key) ? " open" : ""}><summary><span class="earn-fold-icon">${icon}</span><b>${title}</b><span class="earn-fold-chevron">&#8250;</span></summary>${bodyHtml}</details>`;
+}
+
+document.addEventListener("toggle", (event) => {
+  const fold = event.target.closest && event.target.closest("[data-earn-fold]");
+  if (!fold || event.target !== fold) return;
+  if (fold.open) earningsFoldsOpen.add(fold.dataset.earnFold); else earningsFoldsOpen.delete(fold.dataset.earnFold);
+}, true);
+
+// One quiet line under the Earned number: when the next paycheck lands.
+function nextPaycheckLineHtml(settings) {
+  const typed = (settings.paycheck.expected_paychecks || []).filter((entry) => entry.date > todayText()).map((entry) => entry.date);
+  const nextDate = [...typed, ...upcomingPaydays(settings, 1)].sort()[0];
+  if (!nextDate) return "";
+  const daysAway = Math.round((new Date(nextDate + "T12:00:00") - new Date(todayText() + "T12:00:00")) / 86400000);
+  const dayName = new Date(nextDate + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  return `<div class="earn-next-line">Next paycheck <b>${dayName}</b> &middot; ${daysAway} day${daysAway === 1 ? "" : "s"}</div>`;
+}
+
+// ---- Raise tracker. settings.raises = [{date, before, after}] (take-home per paycheck before and after).
+function raisesSorted(settings) {
+  return (settings.raises || []).map((raise, position) => ({ ...raise, position })).sort((first, second) => second.date.localeCompare(first.date));
+}
+
+function raisesHtml(settings) {
+  const list = raisesSorted(settings);
+  const checksPerYear = paychecksPerYear(settings.paycheck);
+  const percentOf = (raise) => (raise.before > 0 ? Math.round(((raise.after - raise.before) / raise.before) * 1000) / 10 : 0);
+  const yearlyOf = (raise) => Math.round((raise.after - raise.before) * checksPerYear);
+  const dollars = (amount) => "$" + Math.round(amount).toLocaleString("en-US");
+  const hint = list.length ? `<em class="earn-fold-hint">${percentOf(list[0]) >= 0 ? "+" : ""}${percentOf(list[0])}% last</em>` : "";
+  const rows = list.map((raise) => `<div class="raise-row swipe-item" data-raise="${raise.position}"><div><b>${escapeHtml(longDateText(raise.date))}</b><span>${formatMoney(raise.before)} &rarr; ${formatMoney(raise.after)} a check</span></div>
+    <div class="raise-right"><b class="${raise.after >= raise.before ? "raise-up" : "raise-down"}">${raise.after >= raise.before ? "+" : ""}${percentOf(raise)}%</b><span>${yearlyOf(raise) >= 0 ? "+" : "-"}${dollars(Math.abs(yearlyOf(raise)))} a yr</span></div>
+    <button class="remove-link" data-remove-raise="${raise.position}">remove</button></div>`).join("");
+  const totalYearly = list.reduce((sum, raise) => sum + yearlyOf(raise), 0);
+  const summary = list.length > 1 ? `<div class="earn-raise-total">Together: <b>${totalYearly >= 0 ? "+" : "-"}${dollars(Math.abs(totalYearly))}</b> a year of take-home</div>` : "";
+  const empty = list.length ? "" : `<div class="small">Log a raise to see how much more each check, month and year brings home.</div>`;
+  return `<details class="earn-fold" data-earn-fold="raises"${earningsFoldsOpen.has("raises") ? " open" : ""}><summary><span class="earn-fold-icon">&#128200;</span><b>Raises</b>${hint}<span class="earn-fold-chevron">&#8250;</span></summary>${empty}${rows}${summary}<button class="add-dashed" data-add-raise>+ Log a raise</button></details>`;
+}
+
+function longDateText(dateText) {
+  return new Date(dateText + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}
+
+function editRaise(position) {
+  const settings = loadSettings();
+  const isNew = position === null;
+  const raise = isNew ? { date: todayText(), before: "", after: settings.paycheck.usual_take_home_amount || "" } : settings.raises[position];
+  openSetupItemSheet({
+    title: isNew ? "Log a raise" : "Edit raise", icon: "&#128200;", accent: "#facc15", saveLabel: isNew ? "Add raise" : "Save",
+    note: "Use your take-home per paycheck, before and after the raise.",
+    fields: [
+      { id: "date", label: "First paycheck with it (or the day it started)", type: "date", value: raise.date },
+      { id: "before", label: "Take-home per check before", isMoney: true, prefix: "$", value: raise.before || "" },
+      { id: "after", label: "Take-home per check after", isMoney: true, prefix: "$", value: raise.after || "" },
+    ],
+    save: (values) => {
+      if (!values.date) return "Pick a date.";
+      if (!(values.before > 0) || !(values.after > 0)) return "Type both amounts.";
+      const updated = { date: values.date, before: Math.round(values.before * 100) / 100, after: Math.round(values.after * 100) / 100 };
+      settings.raises = settings.raises || [];
+      if (isNew) settings.raises.push(updated); else settings.raises[position] = updated;
+    },
+  }, () => {
+    saveSettings(settings);
+    earningsFoldsOpen.add("raises");
+    showEarningsPage(settings);
+    showToast(isNew ? "Raise logged." : "Raise saved.");
+  });
+}
+
+document.addEventListener("click", (event) => {
+  if (event.target.closest("[data-add-raise]")) { editRaise(null); return; }
+  const removeButton = event.target.closest("[data-remove-raise]");
+  if (removeButton) {
+    const settings = loadSettings();
+    settings.raises.splice(Number(removeButton.dataset.removeRaise), 1);
+    saveSettings(settings);
+    showEarningsPage(settings);
+    showToast("Raise removed.");
+    return;
+  }
+  const row = event.target.closest("[data-raise]");
+  if (row && !row.classList.contains("swiped") && !event.target.closest(".swipe-delete")) editRaise(Number(row.dataset.raise));
 });
