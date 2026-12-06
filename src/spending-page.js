@@ -412,6 +412,7 @@ document.addEventListener("click", (event) => {
 let spendingAnswers = {};
 // Each question has a wording for the month still going and one for a finished month ({M} = that month, {P} = the month before).
 const SPENDING_QUESTIONS = [
+  ["paywent", "&#129534;", "Where did my pay go?", "Where did my pay go in {M}?"], // finished months only
   ["earnedspent", "&#128181;", "How much have I earned compared to what I've spent?", "How much did I earn compared to what I spent in {M}?"],
   ["budgets", "&#127919;", "Am I on track with my budgets?", "How did I do on my budgets in {M}?"],
   ["budgetday", "&#128197;", "How much can I spend a day and stay on budget?", "How much budget did I have left over in {M}?"],
@@ -433,6 +434,41 @@ const SPENDING_QUESTIONS = [
 function spendingQuestionText(questionEntry, yearMonth) {
   if (yearMonth === todayText().slice(0, 7)) return questionEntry[2];
   return questionEntry[3].replace("{M}", monthLabel(yearMonth).split(" ")[0]).replace("{P}", monthLabel(previousYearMonth(yearMonth)).split(" ")[0]);
+}
+
+// "Where did my pay go in MONTH?" (finished months only): total pay, then withheld, insurance, HSA, retirement, bills, spending
+// and what was left. Pay details come from Earnings > Where your paycheck goes; without them it shows money in, bills, spent, net.
+function payWentAnswerHtml(settings, store, yearMonth, billsTotal, spentExcludingBills) {
+  const earned = earnedInMonth(store, yearMonth, settings).total;
+  if (earned <= 0) return "";
+  const monthName = monthLabel(yearMonth).split(" ")[0];
+  const split = settings.paycheck ? paycheckBreakdownOf(settings) : null;
+  const checkAmounts = settings.paycheck ? paycheckPicture(settings, store).paychecks.filter((check) => check.date.startsWith(yearMonth) && !check.pending).map((check) => check.amount) : [];
+  const details = settings.paycheck_breakdown || {};
+  const pay = split && split.breakdown && checkAmounts.length ? monthPayPicture({ regular: split.breakdown, depositAmounts: checkAmounts, retirementPercent: (Number(details.pretax_percent) || 0) + (Number(details.roth_percent) || 0), matchPerCheck: split.match }) : null;
+  const takeHome = pay ? pay.takeHome : earned;
+  const otherMoneyIn = pay ? Math.round((earned - pay.takeHome) * 100) / 100 : 0;
+  const net = Math.round((earned - billsTotal - spentExcludingBills) * 100) / 100;
+  const totalPay = pay ? pay.gross + Math.max(0, otherMoneyIn) : earned;
+  const share = (amount) => totalPay > 0 ? Math.round((amount / totalPay) * 1000) / 10 : 0;
+  const look = { withheld: ["Withheld", "#94a3b8"], insurance: ["Insurance", "#fbbf24"], hsa: ["HSA", "#38bdf8"], retirement: ["Retirement", "#a78bfa"], other: ["Other deductions", "#f472b6"], takehome: ["Take-home", "#34d399"],
+    bills: ["Bills and subscriptions", "#fb923c"], spent: ["Spent", "#f87171"], otherin: ["Other money in", "#2dd4bf"], net: ["Left over", "#34d399"] };
+  const parts = [];
+  if (pay) for (const key of ["withheld", "insurance", "hsa", "retirement", "other"]) if (pay[key] > 0) parts.push([key, pay[key]]);
+  const row = (key, amount, className = "") => `<details class="paysplit-row ${className}"><summary><i style="background:${look[key][1]}"></i><span>${look[key][0]}</span><b>${formatMoney(amount)}</b><em>${share(amount)}%</em></summary></details>`;
+  const takeHomeRow = pay ? row("takehome", pay.takeHome, "paysplit-total") : "";
+  const afterRows = [["bills", billsTotal], ["spent", spentExcludingBills]].filter(([, amount]) => amount > 0);
+  if (otherMoneyIn > 1) afterRows.unshift(["otherin", otherMoneyIn]);
+  const barParts = [...parts, ...afterRows, ...(net > 0 ? [["net", net]] : [])];
+  const bar = barParts.map(([key, amount]) => `<i style="flex:${amount};background:${look[key][1]}"></i>`).join("");
+  const headLeft = pay ? `<span class="small">You kept</span><b>${Math.round((pay.takeHome / totalPay) * 1000) / 10}%</b>` : `<span class="small">Money in</span><b>${formatMoney(earned)}</b>`;
+  const headRight = pay ? `<span class="small">total pay in ${monthName}${pay.checks ? ` (${pay.checks} paycheck${pay.checks === 1 ? "" : "s"})` : ""}</span><b>${formatMoney(totalPay)}</b>` : "";
+  const match = pay && pay.match > 0 && pay.retirement > 0 ? `<div class="small insight-foot">Work added about ${formatMoney(pay.match)} to retirement on top (not counted above).</div>` : "";
+  const notice = pay ? `<div class="small insight-foot">Withheld is worked out: total pay minus what you chose to take out minus take-home. Overtime is counted at your usual rate. Not tax advice.</div>`
+    : `<div class="small insight-foot">Add your pay before taxes to also see withheld, insurance, HSA and retirement. <button class="paysplit-link" data-paysplit-edit="pay">Add pay details</button></div>`;
+  return `<div class="paysplit"><div class="paysplit-head"><div>${headLeft}</div><div class="paysplit-gross">${headRight}</div></div><div class="paysplit-bar">${bar}</div>
+    <div class="paysplit-rows">${parts.map(([key, amount]) => row(key, amount)).join("")}${takeHomeRow}${afterRows.map(([key, amount]) => row(key, amount)).join("")}</div>
+    <div class="versus-net ${net >= 0 ? "positive" : "negative"}">${net >= 0 ? "+" : "&minus;"}${formatMoney(Math.abs(net))} <span>${net >= 0 ? "left over" : "overspent"} in ${monthName}</span></div>${match}${notice}</div>`;
 }
 
 function spendingQuestionsHtml({ settings, store, month, merchantRows, allCharges, charges, billsTotal, transfersNetOut, spentTotal, billsStillToPayTotal, savingsMoves, isBill }) {
@@ -460,6 +496,7 @@ function spendingQuestionsHtml({ settings, store, month, merchantRows, allCharge
     budgets: budgetsAnswerHtml(budgetProjections(budgetRows(settings, month), daysSoFar, daysInShownMonth), isCurrent),
     cutback: usualMonths.length ? cutbackAnswerHtml(categoriesAboveUsual(month.categories, usualAverages, daysInShownMonth / daysSoFar), isCurrent, usualMonths.length) : "",
     eatingout: eatingOutAnswerHtml(visitStats(charges.filter((charge) => charge.date.startsWith(yearMonth) && categoryOf(charge) === "FOOD_AND_DRINK")), (usualAverages.find((entry) => entry.category === "FOOD_AND_DRINK") || {}).average, isCurrent, daysInShownMonth / daysSoFar),
+    paywent: isCurrent ? "" : payWentAnswerHtml(settings, store, yearMonth, billsTotal, Math.round((spentTotal - billsTotal) * 100) / 100),
     earnedspent: earnedSpentAnswerHtml(earnedVersusSpent({ earnedSoFar, payStillAhead: paydaysAhead(settings, store, yearMonth).amount, spentSoFar: spentTotal, billsStillToPay: isCurrent ? billsStillToPayTotal : 0 }), isCurrent, monthLabel(yearMonth).split(" ")[0]),
     pie: spendingPieHtml(spendingPieSlices(month.categories, billsTotal, transfersNetOut)),
     places: merchantRows ? `<div class="places-tile">${merchantRows}</div>` : "",

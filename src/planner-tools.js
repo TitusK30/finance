@@ -107,4 +107,32 @@ function parsePercentList(text) {
   }).filter((entry) => entry && entry.percent > 0);
 }
 
-if (typeof module !== "undefined") module.exports = { takeHomeHourlyRates, paycheckBreakdown, parsePercentList, payRates, workCost, daysBetweenDates, saveUpByAmount, saveUpByDate, monthsToReach, workdaysBetween };
+// A finished month of paychecks, split the way "Where your paycheck goes" splits one. `regular` is paycheckBreakdown() for a
+// regular check; each deposit is what really landed. A check more than $3 off regular is overtime (or short): the extra gross is
+// the extra take-home divided by what is kept of each extra dollar (after retirement % and the usual withheld rate). Insurance,
+// HSA and other fixed items stay the same; retirement and withheld move with gross. retirementPercent = pre-tax + Roth % of gross.
+function monthPayPicture({ regular, depositAmounts, retirementPercent = 0, matchPerCheck = 0 }) {
+  const cents = (amount) => Math.round(amount * 100) / 100;
+  const groupAmount = (key) => ((regular.groups.find((group) => group.key === key) || {}).amount) || 0;
+  const withheldRate = groupAmount("withheld") / regular.gross;
+  const retirementRate = (Number(retirementPercent) || 0) / 100;
+  const keptOfExtra = 1 - retirementRate - withheldRate;
+  const totals = { checks: 0, gross: 0, takeHome: 0, withheld: 0, retirement: 0, hsa: 0, insurance: 0, other: 0, match: 0 };
+  for (const deposit of depositAmounts) {
+    const extraTakeHome = Math.abs(deposit - regular.takeHome) > 3 ? deposit - regular.takeHome : 0;
+    const extraGross = keptOfExtra > 0.05 ? extraTakeHome / keptOfExtra : extraTakeHome;
+    totals.checks += 1;
+    totals.gross += regular.gross + extraGross;
+    totals.takeHome += deposit;
+    totals.withheld += groupAmount("withheld") + extraGross * withheldRate;
+    totals.retirement += groupAmount("retirement") + (groupAmount("retirement") > 0 ? extraGross * retirementRate : 0);
+    totals.hsa += groupAmount("hsa");
+    totals.insurance += groupAmount("insurance");
+    totals.other += groupAmount("other");
+    totals.match += matchPerCheck * (1 + extraGross / regular.gross);
+  }
+  for (const key of Object.keys(totals)) if (key !== "checks") totals[key] = cents(totals[key]);
+  return totals;
+}
+
+if (typeof module !== "undefined") module.exports = { monthPayPicture, takeHomeHourlyRates, paycheckBreakdown, parsePercentList, payRates, workCost, daysBetweenDates, saveUpByAmount, saveUpByDate, monthsToReach, workdaysBetween };

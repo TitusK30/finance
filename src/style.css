@@ -3118,3 +3118,8 @@ html[data-style="classic"] .wl2-badge, html[data-style="classic"] .wl2-add { bor
 .cal-fold[open] .cal-chevron { transform: rotate(90deg); }
 .cal-add-below { display: block; margin: 8px 0 0 auto !important; }
 .cal-today.is-here { background: rgb(var(--ink) / 0.06); color: var(--muted-text); pointer-events: none; }
+
+/* Where did my pay go (Spending question): the take-home subtotal row stands out a little */
+.paysplit-row.paysplit-total { border-top: 2px solid rgb(var(--ink) / 0.14); }
+.paysplit-row.paysplit-total summary span, .paysplit-row.paysplit-total summary b { font-weight: 700; }
+.answer-body .paysplit { padding: 0; }
