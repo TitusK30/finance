@@ -131,6 +131,32 @@ function matchBills(settings, store, userMarks = [], todayText = "9999-12-31") {
   return { billCharges, byMonth };
 }
 
+// What each bill really cost this month. Once a bill's charge has posted, that month uses the amount the bank charged
+// instead of the amount set on the Bills tab, so every monthly total and plan fixes itself. Memory only (never saved).
+// Skipped: items that charge several times a month (the toll tag), and a charge far from the set amount for a bill
+// that does not vary (it is probably a different purchase that happens to share the name).
+let actualBillAmounts = {};
+function actualAmountFor(itemName, yearMonth) { return actualBillAmounts[itemName + "|" + yearMonth] || null; }
+function rememberActualBillAmounts(settings, store, userMarks, todayText) {
+  const found = {};
+  const matches = matchBills(settings, store, userMarks, todayText);
+  for (const [yearMonth, month] of Object.entries(matches.byMonth)) {
+    const amountsByName = {};
+    for (const { bill, charge } of month.seen) {
+      if (bill.anyDay || bill.days.length > 1) continue;
+      (amountsByName[bill.name] = amountsByName[bill.name] || []).push({ bill, amount: charge.amount });
+    }
+    for (const [name, entries] of Object.entries(amountsByName)) {
+      if (entries.length !== 1) continue;
+      const { bill, amount } = entries[0];
+      const setAmount = Number((recurringBills(settings).find((item) => item.name === name) || {}).amount) || 0;
+      const closeEnough = bill.varies || setAmount <= 0 || Math.abs(amount - setAmount) / setAmount <= 0.6;
+      if (amount > 0 && closeEnough) found[name + "|" + yearMonth] = Math.round(amount * 100) / 100;
+    }
+  }
+  actualBillAmounts = found;
+}
+
 // Price changes on your bills and subscriptions. One counts only when the last two charges matched to the item agree
 // with each other (within 2 cents), differ from the amount you set by at least $0.50 but no more than 30%, and the newest
 // is from the last 45 days. A one-off charge that shares a name (an Amazon order near a subscription's day) almost never
@@ -153,4 +179,4 @@ function priceChanges(billMatches, todayText, dismissed = []) {
   }).filter(Boolean);
 }
 
-if (typeof module !== "undefined") module.exports = { priceChanges, matchBills, recurringBills, billMarkKey, textMatches };
+if (typeof module !== "undefined") module.exports = { actualAmountFor, rememberActualBillAmounts, priceChanges, matchBills, recurringBills, billMarkKey, textMatches };

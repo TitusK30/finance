@@ -650,11 +650,11 @@ function showBillsTotal(settings) {
   const monthlyTotal = totalsForItems(filteredItemsForTab(settings, "subscriptions")).monthlyTotal + totalsForItems(filteredItemsForTab(settings, "expenses")).monthlyTotal;
   const nothingAddedYet = settings.monthly_bills_paid_from_checking.length + settings.subscriptions_charged_to_cards.length === 0;
   const filterOn = billsFilterIsOn(filter);
-  const filterRow = nothingAddedYet ? "" : `<div class="bills-filter-row"><span class="small">${escapeHtml(filterOn ? billsFilterSummary(settings, filter) : "Showing everything" + billsSortSummary(filter))}</span>
+  const filterRow = nothingAddedYet ? "" : `<div class="bills-filter-row"><span class="small">${escapeHtml(filterOn ? "Filters applied" : "Showing everything")}</span>
     <button id="bills-filter-button" class="filter-chip${filterOn ? " is-on" : ""}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>Filter</button></div>`;
   document.getElementById("bills-total").innerHTML = nothingAddedYet
     ? `<div class="tile empty-start"><span class="empty-start-icon">&#129534;</span><b>No bills yet</b><span>Add what you pay each month. The forecast takes each one out on its day.</span><button class="add-dashed" data-setup-open="addbill:checking">+ Add a bill</button>${Object.keys(settings.credit_cards).length ? `<button class="add-dashed" data-setup-open="addbill:card">+ Add a subscription on a card</button>` : ""}</div>`
-    : `${filterRow}<div class="tile bills-total-tile"><div class="small">${filterOn ? "Matching your filter" : "All bills and subscriptions"}</div><div class="huge-number">${formatMoney(monthlyTotal)} / month</div><div class="small bills-hint">Know a bill early? Hold it to set that month's exact amount.</div></div>${billPriceChangesHtml(settings)}`;
+    : `${filterRow}<div class="tile bills-total-tile"><div class="small">${filterOn ? "Matching your filter" : "All bills and subscriptions"}</div><div class="huge-number">${formatMoney(monthlyTotal)} / month</div></div>${billPriceChangesHtml(settings)}`;
 }
 
 // ---- Price changes: a bill or subscription charged at a new price twice in a row (see priceChanges in bills.js).

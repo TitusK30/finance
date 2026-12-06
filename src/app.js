@@ -611,6 +611,7 @@ function showEverything() {
   setChargeSplits(settings && settings.charge_splits);
   setChargeNotes(settings && settings.charge_notes);
   setChargeFlags(settings && settings.charge_flags);
+  if (settings) rememberActualBillAmounts(settings, loadTransactionStore(), loadBillMarks(), todayText());
   document.getElementById("setup").hidden = Boolean(settings);
   document.getElementById("home-content").hidden = !settings || !basicsAreSet(settings);
   if (!settings) { document.getElementById("start-here").hidden = true; setTimeout(offerRelayRestoreOnFreshPhone, 0); return; }

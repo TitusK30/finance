@@ -19,7 +19,13 @@ const EXPENSE_ITEM_NAMES = ["Auto/Renters insurance", "Toll tag (auto refill)", 
 // Card subscriptions and checking bills in one list, filtered to one tab. With a month ("YYYY-MM"), an amount you
 // typed for that month (known_amounts) replaces the usual one and the item gets knownAmount.
 function monthlyItemsForTab(settings, tabName, yearMonth) {
-  const knownIn = (item) => (yearMonth && (item.known_amounts || {})[yearMonth] > 0 && !item.assumed_days_of_month ? item.known_amounts[yearMonth] : null);
+  // The amount the bank really charged that month wins, then one you typed for it, else the usual amount.
+  const knownIn = (item) => {
+    if (!yearMonth || item.assumed_days_of_month) return null;
+    const actual = typeof actualAmountFor === "function" ? actualAmountFor(item.name, yearMonth) : null;
+    if (actual > 0) return actual;
+    return (item.known_amounts || {})[yearMonth] > 0 ? item.known_amounts[yearMonth] : null;
+  };
   const itemsOnCards = settings.subscriptions_charged_to_cards.map((subscription, index) => ({
     source: "sub", index, isExpense: Boolean(subscription.is_expense),
     name: subscription.name,

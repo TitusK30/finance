@@ -68,7 +68,10 @@ function setPaidEarlyDates(dates) { paidEarlyDates = dates || []; }
 // A bill or subscription's amount for the month a date falls in: the exact amount you typed for that month
 // (known_amounts {"YYYY-MM": amount}, like an electric bill you already know), else its usual amount.
 function knownAmountFor(item, dateText) {
-  const known = (item.known_amounts || {})[String(dateText).slice(0, 7)];
+  const yearMonth = String(dateText).slice(0, 7);
+  const actual = typeof actualAmountFor === "function" ? actualAmountFor(item.name, yearMonth) : null; // what the bank really charged that month
+  if (actual > 0 && !item.assumed_days_of_month) return actual;
+  const known = (item.known_amounts || {})[yearMonth];
   return known > 0 ? known : item.amount;
 }
 
