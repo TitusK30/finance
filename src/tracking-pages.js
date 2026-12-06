@@ -225,7 +225,19 @@ function todoTileHtml(item, today = todayText()) {
 }
 
 // The task list under the calendar: one short colour key line, open tasks in one card, a folded Done list and + Add task.
+// A finished task stays in Done for 24 hours, then clears. Tasks finished before this rule get their clock started on first sight.
+function clearOldDoneTasks(settings) {
+  const items = settings.todo_items || [];
+  const now = Date.now();
+  let changed = false;
+  for (const item of items) if (item.done && !item.done_ms) { item.done_ms = now; changed = true; }
+  const kept = items.filter((item) => !(item.done && now - item.done_ms >= 24 * 3600 * 1000));
+  if (kept.length !== items.length) { settings.todo_items = kept; changed = true; }
+  if (changed) saveSettings(settings);
+}
+
 function todoListBlocksHtml(settings, selectedDate) {
+  clearOldDoneTasks(settings);
   const today = todayText();
   const counts = { soon: 0, upcoming: 0, later: 0, none: 0 };
   const items = sortedTodoItems(settings.todo_items);
@@ -346,6 +358,7 @@ document.addEventListener("click", async (event) => {
   } else if (event.target.closest("[data-toggle-todo]")) {
     const item = settings.todo_items[Number(event.target.closest("[data-toggle-todo]").dataset.toggleTodo)];
     item.done = !item.done;
+    if (item.done) item.done_ms = Date.now(); else delete item.done_ms;
   } else if (event.target.closest("[data-remove-todo]")) {
     if (!confirm("Remove this item?")) return;
     settings.todo_items.splice(Number(event.target.closest("[data-remove-todo]").dataset.removeTodo), 1);

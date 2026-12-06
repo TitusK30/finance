@@ -50,6 +50,7 @@ function calendarEventsInMonth(settings, yearMonth) {
   for (const fee of settings.annual_card_fees || []) {
     if (Number(yearMonth.slice(5, 7)) === fee.month && settings.credit_cards[fee.card]) add(dateOf(fee.day), { kind: "card", title: "Annual fee", detail: escapeHtml(settings.credit_cards[fee.card].display_name), amount: -fee.amount });
   }
+  clearOldDoneTasks(settings);
   sortedTodoItems(settings.todo_items || []).filter((item) => item.due_date && item.due_date.startsWith(yearMonth))
     .forEach((item) => add(item.due_date, { kind: "task", title: item.name, task: item }));
   return events;
@@ -91,7 +92,7 @@ function calendarTileHtml(settings) {
   return `<div class="tile cal-tile">
       <div class="cal-head">
         <div class="cal-title"><b>${monthLabel(yearMonth)}</b><span>${payTotal ? `<em class="positive">+${dollars(payTotal)}</em> pay` : ""}${payTotal && billTotal ? " &middot; " : ""}${billTotal ? `${dollars(billTotal)} bills` : ""}</span></div>
-        <div class="cal-nav">${yearMonth !== today.slice(0, 7) || selected !== today ? `<button class="cal-today" data-cal-today>Today</button>` : ""}<button class="cal-arrow" data-cal-shift="-1" aria-label="Previous month">&#8249;</button><button class="cal-arrow" data-cal-shift="1" aria-label="Next month">&#8250;</button></div></div>
+        <div class="cal-nav">${yearMonth !== today.slice(0, 7) || selected !== today ? `<button class="cal-today" data-cal-today>Go to today</button>` : `<span class="cal-today is-here">Today</span>`}<button class="cal-arrow" data-cal-shift="-1" aria-label="Previous month">&#8249;</button><button class="cal-arrow" data-cal-shift="1" aria-label="Next month">&#8250;</button></div></div>
       <div class="cal-weekdays">${["S", "M", "T", "W", "T", "F", "S"].map((letter) => `<span>${letter}</span>`).join("")}</div>
       <div class="cal-grid" id="cal-grid">${cells.join("")}</div>
       <div class="cal-legend">${legend}</div>
@@ -111,6 +112,9 @@ function showHomeCalendar(settings) {
   try { box.innerHTML = homeLayoutOf(settings).hidden.includes("monthcal") ? "" : calendarTileHtml(settings); } catch (error) { box.innerHTML = ""; }
 }
 
+let calendarAgendaOpen = false; // the day list stays folded until you open it
+document.addEventListener("toggle", (event) => { if (event.target.classList && event.target.classList.contains("cal-fold")) calendarAgendaOpen = event.target.open; }, true);
+
 // Everything on the picked day: pay first, then bills and card payments, then tasks; + Add task for that day.
 function calendarAgendaHtml(settings, date, dayEvents) {
   const dayTitle = date === todayText() ? "Today" : new Date(date + "T12:00:00").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
@@ -122,9 +126,10 @@ function calendarAgendaHtml(settings, date, dayEvents) {
     return `<div class="cal-event" style="--event-color:${look.color}"${event.bill ? ` data-cal-bill="${event.bill}"` : ""}><span class="cal-event-icon">${look.icon}</span><span class="cal-event-text"><b>${escapeHtml(event.title)}</b><em>${event.detail || ""}</em></span>${amount}</div>`;
   }).join("");
   const net = dayEvents.filter((event) => event.kind !== "task").reduce((sum, event) => sum + event.amount, 0);
-  return `<div class="cal-agenda${rows ? "" : " is-empty"}"><div class="cal-agenda-head"><b>${dayTitle}</b>${rows ? "" : `<span class="cal-empty-inline">Nothing planned.</span>`}${net ? `<span class="cal-net ${net > 0 ? "positive" : ""}">${net > 0 ? "+" : "&minus;"}${formatMoney(Math.abs(net))}</span>` : ""}<button class="cal-add" data-add-task="${date}">+ Task</button></div>
+  const summaryNote = rows ? "" : `<span class="cal-empty-inline">Nothing planned.</span>`;
+  return `<div class="cal-agenda${rows ? "" : " is-empty"}"><details class="cal-fold"${calendarAgendaOpen ? " open" : ""}><summary class="cal-agenda-head"><b>${dayTitle}</b>${summaryNote}${net ? `<span class="cal-net ${net > 0 ? "positive" : ""}">${net > 0 ? "+" : "&minus;"}${formatMoney(Math.abs(net))}</span>` : ""}<span class="cal-chevron" aria-hidden="true">&#8250;</span></summary>
     ${rows}
-    ${dayEvents.some((event) => event.bill) ? `<div class="small cal-hint">Tap a bill to change it or set this month's exact amount.</div>` : ""}</div>`;
+    <button class="cal-add cal-add-below" data-add-task="${date}">+ Task</button></details></div>`;
 }
 
 function addTaskWithSheet(dueDate) {
