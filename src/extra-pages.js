@@ -217,7 +217,7 @@ function closedAndOpenBlocks(card, closingText, expectedExtra) {
     const total = statements.reduce((sum, statement) => sum + statement.amount, 0) + extra;
     const dueDate = statements.length ? statements[0].due_date : "";
     const daysToDue = dueDate ? Math.round((new Date(dueDate + "T12:00:00") - new Date(todayText() + "T12:00:00")) / 86400000) : 0;
-    const dueText = dueDate ? `due ${shortMonthDay(dueDate)}${label === "Closed" && daysToDue >= 0 ? ` \u00b7 ${daysToDue}d` : ""}` : "nothing due";
+    const dueText = dueDate ? `due ${shortMonthDay(dueDate)}${daysToDue >= 0 ? ` \u00b7 ${daysToDue}d` : ""}` : "nothing due";
     const closingLine = label === "Open" && closingText ? `<div class="small">${closingText}</div>` : "";
     return `<div><div class="stat-label">${label}</div><div class="big-number">${formatMoney(total)}</div>${closingLine}<div class="small">${dueText}</div></div>`;
   };
