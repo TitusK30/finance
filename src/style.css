@@ -3123,3 +3123,6 @@ html[data-style="classic"] .wl2-badge, html[data-style="classic"] .wl2-add { bor
 .paysplit-row.paysplit-total { border-top: 2px solid rgb(var(--ink) / 0.14); }
 .paysplit-row.paysplit-total summary span, .paysplit-row.paysplit-total summary b { font-weight: 700; }
 .answer-body .paysplit { padding: 0; }
+
+/* tiny blue Back word at the top left of an opened question */
+.answer-back { display: block; margin: -4px 0 6px -6px; }

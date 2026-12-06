@@ -414,17 +414,11 @@ let spendingAnswers = {};
 const SPENDING_QUESTIONS = [
   ["paywent", "&#129534;", "Where did my pay go?", "Where did my pay go in {M}?"], // finished months only
   ["earnedspent", "&#128181;", "How much have I earned compared to what I've spent?", "How much did I earn compared to what I spent in {M}?"],
-  ["budgets", "&#127919;", "Am I on track with my budgets?", "How did I do on my budgets in {M}?"],
-  ["budgetday", "&#128197;", "How much can I spend a day and stay on budget?", "How much budget did I have left over in {M}?"],
-  ["budgetover", "&#128680;", "Which budgets are over, or heading over?", "Which budgets went over in {M}, and by how much?"],
-  ["budgetvslast", "&#128260;", "How are my budgets doing compared to last month?", "How did {M}'s budgets compare to {P}?"],
-  ["unbudgeted", "&#129517;", "How much am I spending outside my budgets?", "How much did I spend outside my budgets in {M}?"],
   ["cutback", "&#9986;&#65039;", "Where could I cut back this month?", "Where did I spend more than usual in {M}?"],
   ["eatingout", "&#127869;&#65039;", "How often am I eating out, and what does a visit cost?", "How often did I eat out in {M}, and what did a visit cost?"],
   ["pie", "&#129383;", "Where did my money go? (pie chart by category)", "Where did my money go in {M}? (pie chart by category)"],
   ["places", "&#128205;", "What are this month's top 5 spending places?", "What were {M}'s top 5 spending places?"],
   ["pace", "&#128200;", "How is my spending pace compared to last month at this time?", "How did my spending pace in {M} compare to {P}?"],
-  ["vslast", "&#9878;&#65039;", "How are my spending categories compared to last month at this time?", "How did my spending categories in {M} compare to {P}?"],
   ["biggest", "&#128176;", "What were my biggest purchases this month?", "What were my biggest purchases in {M}?"],
   ["weekday", "&#128197;", "Which day of the week do I spend the most?", "Which day of the week did I spend the most in {M}?"],
   ["outlook", "&#128302;", "What's my daily average, and where will the month end?", "What was my daily average in {M}, and how did it end?"],
@@ -687,8 +681,8 @@ document.addEventListener("click", (event) => {
   const question = spendingQuestionText(questionEntry, spendingMonthShown);
   const cover = document.createElement("div");
   cover.className = "date-cover category-picker answer-sheet";
-  cover.innerHTML = `<div class="date-box"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:#818cf8">${icon}</span><span>${question}</span></div>
-    <div class="answer-body">${spendingAnswers[key]}</div><div class="choice-list filter-actions"><button class="choice-button is-wide" data-answer-back><b>&lsaquo; Back to questions</b></button><button class="choice-button is-wide" data-answer-close><b>Done</b></button></div></div>`;
+  cover.innerHTML = `<div class="date-box"><button class="yd-back answer-back" data-answer-back aria-label="Back to questions">&#8249; Back</button><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:#818cf8">${icon}</span><span>${question}</span></div>
+    <div class="answer-body">${spendingAnswers[key]}</div><div class="choice-list filter-actions"><button class="choice-button is-wide" data-answer-close><b>Done</b></button></div></div>`;
   cover.addEventListener("click", (closeEvent) => {
     if (closeEvent.target.closest("[data-answer-back]")) { cover.remove(); const launcher = document.querySelector('[data-open-questions="page-spending"]'); if (launcher) launcher.click(); return; }
     if (closeEvent.target === cover || closeEvent.target.closest("[data-answer-close]")) cover.remove();
