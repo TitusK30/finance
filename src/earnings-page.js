@@ -280,8 +280,11 @@ document.addEventListener("click", (event) => {
   const cover = document.createElement("div");
   cover.className = "date-cover category-picker answer-sheet";
   cover.innerHTML = `<div class="date-box"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:#34d399">${icon}</span><span>${question}</span></div>
-    <div class="answer-body">${earningsAnswers[key]}</div><div class="choice-list filter-actions"><button class="choice-button is-wide" data-answer-close><b>Done</b></button></div></div>`;
-  cover.addEventListener("click", (closeEvent) => { if (closeEvent.target === cover || closeEvent.target.closest("[data-answer-close]")) cover.remove(); });
+    <div class="answer-body">${earningsAnswers[key]}</div><div class="choice-list filter-actions"><button class="choice-button is-wide" data-answer-back><b>&lsaquo; Back to questions</b></button><button class="choice-button is-wide" data-answer-close><b>Done</b></button></div></div>`;
+  cover.addEventListener("click", (closeEvent) => {
+    if (closeEvent.target.closest("[data-answer-back]")) { cover.remove(); const launcher = document.querySelector('[data-open-questions="page-earnings"]'); if (launcher) launcher.click(); return; }
+    if (closeEvent.target === cover || closeEvent.target.closest("[data-answer-close]")) cover.remove();
+  });
   document.getElementById("page-earnings").appendChild(cover); // inside the page so the answer styles apply
 });
 

@@ -489,11 +489,11 @@ function spendingQuestionsHtml({ settings, store, month, merchantRows, allCharge
   const previousBreakdown = monthlyBreakdown(isCurrent ? charges.filter((charge) => charge.date <= sameDayLastMonth) : charges, previousMonth);
   const previousSpent = Object.fromEntries(previousBreakdown.categories.map((entry) => [entry.category, entry.total]));
   spendingAnswers = {
-    budgetday: budgetRowsShown.length ? budgetDayAnswerHtml(health, isCurrent, monthLabel(yearMonth).split(" ")[0]) : "",
-    budgetover: budgetRowsShown.length ? budgetOverAnswerHtml(health, isCurrent) : "",
-    budgetvslast: budgetRowsShown.length && previousBreakdown.categories.length ? budgetVsLastAnswerHtml(budgetRowsShown, previousSpent, isCurrent, monthLabel(previousMonth).split(" ")[0]) : "",
-    unbudgeted: budgetRowsShown.length && month.categories.length ? unbudgetedAnswerHtml(health, month.categories.filter((entry) => !budgetedCategories.has(entry.category)), isCurrent) : "",
-    budgets: budgetsAnswerHtml(budgetProjections(budgetRows(settings, month), daysSoFar, daysInShownMonth), isCurrent),
+    budgetday: isCurrent && budgetRowsShown.length ? budgetDayAnswerHtml(health, isCurrent, monthLabel(yearMonth).split(" ")[0]) : "",
+    budgetover: isCurrent && budgetRowsShown.length ? budgetOverAnswerHtml(health, isCurrent) : "",
+    budgetvslast: isCurrent && budgetRowsShown.length && previousBreakdown.categories.length ? budgetVsLastAnswerHtml(budgetRowsShown, previousSpent, isCurrent, monthLabel(previousMonth).split(" ")[0]) : "",
+    unbudgeted: isCurrent && budgetRowsShown.length && month.categories.length ? unbudgetedAnswerHtml(health, month.categories.filter((entry) => !budgetedCategories.has(entry.category)), isCurrent) : "",
+    budgets: !isCurrent ? "" : budgetsAnswerHtml(budgetProjections(budgetRows(settings, month), daysSoFar, daysInShownMonth), isCurrent),
     cutback: usualMonths.length ? cutbackAnswerHtml(categoriesAboveUsual(month.categories, usualAverages, daysInShownMonth / daysSoFar), isCurrent, usualMonths.length) : "",
     eatingout: eatingOutAnswerHtml(visitStats(charges.filter((charge) => charge.date.startsWith(yearMonth) && categoryOf(charge) === "FOOD_AND_DRINK")), (usualAverages.find((entry) => entry.category === "FOOD_AND_DRINK") || {}).average, isCurrent, daysInShownMonth / daysSoFar),
     paywent: isCurrent ? "" : payWentAnswerHtml(settings, store, yearMonth, billsTotal, Math.round((spentTotal - billsTotal) * 100) / 100),
@@ -501,7 +501,7 @@ function spendingQuestionsHtml({ settings, store, month, merchantRows, allCharge
     pie: spendingPieHtml(spendingPieSlices(month.categories, billsTotal, transfersNetOut)),
     places: merchantRows ? `<div class="places-tile">${merchantRows}</div>` : "",
     pace: paceTileHtml(allCharges, yearMonth),
-    vslast: vsLastMonthHtml(charges, yearMonth).replace("<details", "<details open"),
+    vslast: !isCurrent ? "" : vsLastMonthHtml(charges, yearMonth).replace("<details", "<details open"),
     biggest: biggestCharges(charges, yearMonth).map((charge) => openRowHtml(dateBadgeHtml(charge.date), escapeHtml(merchantName(charge)), escapeHtml(categoryDisplayName(categoryOf(charge))) + (charge.pending ? ` <span class="pending-tag">pending</span>` : ""), formatMoney(charge.amount))).join(""),
     weekday: weekdayAnswerHtml(weekdayTotals(charges, yearMonth)),
     outlook: outlookAnswerHtml(monthEndOutlook(month.total, yearMonth, todayText()), monthlyBreakdown(charges, previousYearMonth(yearMonth)).total, yearMonth),
@@ -688,8 +688,11 @@ document.addEventListener("click", (event) => {
   const cover = document.createElement("div");
   cover.className = "date-cover category-picker answer-sheet";
   cover.innerHTML = `<div class="date-box"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:#818cf8">${icon}</span><span>${question}</span></div>
-    <div class="answer-body">${spendingAnswers[key]}</div><div class="choice-list filter-actions"><button class="choice-button is-wide" data-answer-close><b>Done</b></button></div></div>`;
-  cover.addEventListener("click", (closeEvent) => { if (closeEvent.target === cover || closeEvent.target.closest("[data-answer-close]")) cover.remove(); });
+    <div class="answer-body">${spendingAnswers[key]}</div><div class="choice-list filter-actions"><button class="choice-button is-wide" data-answer-back><b>&lsaquo; Back to questions</b></button><button class="choice-button is-wide" data-answer-close><b>Done</b></button></div></div>`;
+  cover.addEventListener("click", (closeEvent) => {
+    if (closeEvent.target.closest("[data-answer-back]")) { cover.remove(); const launcher = document.querySelector('[data-open-questions="page-spending"]'); if (launcher) launcher.click(); return; }
+    if (closeEvent.target === cover || closeEvent.target.closest("[data-answer-close]")) cover.remove();
+  });
   document.getElementById("page-spending").appendChild(cover); // inside the page so the Spending styles apply
 });
 
