@@ -60,22 +60,23 @@ const CARD_CATALOG = [
     rates: { dining: 3, groceries: 3, gas: 3, travel: 3, aa: 3, other: 1 }, note: "10x hotels, cars and attractions on Citi Travel" },
   { id: "citi_aadvantage_platinum", name: "Citi AAdvantage Platinum Select", match: ["aadvantage", "american airlines"], program: "aa", fee: 99,
     rates: { aa: 2, dining: 2, gas: 2, other: 1 }, perks: { aa: "free first checked bag and preferred boarding on American" },
+    later: { from: "2027-01-24", rates: { transit: 2, streaming: 2 } },
     note: "from Jan 24, 2027: also 2x transit and streaming; fee goes to $150" },
   { id: "wells_fargo_active_cash", name: "Wells Fargo Active Cash", match: ["active cash"], program: "cash", fee: 0, rates: { other: 2 } },
   { id: "wells_fargo_autograph", name: "Wells Fargo Autograph", match: ["autograph"], program: "wells_fargo", fee: 0,
-    rates: { dining: 3, travel: 3, aa: 3, gas: 3, transit: 3, streaming: 3, other: 1 }, note: "3x on phone plans too" },
+    rates: { dining: 3, travel: 3, aa: 3, gas: 3, transit: 3, streaming: 3, phone: 3, other: 1 }, note: "3x on phone plans too" },
   { id: "discover_it", name: "Discover it Cash Back", match: ["discover"], program: "cash", fee: 0,
     rates: { other: 1 }, note: "5% in quarterly categories you activate (not counted here)" },
   { id: "prime_visa", name: "Prime Visa (Amazon)", match: ["prime visa", "amazon"], program: "cash", fee: 0,
     rates: { amazon: 5, dining: 2, gas: 2, transit: 2, other: 1 }, note: "5% at Amazon and Whole Foods with Prime" },
   { id: "apple_card", name: "Apple Card", match: ["apple card", "apple"], program: "cash", fee: 0,
-    rates: { other: 2 }, note: "2% with Apple Pay, 1% with the physical card" },
+    rates: { apple: 3, other: 2 }, bill_other: 1, note: "3% at Apple (iCloud, App Store); 2% with Apple Pay; 1% on bills charged to the card number" },
   { id: "costco_anywhere", name: "Costco Anywhere Visa", match: ["costco"], program: "cash", fee: 0,
     rates: { gas: 4, dining: 3, travel: 3, aa: 3, other: 1 }, note: "5% gas at Costco; 2% at Costco" },
   { id: "bilt_obsidian", name: "Bilt Obsidian", match: ["bilt obsidian", "obsidian"], program: "bilt", fee: 95,
-    rates: { dining: 3, travel: 2, aa: 2, other: 1 }, note: "3x on dining or groceries (your pick); dining assumed" },
-  { id: "bilt_palladium", name: "Bilt Palladium", match: ["bilt palladium", "palladium"], program: "bilt", fee: 495, rates: { other: 2 } },
-  { id: "bilt_blue", name: "Bilt Blue", match: ["bilt"], program: "bilt", fee: 0, rates: { other: 1 } },
+    rates: { dining: 3, travel: 2, aa: 2, rent: 1, other: 1 }, note: "3x on dining or groceries (your pick); dining assumed" },
+  { id: "bilt_palladium", name: "Bilt Palladium", match: ["bilt palladium", "palladium"], program: "bilt", fee: 495, rates: { rent: 1, other: 2 } },
+  { id: "bilt_blue", name: "Bilt Blue", match: ["bilt"], program: "bilt", fee: 0, rates: { rent: 1, other: 1 } },
   { id: "delta_gold", name: "Delta SkyMiles Gold Amex", match: ["delta"], program: "delta", fee: 150, rates: { dining: 2, groceries: 2, other: 1 } },
   { id: "united_explorer", name: "United Explorer", match: ["united"], program: "united", fee: 150, rates: { dining: 2, travel: 2, other: 1 } },
 ];
@@ -355,4 +356,82 @@ function rewardForCharge(settings, cardKey, category, amount) {
   return Math.round(amount * rateFor(product, rewardKindForCategory(category)) * pointCents(settings, product.program, holdsPremiumChaseCard)) / 100;
 }
 
-if (typeof module !== "undefined") module.exports = { utilizationStrain, optimizeCardSpend, fillCardsByHand, scaleAmounts, playbookByCard, bestSingleCard, REWARD_KINDS, POINT_PROGRAMS, CARD_CATALOG, matchCatalogCard, productForCard, pointCents, cardPlaybook, rewardKindForCategory, rewardForCharge };
+// ---- Best card for each bill (the sheet at the bottom of the Bills tab). Pure: the page passes the Bills items in.
+// What kind of purchase a bill is, from its name. A bill can be two kinds (Apple TV is Apple and streaming); a card earns
+// its best rate of the two. Sapphire's streaming bonus counts only the big services, so the list stays narrow.
+const BILL_KIND_WORDS = [
+  { kind: "apple", words: /\b(apple|icloud|app store|itunes)\b/i },
+  { kind: "streaming", words: /netflix|hulu|disney|\bmax\b|hbo|peacock|paramount|spotify|youtube|apple tv|apple music|pandora|sirius|showtime|sling|fubo|espn|vudu/i },
+  { kind: "amazon", words: /amazon|audible|kindle|prime video/i },
+  { kind: "phone", words: /visible|verizon|t-?mobile|at&t|mint mobile|cricket|metro ?pcs|google fi|us mobile|boost mobile|xfinity mobile|spectrum mobile/i },
+  { kind: "transit", words: /toll|\btag\b|ez ?pass|parking|transit/i },
+  { kind: "dining", words: /doordash|dashpass|uber ?eats|grubhub/i },
+  { kind: "rent", words: /\brent\b|apartment|\blease\b/i },
+];
+const BILL_NO_CARD_WORDS = /mortgage|\bloan\b|car payment|zelle|venmo|cash ?app|transfer|tuition|daycare|child ?care|savings|401k|\bira\b|invest/i;
+const BILL_FEE_WORDS = /electric|energy|\bpower\b|water|sewer|utilit|trash|\btax/i;
+
+function billKindsOf(name) {
+  const kinds = BILL_KIND_WORDS.filter((rule) => rule.words.test(String(name || ""))).map((rule) => rule.kind);
+  return kinds.length ? kinds : ["other"];
+}
+
+// Points per $1 a card earns on a bill. A bonus that starts within 60 days already counts (startsOn says when), so the
+// sheet does not ask you to move a bill away and back. Rent earns only on cards that pay on rent (Bilt).
+function billRateOf(product, kinds, todayText) {
+  const [year, month, day] = String(todayText).split("-").map(Number);
+  const soonText = new Date(Date.UTC(year, month - 1, day + 60)).toISOString().slice(0, 10);
+  const usesLater = Boolean(product.later && product.later.from <= soonText);
+  const rates = usesLater ? { ...product.rates, ...product.later.rates } : product.rates;
+  let best = { rate: 0, startsOn: null };
+  for (const kind of kinds) {
+    const ownRate = kind === "other" ? undefined : rates[kind];
+    const rate = ownRate !== undefined ? ownRate : kind === "rent" ? 0 : product.bill_other ?? rates.other ?? 1;
+    const fromLater = usesLater && product.later.rates[kind] !== undefined && product.later.from > todayText;
+    if (rate > best.rate) best = { rate, startsOn: fromLater ? product.later.from : null };
+  }
+  return best;
+}
+
+// For each bill and subscription: the card it is on, the card that earns the most on it, and what moving it adds.
+// items = Bills tab items ({source, index, name, paidFrom, monthlyAmount}). choices (settings.bill_card_choices, by
+// lowercase name): "keep" (leave it), "nocard" (it can't go on a card), "card" (it takes a card with no fee).
+// status: "move", "check" (on checking; move it if it takes a card with no fee), "best", "keep", "nocard", "unknown"
+// (its card is not matched to a product). Cards within 0.05 cents of the best count as a tie, so a tie never asks to move.
+function billCardPlan(settings, items, todayText) {
+  const choices = settings.bill_card_choices || {};
+  const cards = Object.keys(settings.credit_cards || {}).map((cardKey) => ({ cardKey, name: settings.credit_cards[cardKey].display_name, product: productForCard(settings, cardKey) })).filter((card) => card.product);
+  const holdsPremiumChaseCard = cards.some((card) => card.product.program === "chase_ur" && card.product.premium);
+  const someCardPaysRent = cards.some((card) => card.product.rates.rent !== undefined);
+  const cents = (amount) => Math.round(amount * 100) / 100;
+  const rows = items.map((item) => {
+    const kinds = billKindsOf(item.name);
+    const choice = choices[String(item.name).trim().toLowerCase()] || null;
+    const ranked = cards.map((card) => {
+      const { rate, startsOn } = billRateOf(card.product, kinds, todayText);
+      return { cardKey: card.cardKey, name: card.name, centsPerDollar: cents(rate * pointCents(settings, card.product.program, holdsPremiumChaseCard)), startsOn };
+    }).filter((option) => option.centsPerDollar > 0).sort((first, second) => second.centsPerDollar - first.centsPerDollar);
+    const onChecking = item.paidFrom === "checking";
+    const current = ranked.find((option) => option.cardKey === item.paidFrom) || null;
+    const nowCents = onChecking ? 0 : current ? current.centsPerDollar : null;
+    const isRent = kinds.includes("rent");
+    const cardOk = choice === "nocard" ? "no" : choice === "card" || !onChecking ? "yes" : BILL_NO_CARD_WORDS.test(item.name) || (isRent && !someCardPaysRent) ? "no" : isRent ? "yes" : "check";
+    const top = ranked[0] || null;
+    const best = top && current && top.centsPerDollar - current.centsPerDollar <= 0.05 ? current : top;
+    // A move worth under 2 cents a month (about a quarter a year) is not worth the trouble: it counts as already best.
+    const gainIfMoved = best && nowCents !== null ? cents((item.monthlyAmount * (best.centsPerDollar - nowCents)) / 100) : 0;
+    const status = choice === "keep" ? "keep" : cardOk === "no" || !best ? "nocard" : nowCents === null ? "unknown" : best.cardKey === item.paidFrom || gainIfMoved < 0.02 ? "best" : cardOk === "check" ? "check" : "move";
+    const gainMonthly = status === "move" || status === "check" ? gainIfMoved : 0;
+    const checkNote = cardOk !== "check" ? null : BILL_FEE_WORDS.test(item.name) ? "Check for a card fee first" : "Check it takes a card";
+    return { key: `${item.source}:${item.index}`, source: item.source, index: item.index, name: item.name, monthlyAmount: item.monthlyAmount,
+      kinds, choice, paidFrom: item.paidFrom, nowCents, best, ranked, status, gainMonthly, checkNote };
+  });
+  const nowMonthly = cents(rows.reduce((sum, row) => sum + (row.monthlyAmount * (row.nowCents || 0)) / 100, 0));
+  const sumGains = (status) => cents(rows.filter((row) => row.status === status).reduce((sum, row) => sum + row.gainMonthly, 0));
+  const gainMonthly = sumGains("move");
+  return { rows, nowMonthly, afterMonthly: cents(nowMonthly + gainMonthly), gainMonthly, gainYearly: cents(gainMonthly * 12),
+    maybeMonthly: sumGains("check"), moveCount: rows.filter((row) => row.status === "move").length,
+    checkCount: rows.filter((row) => row.status === "check").length, hasCards: cards.length > 0 };
+}
+
+if (typeof module !== "undefined") module.exports = { billKindsOf, billRateOf, billCardPlan, utilizationStrain, optimizeCardSpend, fillCardsByHand, scaleAmounts, playbookByCard, bestSingleCard, REWARD_KINDS, POINT_PROGRAMS, CARD_CATALOG, matchCatalogCard, productForCard, pointCents, cardPlaybook, rewardKindForCategory, rewardForCharge };

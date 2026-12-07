@@ -156,6 +156,116 @@ const cutSubscriptionsTool = {
   },
 };
 
+// ---- Best card for each bill (bottom of the Bills tab): which card earns the most on each bill and subscription ----
+const bestCardPercent = (centsPerDollar) => `${Number.isInteger(centsPerDollar) ? centsPerDollar : centsPerDollar.toFixed(2).replace(/0$/, "")}%`;
+const bestCardShortName = (name) => String(name || "").replace(/^(chase|capital one|citi|american express|amex|wells fargo|discover)\s+/i, "");
+
+function bestCardPlanOf(settings) {
+  const items = [...monthlyItemsForTab(settings, "subscriptions"), ...monthlyItemsForTab(settings, "expenses")];
+  return billCardPlan(settings, items, todayText());
+}
+
+// A card name with its color dot and rate, like "● Venture X 2%".
+function bestCardChip(settings, cardKey, centsPerDollar) {
+  const name = cardKey === "checking" ? "Checking" : bestCardShortName(payerName(settings, cardKey));
+  return `<span class="bestcard-chip"><i style="--dot:${payerColor(settings, cardKey)}"></i>${escapeHtml(name)} <b>${bestCardPercent(centsPerDollar || 0)}</b></span>`;
+}
+
+// One bill: now → best, and what the move adds. Tap to open every card's rate and the choices.
+function bestCardRowHtml(settings, row, isOpen) {
+  const nowKey = row.paidFrom;
+  const showsMove = row.status === "move" || row.status === "check";
+  const startsNote = (option) => (option && option.startsOn ? ` <span class="small">from ${plannerDay(option.startsOn)}</span>` : "");
+  const line = showsMove ? `${bestCardChip(settings, nowKey, row.nowCents)}<span class="bestcard-arrow">&#8594;</span>${bestCardChip(settings, row.best.cardKey, row.best.centsPerDollar)}`
+    : row.status === "best" ? `${bestCardChip(settings, nowKey, row.nowCents)}${startsNote(row.ranked.find((option) => option.cardKey === nowKey))}`
+    : `<span class="small">${row.status === "keep" ? "Leaving it where it is" : row.status === "unknown" ? "Match this card in Card playbook to compare" : "Can't go on a card"}</span>`;
+  const right = showsMove ? `<span class="bestcard-gain"><b>+${formatMoney(row.gainMonthly)}</b><em>a month</em></span>` : row.status === "best" ? `<span class="bestcard-ok">&#10003;</span>` : "";
+  const detail = isOpen ? bestCardDetailHtml(settings, row) : "";
+  return `<div class="bestcard-row${isOpen ? " is-open" : ""}"><button class="bestcard-row-head" data-bestcard-row="${row.key}" aria-expanded="${isOpen}">
+    <span><b>${escapeHtml(row.name)}</b> <em>${formatMoney(row.monthlyAmount)}/mo</em><span class="bestcard-line">${line}</span>${row.checkNote && row.status === "check" ? `<span class="bestcard-note">&#9888;&#65039; ${row.checkNote}</span>` : ""}</span>${right}</button>${detail}</div>`;
+}
+
+// Every card's rate on this bill as bars, then what to do: move it here (and on the merchant's site), keep it, or mark it.
+function bestCardDetailHtml(settings, row) {
+  const topCents = Math.max(...row.ranked.map((option) => option.centsPerDollar), 0.01);
+  const bars = row.ranked.map((option) => `<div class="bestcard-bar${option.cardKey === row.best.cardKey ? " is-best" : ""}"><span>${escapeHtml(bestCardShortName(option.name))}${option.cardKey === row.paidFrom ? ' <em>now</em>' : ""}${option.startsOn ? ` <em>from ${plannerDay(option.startsOn)}</em>` : ""}</span><i style="--dot:${payerColor(settings, option.cardKey)};--fill:${Math.round((option.centsPerDollar / topCents) * 100)}%"></i><b>${bestCardPercent(option.centsPerDollar)}</b></div>`).join("");
+  const choices = [];
+  if (row.status === "move" || row.status === "check") choices.push(`<button class="is-on" data-bestcard-move="${row.key}">Moved it to ${escapeHtml(bestCardShortName(row.best.name))}</button>`);
+  if (row.status !== "keep" && row.status !== "nocard") choices.push(`<button data-bestcard-choice="keep" data-bestcard-name="${escapeHtml(row.name)}">Keep it here</button>`);
+  if (row.paidFrom === "checking" && row.status !== "nocard") choices.push(`<button data-bestcard-choice="nocard" data-bestcard-name="${escapeHtml(row.name)}">Can't use a card</button>`);
+  if (row.status === "check") choices.push(`<button data-bestcard-choice="card" data-bestcard-name="${escapeHtml(row.name)}">Takes a card, no fee</button>`);
+  if (row.choice) choices.push(`<button data-bestcard-choice="" data-bestcard-name="${escapeHtml(row.name)}">Ask me again</button>`);
+  return `<div class="bestcard-detail">${row.ranked.length ? `<div class="bestcard-bars">${bars}</div>` : ""}<div class="tool-chips">${choices.join("")}</div>
+    ${row.status === "move" || row.status === "check" ? `<div class="small bestcard-hint">Change the card on ${escapeHtml(row.name)}'s own site or app too.</div>` : ""}</div>`;
+}
+
+const bestCardTool = {
+  key: "bestcard", name: "Best card for each bill", icon: "&#127919;", color: "#4ade80",
+  blurb: "Each bill on the card that pays the most back for it. Tap a bill to see every card.",
+  teaser: (settings) => {
+    const plan = bestCardPlanOf(settings);
+    if (!plan.hasCards) return "Add a card to compare";
+    if (plan.gainMonthly > 0) return `<b>+${formatMoney(plan.gainYearly)} a year</b> by moving ${plan.moveCount} bill${plan.moveCount === 1 ? "" : "s"}`;
+    if (plan.maybeMonthly > 0) return `Maybe <b>+${formatMoney(plan.maybeMonthly * 12)} a year</b>`;
+    return "Every bill is on its best card";
+  },
+  startState: () => ({ open: null }),
+  result: (settings, state) => {
+    const plan = bestCardPlanOf(settings);
+    if (!plan.hasCards) return plannerEmpty("Add a credit card in Set up to compare.");
+    if (!plan.rows.length) return plannerEmpty("No bills or subscriptions on the Bills tab yet.");
+    const group = (status) => plan.rows.filter((row) => status.includes(row.status)).sort((first, second) => second.gainMonthly - first.gainMonthly || second.monthlyAmount - first.monthlyAmount);
+    const rowsHtml = (rows) => `<div class="bestcard-list">${rows.map((row) => bestCardRowHtml(settings, row, state.open === row.key)).join("")}</div>`;
+    const moves = group(["move"]), checks = group(["check"]), fine = group(["best"]), notCounted = group(["nocard", "keep", "unknown"]);
+    const widest = Math.max(plan.afterMonthly, plan.nowMonthly, 0.01);
+    const compareBar = (label, amount, isAfter) => `<div class="bestcard-compare-row${isAfter ? " is-after" : ""}"><span>${label}</span><i style="--fill:${Math.round((amount / widest) * 100)}%"></i><b>${formatMoney(amount)}</b></div>`;
+    const hero = plan.gainMonthly > 0
+      ? `<div class="tool-hero-label">Moving ${plan.moveCount} bill${plan.moveCount === 1 ? "" : "s"} earns</div><div class="tool-hero-big positive">+${formatMoney(plan.gainYearly)} <em>a year</em></div>`
+      : `<div class="tool-hero-label">Your bills</div><div class="tool-hero-big">&#10003; <em>${checks.length ? "On their best cards, apart from the ones to check" : "Every bill is on its best card"}</em></div>`;
+    return `<div class="tool-hero">${hero}<div class="bestcard-compare">${compareBar("Now", plan.nowMonthly, false)}${compareBar("After", plan.afterMonthly, true)}</div><div class="small">Back each month, in cash or points at the Card playbook's values</div></div>
+      ${moves.length ? `<div class="tool-label">Move these</div>${rowsHtml(moves)}` : ""}
+      ${checks.length ? `<div class="tool-label">Check first <span class="bestcard-label-note">up to +${formatMoney(plan.maybeMonthly)} a month</span></div>${rowsHtml(checks)}` : ""}
+      ${fine.length ? `<details class="bestcard-fold"><summary>Already on the best card <span>${fine.length}</span></summary>${rowsHtml(fine)}</details>` : ""}
+      ${notCounted.length ? `<details class="bestcard-fold"><summary>Not counted <span>${notCounted.length}</span></summary>${rowsHtml(notCounted)}</details>` : ""}
+      <div class="small tool-hint">Not financial advice. Rates come from each card's match in Cards &rsaquo; Card playbook, and a bonus starting within 60 days already counts.</div>`;
+  },
+  onTap: (event, settings, state, redraw) => {
+    const head = event.target.closest("[data-bestcard-row]");
+    if (head) { state.open = state.open === head.dataset.bestcardRow ? null : head.dataset.bestcardRow; redraw(); return; }
+    const moveButton = event.target.closest("[data-bestcard-move]");
+    if (moveButton) {
+      const row = bestCardPlanOf(settings).rows.find((entry) => entry.key === moveButton.dataset.bestcardMove);
+      const sourceList = row && (row.source === "bill" ? settings.monthly_bills_paid_from_checking : settings.subscriptions_charged_to_cards);
+      const original = sourceList && sourceList[row.index];
+      if (!original) return;
+      const days = original.assumed_days_of_month || [original.day_of_month];
+      const choices = { ...(settings.bill_card_choices || {}) };
+      if (row.status === "check") choices[row.name.trim().toLowerCase()] = "card"; // it went on a card, so it takes one
+      settings.bill_card_choices = choices;
+      applyBillEdit(settings, row.source, row.index, { name: original.name, amount: original.amount, days, payer: row.best.cardKey, knownAmounts: null });
+      saveSettings(settings);
+      state.open = null;
+      showEverything();
+      redraw();
+      showToast(`${row.name} moved to ${bestCardShortName(row.best.name)}: +${formatMoney(row.gainMonthly)} a month.`);
+      return;
+    }
+    const choiceButton = event.target.closest("[data-bestcard-choice]");
+    if (choiceButton) {
+      const name = choiceButton.dataset.bestcardName;
+      const choice = choiceButton.dataset.bestcardChoice;
+      const choices = { ...(settings.bill_card_choices || {}) };
+      if (choice) choices[name.trim().toLowerCase()] = choice; else delete choices[name.trim().toLowerCase()];
+      settings.bill_card_choices = choices;
+      saveSettings(settings);
+      state.open = null;
+      showEverything();
+      redraw();
+      showToast(choice === "keep" ? `${name} stays where it is.` : choice === "nocard" ? `${name} won't be counted.` : choice === "card" ? `${name} counts as card-friendly.` : `${name} is back in the list.`);
+    }
+  },
+};
+
 // ---- Time off and a trip (opened from the PTO tab) ----
 const timeOffTool = {
   key: "timeoff", name: "Time off + trip", icon: "&#127958;&#65039;", color: "#38bdf8",
@@ -189,11 +299,11 @@ const timeOffTool = {
   },
 };
 
-const PLANNER_TOOLS = [workHoursTool, saveUpTool, cutSubscriptionsTool];
+const PLANNER_TOOLS = [workHoursTool, saveUpTool, cutSubscriptionsTool, bestCardTool];
 const TOOLS_OPENED_ELSEWHERE = [timeOffTool]; // Time off + trip lives in the Time off section of Earnings
 
 // The Planner tab is gone: each tool is a row on the tab it belongs to (Cards, Earnings, Budget, Bills).
-const TOOL_HOMES = { workhours: "earnings-workhours", saveup: "goals-saveup", cutsubs: "page-cutsubs" };
+const TOOL_HOMES = { workhours: "earnings-workhours", saveup: "goals-saveup", cutsubs: "page-cutsubs", bestcard: "page-bestcard" };
 
 // One tappable row: icon, name, a live line from your data, and a chevron. Tap it to open the tool's sheet.
 function toolRowHtml(tool, settings) {

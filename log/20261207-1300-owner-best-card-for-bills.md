@@ -1,0 +1,21 @@
+# Best card for each bill (Bills tab)
+
+- New block at the bottom of Bills: "Best card for each bill". Its row shows the yearly gain; tapping it opens a sheet.
+- The sheet shows Now vs After monthly rewards bars and sorts bills into groups:
+  - "Move these", sorted by gain. Each row shows the current card and rate, an arrow, then the best card and rate.
+  - "Check first": checking bills that might take a card. Utilities say to check for a card fee.
+  - "Already best" and "Not counted", folded.
+- Tap a bill to see every card's rate as bars, then pick one:
+  - "Moved it": the bill also moves in the app.
+  - "Keep it here".
+  - "Can't use a card".
+  - "Takes a card, no fee".
+  - "Ask me again".
+- New setting `bill_card_choices` (preserved on file import).
+- Card catalog changes:
+  - Apple Card: 3% at Apple, 1% on bills charged to the card number.
+  - Autograph: 3x on phone plans.
+  - Bilt cards earn on rent.
+  - AAdvantage Platinum gets 2x transit and streaming from 2027-01-24. A bonus that starts within 60 days already counts.
+- Moves worth under 2 cents a month count as already best.
+- Version tag 20261207d. Tests: 273 passing (new private file best_card.test.js).

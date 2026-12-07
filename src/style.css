@@ -1393,6 +1393,47 @@ body { overflow-x: clip; } /* clip, not hidden: hidden turns body into its own s
 .tool-sheet .tool-link { display: block; width: 100%; margin: 12px 0 0; padding: 10px; border: 0; background: transparent; color: var(--tool-color); font-size: 13px; font-weight: 600; }
 .tool-empty { padding: 16px; border-radius: 14px; text-align: center; font-size: 13px; color: var(--muted-text); background: rgb(var(--ink) / 0.03); border: 1px dashed rgb(var(--ink) / 0.1); }
 .tool-hint { margin-top: 10px; text-align: center; }
+/* Best card for each bill (Bills tab sheet) */
+.bestcard-compare { display: grid; gap: 7px; margin: 12px 0 8px; }
+.bestcard-compare-row { display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 10px; font-size: 12px; color: var(--muted-text); }
+.bestcard-compare-row i { height: 8px; border-radius: 999px; background: rgb(var(--ink) / 0.07); position: relative; overflow: hidden; }
+.bestcard-compare-row i::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--fill); border-radius: inherit; background: rgb(var(--ink) / 0.3); transition: width 0.4s ease; }
+.bestcard-compare-row.is-after i::after { background: linear-gradient(90deg, color-mix(in srgb, var(--tool-color) 60%, transparent), var(--tool-color)); }
+.bestcard-compare-row b { font-size: 14px; color: var(--main-text); font-variant-numeric: tabular-nums; }
+.bestcard-list { display: grid; gap: 7px; margin-top: 6px; }
+.bestcard-row { border-radius: 14px; background: rgb(var(--ink) / 0.03); border: 1px solid rgb(var(--ink) / 0.05); transition: border-color 0.2s ease, background 0.2s ease; }
+.bestcard-row.is-open { border-color: color-mix(in srgb, var(--tool-color) 35%, transparent); background: color-mix(in srgb, var(--tool-color) 5%, rgb(var(--ink) / 0.03)); }
+.tool-sheet button.bestcard-row-head { display: flex; align-items: center; gap: 10px; width: 100%; margin: 0; padding: 11px 12px; border: 0; background: transparent; text-align: left; color: var(--main-text); font-weight: 400; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.bestcard-row-head > span:first-child { flex: 1; min-width: 0; }
+.bestcard-row-head em { font-style: normal; font-size: 12px; color: var(--muted-text); }
+.bestcard-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 5px; }
+.bestcard-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted-text); white-space: nowrap; }
+.bestcard-chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--dot); }
+.bestcard-chip b { color: var(--main-text); font-weight: 600; }
+.bestcard-arrow { color: var(--tool-color); font-size: 12px; }
+.bestcard-note { display: block; margin-top: 4px; font-size: 11px; color: var(--c-fbbf24, #fbbf24); }
+.bestcard-gain { flex: none; text-align: right; }
+.bestcard-gain b { display: block; color: var(--c-7fe3bb); font-size: 15px; font-variant-numeric: tabular-nums; }
+.bestcard-gain em { font-style: normal; font-size: 11px; color: var(--muted-text); }
+.bestcard-ok { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; font-size: 12px; color: var(--c-7fe3bb); background: color-mix(in srgb, var(--c-7fe3bb) 14%, transparent); }
+.bestcard-detail { padding: 0 12px 12px; animation: bestcard-open 0.22s ease backwards; }
+@keyframes bestcard-open { from { opacity: 0; transform: translateY(-4px); } }
+.bestcard-bars { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid rgb(var(--ink) / 0.06); }
+.bestcard-bar { display: grid; grid-template-columns: minmax(0, 1.3fr) 1fr auto; align-items: center; gap: 8px; font-size: 12px; color: var(--muted-text); }
+.bestcard-bar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bestcard-bar span em { font-style: normal; font-size: 10px; padding: 1px 6px; border-radius: 999px; background: rgb(var(--ink) / 0.08); }
+.bestcard-bar i { height: 6px; border-radius: 999px; background: rgb(var(--ink) / 0.06); position: relative; overflow: hidden; }
+.bestcard-bar i::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--fill); border-radius: inherit; background: color-mix(in srgb, var(--dot) 55%, transparent); }
+.bestcard-bar.is-best { color: var(--main-text); font-weight: 600; }
+.bestcard-bar.is-best i::after { background: var(--dot); }
+.bestcard-bar b { font-variant-numeric: tabular-nums; min-width: 38px; text-align: right; }
+.bestcard-hint { margin-top: 8px; }
+.bestcard-label-note { float: right; text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--c-7fe3bb); }
+.bestcard-fold { margin-top: 12px; }
+.bestcard-fold summary { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border-radius: 12px; list-style: none; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--muted-text); background: rgb(var(--ink) / 0.03); }
+.bestcard-fold summary::-webkit-details-marker { display: none; }
+.bestcard-fold summary span { padding: 1px 8px; border-radius: 999px; font-size: 11px; background: rgb(var(--ink) / 0.08); }
+.bestcard-fold[open] summary { color: var(--main-text); }
 /* PTO: open Time off + trip */
 .pto-plan-button { display: flex; align-items: center; gap: 12px; width: 100%; margin: 14px 0 0; padding: 14px 16px; border-radius: 18px; text-align: left; border: 1px solid rgb(var(--ink) / 0.07);
   background: linear-gradient(160deg, color-mix(in srgb, var(--tool-color) 10%, var(--tile-background)), var(--tile-background) 70%); color: var(--main-text); font-weight: 500; }
