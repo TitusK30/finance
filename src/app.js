@@ -654,7 +654,7 @@ document.getElementById("settings-file-input").addEventListener("change", async 
   if (!incomingSettings.credit_cards) { showDataNote("That file is not a settings file."); return; }
   // Keep what you typed into the Rewards and HSA pages if the file doesn't have it.
   const previousSettings = loadSettings();
-  for (const sectionName of ["bank_seen_keys", "rewards", "card_benefits", "hsa", "retirement", "credit_utilization", "overtime", "pto", "car_loan", "loans", "todo_items", "savings_goals", "net_worth_history", "credit_scores", "annual_card_fees", "card_expirations", "other_cards", "account_masks", "card_masks", "hidden_tabs", "expected_money", "transfers_ignore_text", "merchant_rules", "transaction_categories", "category_budgets", "other_points", "home_layout", "spending_layout", "card_order", "points_order", "budget_order", "budget_plan", "monthly_budgets", "usual_budgets", "card_products", "card_point_values", "card_playbook_pins", "card_playbook_amounts", "card_playbook_balance", "card_playbook_manual", "wishlist", "theme", "transfer_advice_days", "menu_order", "menu_labels", "page_layouts", "notifications", "save_this_month", "charge_splits", "charge_notes", "manual_assets", "paycheck_breakdown", "charge_flags", "duplicates_ok", "saved_filters", "planner_layout", "optional_monthly_variable_spending_allowance"]) {
+  for (const sectionName of ["bank_seen_keys", "bank_suggestions", "rewards", "card_benefits", "hsa", "retirement", "credit_utilization", "overtime", "pto", "car_loan", "loans", "todo_items", "savings_goals", "net_worth_history", "credit_scores", "annual_card_fees", "card_expirations", "other_cards", "account_masks", "card_masks", "hidden_tabs", "expected_money", "transfers_ignore_text", "merchant_rules", "transaction_categories", "category_budgets", "other_points", "home_layout", "spending_layout", "card_order", "points_order", "budget_order", "budget_plan", "monthly_budgets", "usual_budgets", "card_products", "card_point_values", "card_playbook_pins", "card_playbook_amounts", "card_playbook_balance", "card_playbook_manual", "wishlist", "theme", "transfer_advice_days", "menu_order", "menu_labels", "page_layouts", "notifications", "save_this_month", "charge_splits", "charge_notes", "manual_assets", "paycheck_breakdown", "charge_flags", "duplicates_ok", "saved_filters", "planner_layout", "optional_monthly_variable_spending_allowance"]) {
     if (!incomingSettings[sectionName] && previousSettings) incomingSettings[sectionName] = previousSettings[sectionName];
   }
   keepBankAndTypedData(incomingSettings, previousSettings);
@@ -1146,7 +1146,7 @@ async function refreshFromBankOnce(quiet) {
   // Once a day (and not on the first read): bank-found values follow the bank, new recurring charges appear, old ones are flagged.
   let upkeepChanges = [];
   if (!autoSetupIsDue && localStorage.getItem(AUTO_SETUP_DONE_KEY) && localStorage.getItem(AUTO_MAINTAIN_DAY_KEY) !== todayText() && Object.keys(transactionStore.transactions || {}).length > 0) {
-    upkeepChanges = maintainFromBank(result.settings, transactionStore, refresh.accounts, todayText()).changes;
+    upkeepChanges = maintainFromBank(result.settings, transactionStore, refresh.accounts, todayText(), { alreadyBilledIds: new Set(Object.keys(matchBills(result.settings, transactionStore, loadBillMarks(), todayText()).billCharges)) }).changes;
     localStorage.setItem(AUTO_MAINTAIN_DAY_KEY, todayText());
   }
   saveSettings(result.settings);

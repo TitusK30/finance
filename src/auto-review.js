@@ -240,6 +240,26 @@ function maintainItems(settings, detectedItems, transactions, today, nowMs, chan
   }
 }
 
+
+// Detected charge chains that are not in the app yet become questions (settings.bank_suggestions), up to 10 at a time.
+function suggestNewItems(settings, detected, nowMs) {
+  const suggestions = settings.bank_suggestions = settings.bank_suggestions || [];
+  const seenKeys = new Set(settings.bank_seen_keys || []);
+  const known = new Set(suggestions.map((entry) => entry.key));
+  const payWords = ((settings.paycheck || {}).deposit_text_contains || []).map((word) => word.toLowerCase());
+  const added = [];
+  for (const item of detected) {
+    const key = reviewTools.autoSeenKey(item);
+    if (known.has(key) || seenKeys.has(key) || suggestions.length >= 10) continue;
+    if (matchingBankItem(settings, item)) continue;
+    if (item.words.length && item.words.every((word) => payWords.includes(word))) continue;
+    suggestions.push({ key, name: item.name, amount: item.amount, day: item.day, detected: item, ms: nowMs });
+    known.add(key);
+    added.push({ name: item.name, amount: item.amount });
+  }
+  return added;
+}
+
 // Card statement days: follow the bank (or the payments) for cards whose days the bank wrote; suggest the bank's days for typed ones.
 function daysFromBankAccount(account) {
   const issueDate = account.statement_issue_date, dueDate = account.next_due_date;
@@ -288,11 +308,11 @@ function maintainFromBank(settings, store, bankAccounts, today, options = {}) {
   settings.monthly_bills_paid_from_checking = settings.monthly_bills_paid_from_checking || [];
   settings.subscriptions_charged_to_cards = settings.subscriptions_charged_to_cards || [];
   maintainPay(settings, transactions, accounts, today, changes);
-  const detected = reviewTools.detectRecurringCharges(transactions, accounts, today);
+  const detected = reviewTools.detectRecurringCharges(transactions, accounts, today, options.alreadyBilledIds || new Set());
   maintainItems(settings, detected, transactions, today, nowMs, changes);
-  const found = { expenses: [], subscriptions: [] };
-  const added = reviewTools.autoAddRecurringItems(settings, detected, found, { skipSeen: true, isNew: true, nowMs });
-  for (const entry of added) changes.push(`New: ${entry.name}, ${reviewMoney(entry.amount)} on day ${entry.day || "?"}.`);
+  // New recurring charges are only suggested, never added on their own: what the person already set up stays exactly as it is.
+  const added = suggestNewItems(settings, detected, nowMs);
+  for (const entry of added) changes.push(`New to check: ${entry.name}.`);
   maintainCards(settings, bankAccounts || [], transactions, today, changes);
   return { changes, added };
 }
@@ -331,6 +351,8 @@ function reviewItemsOf(settings) {
     if (card.date_check)
       items.push({ id: `cardcheck|${cardKey}`, icon: "&#128197;", title: `${card.display_name}: does it close on ${reviewDayWords(card.date_check.close_day)}?`, detail: `Your bank says so; you have ${reviewDayWords(card.statement_close_day)}.`, choices: [{ key: "use", label: "Use the bank's" }, { key: "keep", label: "Keep mine" }] });
   }
+  for (const suggestion of settings.bank_suggestions || [])
+    items.push({ id: "new|" + suggestion.key, icon: "&#10024;", title: `New: ${suggestion.name}`, detail: `${suggestion.detected.varies ? "about " : ""}${reviewMoney(suggestion.amount)} · ${suggestion.detected.refillDays ? "refills" : "day " + suggestion.day} · ${suggestion.detected.accountType === "credit" ? "on a card" : "from checking"}`, choices: [{ key: "add", label: "Add it" }, { key: "skip", label: "Not a bill" }] });
   const listed = [["bill", settings.monthly_bills_paid_from_checking || [], "from checking"], ["sub", settings.subscriptions_charged_to_cards || [], "on a card"]];
   for (const [listKind, list, where] of listed) {
     for (const item of list) {
@@ -352,6 +374,19 @@ function reviewItemsOf(settings) {
 function applyReviewChoice(settings, itemId, choiceKey, nowMs = Date.now()) {
   const separator = itemId.indexOf("|");
   const kind = itemId.slice(0, separator), name = itemId.slice(separator + 1);
+  if (kind === "new") {
+    const suggestions = settings.bank_suggestions || [];
+    const position = suggestions.findIndex((entry) => entry.key === name);
+    if (position < 0) return { toast: "" };
+    const [suggestion] = suggestions.splice(position, 1);
+    if (choiceKey !== "add") {
+      settings.bank_seen_keys = [...(settings.bank_seen_keys || []), name].slice(-300);
+      return { toast: "Skipped. It will not come back." };
+    }
+    reviewTools.autoAddRecurringItems(settings, [suggestion.detected], { expenses: [], subscriptions: [] }, { nowMs });
+    for (const item of [...settings.monthly_bills_paid_from_checking, ...settings.subscriptions_charged_to_cards]) if (item.bank_read && item.name === suggestion.name) { delete item.bank_read.review; delete item.bank_read.is_new; }
+    return { toast: `${suggestion.name} added.` };
+  }
   if (kind === "pay") {
     const read = (settings.paycheck || {}).bank_read || {};
     if (choiceKey === "edit") return { toast: "", edit: name === "regular" ? "hours" : "paycheck" };

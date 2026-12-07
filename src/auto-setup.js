@@ -602,6 +602,10 @@ function autoAddRecurringItems(settings, items, found, options = {}) {
     // Already in Bills under its own name (two halves of one payee are both new, so they are told apart by name).
     if (item.words.some((word) => existingWords.includes(word)) && !addedNames.has(item.name.replace(/ \((first|second) half\)$/, ""))) continue;
     if (item.words.length && item.words.every((word) => payWords.includes(word))) continue; // your employer, not a bill
+    // Something you already track with the same amount, around the same day, on the same kind of account: it is that item.
+    const sameKindList = item.accountType === "depository" ? settings.monthly_bills_paid_from_checking : settings.subscriptions_charged_to_cards;
+    if (!item.refillDays && sameKindList.some((existing) => existing.amount > 0 && Math.abs(existing.amount - item.amount) / existing.amount <= 0.02
+      && Math.abs(Math.min(existing.day_of_month || 0, 30) - Math.min(item.day || 0, 30)) <= 3)) continue;
     const seenKey = autoSeenKey(item);
     if (options.skipSeen && seenKeys.has(seenKey)) continue;
     const bankRead = { amount: item.amount, ...(item.refillDays ? {} : { day_of_month: item.day }), varies: Boolean(item.varies), ms: options.nowMs || Date.now(), ...(item.confidence === "medium" || options.isNew ? { review: true } : {}), ...(options.isNew ? { is_new: true } : {}) };
