@@ -102,7 +102,7 @@ Browser-only extras: the last full backup time (`finance_os_last_backup_ms`), th
 
 - Defaults: `addMissingExtraSettings` (extra-pages.js) sets the safety floor to $500 and the utilization goal to 9% when none is stored; the guided set-up no longer asks for the floor. Typed values (even $0) are never replaced.
 
-- Checking balance: a card payment the card already shows as paid, with no matching money-out on checking yet, is taken off the starting checking balance at refresh (`unclearedCardPaymentsFromChecking`, spending.js; only when earlier card payments did leave this checking). The Budget tab is redrawn whenever a charge's category or bill mark changes.
+- Checking balance: a card payment the card already shows as paid, with no matching money-out on checking yet, is taken off the starting checking balance at refresh (`unclearedCardPaymentsFromChecking`, spending.js; only when earlier card payments did leave this checking); `cardPaymentsStillHeld` in app.js stops taking one off once the bank's own checking balance has already fallen by it with no listed line to explain the drop (`paymentsAlreadyLeftChecking`; the bank's raw checking balance per day is kept in `finance_checking_bank_days`, payments found gone in `finance_card_payments_left_checking`). The Budget tab is redrawn whenever a charge's category or bill mark changes.
 
 - Plaid cost rules (keep them in every change): never call a per-request product (Balance `/accounts/balance/get`, `/transactions/refresh`) on routine refreshes; every linked login must stay removable through `/remove` (Plaid bills subscription products such as Transactions and Liabilities every calendar month until `/item/remove`, even for broken logins); never return access tokens from any route.
 

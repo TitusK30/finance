@@ -83,6 +83,39 @@ function balanceChanges(currentBalances) {
   return { previous: compareDate ? snapshots[compareDate] : null, sinceText: !compareDate ? "" : daysBetween(compareDate, today) === 1 ? "since yesterday" : `since ${shortMonthDay(compareDate)}` };
 }
 
+// Card payments to take off checking because the card shows them paid but checking does not list them yet
+// (unclearedCardPaymentsFromChecking). One the bank's checking balance already fell by is not taken off again.
+// The bank's own checking balance is kept per day on this phone (14 days) to see how far it fell.
+const CHECKING_BANK_DAYS_KEY = "finance_checking_bank_days";
+const LEFT_CARD_PAYMENTS_KEY = "finance_card_payments_left_checking";
+function cardPaymentsStillHeld(store, settings, bankAccounts) {
+  const checkingMask = (settings.account_masks || {}).checking;
+  const { items } = unclearedCardPaymentsFromChecking(store, checkingMask, todayText());
+  const checkingAccount = (bankAccounts || []).find((account) => account.type === "depository" && account.mask === checkingMask);
+  const rawNow = checkingAccount ? checkingAccount.available ?? checkingAccount.current : null;
+  const readJson = (key) => { try { return JSON.parse(localStorage.getItem(key)) || {}; } catch (error) { return {}; } };
+  const bankDays = readJson(CHECKING_BANK_DAYS_KEY);
+  const leftBefore = readJson(LEFT_CARD_PAYMENTS_KEY);
+  let beforeDate = Object.keys(bankDays).filter((date) => date < todayText()).sort().pop() || null;
+  let rawBefore = beforeDate ? bankDays[beforeDate] : null;
+  if (rawBefore === null) {
+    // No bank balance kept yet: the last day's Home balance had the payments dated by then already taken off.
+    const snapshots = readJson(BALANCE_SNAPSHOTS_KEY);
+    beforeDate = Object.keys(snapshots).filter((date) => date < todayText()).sort().pop() || null;
+    const before = beforeDate ? snapshots[beforeDate] : null;
+    rawBefore = before && typeof before.checking === "number" ? before.checking - items.filter((payment) => payment.date <= beforeDate).reduce((sum, payment) => sum + payment.amount, 0) : null;
+  }
+  const leftNow = paymentsAlreadyLeftChecking(store, checkingMask, items.filter((payment) => !leftBefore[payment.transaction_id]), rawNow, rawBefore, beforeDate);
+  const stillHeld = items.filter((payment) => !leftBefore[payment.transaction_id] && !leftNow.includes(payment.transaction_id));
+  localStorage.setItem(LEFT_CARD_PAYMENTS_KEY, JSON.stringify(Object.fromEntries(items.filter((payment) => !stillHeld.includes(payment)).map((payment) => [payment.transaction_id, payment.date]))));
+  if (typeof rawNow === "number") {
+    bankDays[todayText()] = rawNow;
+    const keptDates = Object.keys(bankDays).sort().slice(-14);
+    localStorage.setItem(CHECKING_BANK_DAYS_KEY, JSON.stringify(Object.fromEntries(keptDates.map((date) => [date, bankDays[date]]))));
+  }
+  return Math.round(stillHeld.reduce((sum, payment) => sum - payment.amount, 0) * 100) / 100;
+}
+
 // Checking bills that came due today or in the last few days and that the bank has not shown as a charge yet.
 // The live checking balance often drops before the charge itself comes through, so any combination of these bills whose
 // total equals how far checking fell since the last day this phone saw is treated as already paid; the rest are still owed.
@@ -1115,7 +1148,7 @@ async function refreshFromBankOnce(quiet) {
     localStorage.setItem(BEFORE_AUTO_SETUP_KEY, JSON.stringify(settings));
     cardsAddedFromBank = addCardsFromBank(settings, refresh.accounts, (account) => inferCardCycle(Object.values(transactionStore.transactions || {}), account, todayText()), Date.now());
   }
-  const unclearedCardPayments = unclearedCardPaymentsFromChecking(transactionStore, (settings.account_masks || {}).checking, todayText()).total;
+  const unclearedCardPayments = cardPaymentsStillHeld(transactionStore, settings, refresh.accounts);
   const cardStatementEstimates = statementEstimatesFor(settings, refresh.accounts, Object.values(transactionStore.transactions || {}), todayText());
   let result = applyRefresh(settings, refresh, todayText(), pendingTotals, unclearedCardPayments, cardStatementEstimates);
   if (result.needChoice.length > 0 && !quiet) {

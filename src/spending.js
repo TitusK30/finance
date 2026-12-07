@@ -274,6 +274,24 @@ function unclearedCardPaymentsFromChecking(store, checkingMask, todayText) {
   return { total: roundCents(items.reduce((sum, payment) => sum - payment.amount, 0)), items };
 }
 
+// The bank's checking balance often drops before its own line for a card payment comes through. Then a held-back
+// payment would come off twice. rawBefore = the bank's checking balance on beforeDate (before anything was held back).
+// Money in and out on checking that the bank has listed since then explains part of the change; what is left is an
+// unexplained drop. Held-back payments (oldest first) that fit in that drop have already left checking: their ids.
+function paymentsAlreadyLeftChecking(store, checkingMask, items, rawNow, rawBefore, beforeDate) {
+  if (typeof rawNow !== "number" || typeof rawBefore !== "number" || !beforeDate || !items.length) return [];
+  const accounts = store.accounts || {};
+  const isChecking = (transaction) => { const account = accounts[transaction.account_id]; return account && account.type === "depository" && (!checkingMask || account.mask === checkingMask); };
+  const listedNetOut = Object.values(store.transactions || {}).filter((transaction) => isChecking(transaction) && transaction.date > beforeDate).reduce((sum, transaction) => sum + transaction.amount, 0);
+  let unexplainedDrop = roundCents(rawBefore - listedNetOut - rawNow);
+  const leftIds = [];
+  for (const payment of [...items].sort((first, second) => first.date.localeCompare(second.date))) {
+    const amount = -payment.amount;
+    if (amount <= unexplainedDrop + 1) { leftIds.push(payment.transaction_id); unexplainedDrop -= amount; }
+  }
+  return leftIds;
+}
+
 function isSavingsMove(transaction) {
   const text = plainMerchantText(transaction);
   return savingsAccountWords.some((word) => text.includes(word));
@@ -627,4 +645,4 @@ function mergeReplacedCardAccount(store, oldMask, newMask) {
   return updated;
 }
 
-if (typeof module !== "undefined") module.exports = { unclearedCardPaymentsFromChecking, isPeerTransfer, splitPayDeposits, paycheckTotalTakeHome, estimatedStatementSplit, setChargeFlags, chargeFlagOf, paybackShareOf, purchaseDateOf, merchantKeyOf, linkRefunds, possibleDuplicates, savedFor, isInterest, isPaycheckSized, mergeReplacedCardAccount, isRefund, refundsInMonth, payDeposits, setChargeSplits, chargeParts, setChargeNotes, chargeNoteOf, tagsFromText, setSavingsAccountWords, isCardPayment, isSavingsMove, isMoneyMovedNotSpent, savingsMovesInMonth, plainMerchantText, setTransactionCategories, categoryDisplayName, spendingCategoryChoices, expectedPaychecks, setCheckingHistory, paydayDepositMatches, paidEarlyPaydays, setMerchantRules, mergeHistoryBackup, transfersInMonth, earnedInMonth, usualPayDeposit, categoryOf, pendingAmountOnCard, emptyTransactionStore, applyTransactionChanges, spendingCharges, monthsWithSpending, monthlyBreakdown, monthComparison, previousYearMonth, pendingCharges, pendingTotalsByAccount, accountIdForCard, pendingChargesForCard, merchantName, CATEGORY_NAMES };
+if (typeof module !== "undefined") module.exports = { paymentsAlreadyLeftChecking, unclearedCardPaymentsFromChecking, isPeerTransfer, splitPayDeposits, paycheckTotalTakeHome, estimatedStatementSplit, setChargeFlags, chargeFlagOf, paybackShareOf, purchaseDateOf, merchantKeyOf, linkRefunds, possibleDuplicates, savedFor, isInterest, isPaycheckSized, mergeReplacedCardAccount, isRefund, refundsInMonth, payDeposits, setChargeSplits, chargeParts, setChargeNotes, chargeNoteOf, tagsFromText, setSavingsAccountWords, isCardPayment, isSavingsMove, isMoneyMovedNotSpent, savingsMovesInMonth, plainMerchantText, setTransactionCategories, categoryDisplayName, spendingCategoryChoices, expectedPaychecks, setCheckingHistory, paydayDepositMatches, paidEarlyPaydays, setMerchantRules, mergeHistoryBackup, transfersInMonth, earnedInMonth, usualPayDeposit, categoryOf, pendingAmountOnCard, emptyTransactionStore, applyTransactionChanges, spendingCharges, monthsWithSpending, monthlyBreakdown, monthComparison, previousYearMonth, pendingCharges, pendingTotalsByAccount, accountIdForCard, pendingChargesForCard, merchantName, CATEGORY_NAMES };
