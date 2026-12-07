@@ -3126,3 +3126,17 @@ html[data-style="classic"] .wl2-badge, html[data-style="classic"] .wl2-add { bor
 
 /* tiny blue Back word at the top left of an opened question */
 .answer-back { display: block; margin: -4px 0 6px -6px; }
+
+/* Set up from your bank: summary sheet */
+.auto-lead { font-size: 13px; color: rgb(var(--ink) / 0.6); margin: -4px 0 12px; }
+.auto-groups { display: grid; gap: 8px; max-height: 55dvh; overflow-y: auto; overscroll-behavior: contain; }
+.auto-group { border-radius: 14px; background: rgb(var(--ink) / 0.04); }
+.auto-group summary { display: grid; grid-template-columns: 36px 1fr; align-items: center; gap: 12px; padding: 12px; list-style: none; cursor: pointer; }
+.auto-group summary::-webkit-details-marker { display: none; }
+.auto-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: color-mix(in srgb, var(--auto-color) 18%, transparent); font-size: 18px; }
+.auto-text { display: grid; gap: 2px; }
+.auto-text em { font-style: normal; font-size: 13px; color: rgb(var(--ink) / 0.6); }
+.auto-list { display: grid; padding: 0 12px 10px 60px; }
+.auto-item { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; padding: 7px 0; font-size: 13px; border-top: 1px solid rgb(var(--ink) / 0.06); }
+.auto-item em { font-style: normal; color: rgb(var(--ink) / 0.5); }
+.auto-undo { display: block; margin: 10px auto 0; border: 0; background: none; color: rgb(var(--ink) / 0.55); font-size: 13px; }

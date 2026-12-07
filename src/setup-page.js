@@ -8,6 +8,8 @@ const PAY_FREQUENCIES = [["weekly", "Every week"], ["biweekly", "Every 2 weeks"]
 const DAY_CHOICES = Array.from({ length: 31 }, (unused, index) => [String(index + 1), String(index + 1)]);
 const MONTH_CHOICES = Array.from({ length: 12 }, (unused, index) => [String(index + 1), new Date(2000, index, 1).toLocaleString("en-US", { month: "long" })]);
 const SETUP_DONE_KEY = "finance_os_setup_done";
+const AUTO_SETUP_DONE_KEY = "finance_auto_setup_ms"; // when the bank history was last read to fill in set-up
+const BEFORE_AUTO_SETUP_KEY = "finance_before_auto_setup"; // settings just before that, for Undo
 
 function blankSettings() {
   return {
@@ -170,6 +172,7 @@ function editSetupItem(holdKey) {
     linkbank: () => openBankLink(),
     logins: () => openLinkedLogins(),
     guided: () => startGuidedSetup(),
+    autoread: () => { localStorage.removeItem(AUTO_SETUP_DONE_KEY); showToast("Reading your bank..."); refreshFromBank(false); },
     timeoff: () => { showPage("earnings"); const box = document.getElementById("page-pto"); if (box) setTimeout(() => box.scrollIntoView({ behavior: "smooth", block: "start" }), 60); showToast("Time off lives on Earnings. Hold a bucket to change it."); },
   };
   if (actions[kind]) return actions[kind]();
@@ -521,7 +524,7 @@ function showSetupPage(settings) {
         (settings.merchant_rules || []).map((rule, position) => setupItemHtml(`rule:${position}`, rule.text, escapeHtml(CATEGORY_NAMES[rule.category] || rule.category), "", `data-setup-remove-rule="${position}"`)).join(""), "rule:", "Add a rule"))}
     ${setupGroupHtml("Bank link",
       setupRowHtml("relay", "&#128279;", "#4ade80", "Relay", relayAddress ? "Connected" : "Not connected · optional", relayAddress ? "" : " is-missing")
-      + (relayAddress ? setupRowHtml("linkbank", "&#127974;", "#5aa2ff", "Link a bank", "Add a bank or card login") + setupRowHtml("logins", "&#128273;", "#2dd4bf", "Linked logins", "See or remove them") : ""))}
+      + (relayAddress ? setupRowHtml("autoread", "&#10024;", "#facc15", "Read my bank again", "Finds pay, cards and bills not added yet") + setupRowHtml("linkbank", "&#127974;", "#5aa2ff", "Link a bank", "Add a bank or card login") + setupRowHtml("logins", "&#128273;", "#2dd4bf", "Linked logins", "See or remove them") : ""))}
     ${setupGroupHtml("Look and menu",
       setupRowHtml("theme", "&#127912;", "#f472b6", "Theme", "Dark, light, playful or classic")
       + setupRowHtml("menu", "&#129517;", "#a78bfa", "Menu and pages", `${plural(settings.hidden_tabs.length, "tab")} hidden`)
@@ -735,6 +738,7 @@ async function removeSetupItem(target, settings) {
 document.addEventListener("click", (event) => {
   const target = event.target;
   if (target.id === "open-setup-button" || target.id === "start-setup-button") return openSetupPage();
+  if (target.id === "start-from-bank-button") return localStorage.getItem("finance_relay_address") ? openBankLink() : openRelaySheet();
   const removeButton = target.closest(".setup-remove");
   if (removeButton) { event.stopPropagation(); return removeSetupItem(removeButton, setupSettings()); }
   const opener = target.closest("[data-setup-open]");
@@ -835,5 +839,40 @@ function openSetupItemSheet(editor, afterSave) {
   });
   // Enter in a box saves, like tapping Save.
   cover.addEventListener("keydown", (event) => { if (event.key === "Enter" && event.target.matches("input")) { event.preventDefault(); cover.querySelector("[data-setup-sheet-save]").click(); } });
+  document.body.appendChild(cover);
+}
+
+// ---- What the bank filled in: one calm sheet after the first read. Each group folds; Undo puts the set-up back.
+function showAutoSetupSummary(found) {
+  const amountText = (item) => (item.varies ? "about " : "") + formatMoney(item.amount);
+  const listHtml = (items) => items.map((item) => `<div class="auto-item"><span>${escapeHtml(item.name)}</span><em>day ${item.day}</em><b>${amountText(item)}</b></div>`).join("");
+  const group = (icon, color, title, detail, inner) => `<details class="auto-group"><summary><span class="auto-icon" style="--auto-color:${color}">${icon}</span><span class="auto-text"><b>${title}</b><em>${detail}</em></span></summary>${inner ? `<div class="auto-list">${inner}</div>` : ""}</details>`;
+  const groups = [];
+  if (found.paycheck) groups.push(group("&#128181;", "#4ade80", "Pay", `${formatMoney(found.paycheck.usual_take_home_amount)} ${payScheduleText(found.paycheck)}`,
+    `<div class="auto-item"><span>From ${escapeHtml(found.payerName || "your employer")}</span></div>${found.paycheck.regular_take_home_amount ? `<div class="auto-item"><span>Regular check, no overtime</span><b>${formatMoney(found.paycheck.regular_take_home_amount)}</b></div>` : ""}<div class="auto-item"><span>Friend transfers (Zelle, Venmo) are never counted as pay</span></div>`));
+  if ((found.cards || []).length) groups.push(group("&#128179;", "#a78bfa", "Cards", plural(found.cards.length, "card"), found.cards.map((name) => `<div class="auto-item"><span>${escapeHtml(name)}</span></div>`).join("")));
+  if (found.bills.length) groups.push(group("&#129534;", "#fbbf24", "Bills from checking", plural(found.bills.length, "bill"), listHtml(found.bills)));
+  if (found.subscriptions.length) groups.push(group("&#128257;", "#2dd4bf", "Subscriptions", plural(found.subscriptions.length, "subscription"), listHtml(found.subscriptions)));
+  if (found.expenses.length) groups.push(group("&#127968;", "#fb923c", "Expenses", plural(found.expenses.length, "expense"), listHtml(found.expenses)));
+  if (found.savingsWords.length) groups.push(group("&#128055;", "#f472b6", "Savings transfers", "Not counted as spending", `<div class="auto-item"><span>Lines with: ${escapeHtml(found.savingsWords.join(", "))}</span></div>`));
+  if (!groups.length) { showToast("Your bank history had nothing new to add."); return; }
+  const cover = document.createElement("div");
+  cover.className = "date-cover category-picker auto-sheet";
+  cover.innerHTML = `<div class="date-box"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:#facc15">&#10024;</span><span>Set up from your bank</span></div>
+    <div class="auto-lead">Read from your last few months. Tap a line to see it; hold anything later to change it.</div>
+    <div class="auto-groups">${groups.join("")}</div>
+    <div class="choice-list filter-actions"><button class="choice-button is-wide" data-auto-done><b>Looks good</b></button></div>
+    <button class="auto-undo" data-auto-undo>Undo all of this</button></div>`;
+  cover.addEventListener("click", (event) => {
+    if (event.target.closest("[data-auto-undo]")) {
+      const before = JSON.parse(localStorage.getItem(BEFORE_AUTO_SETUP_KEY) || "null");
+      saveSettings(before || blankSettings());
+      cover.remove();
+      showEverything();
+      showToast("Undone. Set up is back to how it was.");
+      return;
+    }
+    if (event.target === cover || event.target.closest("[data-auto-done]")) { cover.remove(); showToast("All set from your bank."); }
+  });
   document.body.appendChild(cover);
 }

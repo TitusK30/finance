@@ -99,6 +99,7 @@ Tap **↻** (or open the app after 30 minutes away).
 | Retirement and HSA | Linked investment and HSA accounts |
 | Net worth | Recalculated from your accounts |
 | Transactions | Saved on the phone, used by the Spending page |
+| Set-up (first refresh) | Read from your bank history: pay (how often, which day, the regular check, the payroll words; Zelle, Venmo and other friend transfers never count as pay), cards (limit, close and due days), bills, subscriptions and expenses (name, amount, day, the words the bank uses) and savings transfers. Only empty parts are filled; a summary shows what was found, with Undo. Set up → Read my bank again does it again for anything new |
 | Logos | Store logos on charges and bills, sent by Plaid. Anything without a logo keeps its usual look. Cards keep the purple card chip |
 
 - **Automatic:** on opening or returning to the app, it refreshes quietly if the last refresh was over 30 minutes ago. It never shows errors and keeps your old numbers if it cannot connect.
@@ -296,6 +297,7 @@ src/bills.js             matches charges to your bills and subscriptions
 src/logos.js             logo badges (Plaid logos only)
 src/spending-page.js     Spending page
 src/spending-tools.js    Search, filter, pace, budgets, merchant rules, recurring detector (math)
+src/auto-setup.js        Set up from the bank: pay, cards, bills and savings words read from the history (math)
 src/spending-extras.js   Their tiles and sheets on the Spending page
 src/setup-page.js        Set up page and guided set-up
 src/plaid-sync.js        turns relay data into your settings

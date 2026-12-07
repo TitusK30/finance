@@ -1105,9 +1105,16 @@ async function refreshFromBankOnce(quiet) {
   }
   const pendingTotals = pendingTotalsByAccount(transactionStore);
 
-  const settings = loadSettings();
-  if (!settings) { if (!quiet) say("Bank data came through, but this phone has no set-up yet. Load a settings file or backup (Settings), or finish Set up, then refresh again."); return; }
+  // A phone with no set-up yet starts blank: the bank fills it in below.
+  const settings = loadSettings() || blankSettings();
   localStorage.setItem(BEFORE_REFRESH_KEY, JSON.stringify(settings));
+  // Set up from the bank: the first refresh with charges (or "Read my bank again") reads the history and fills in the rest.
+  const autoSetupIsDue = !localStorage.getItem(AUTO_SETUP_DONE_KEY) && Object.keys(transactionStore.transactions || {}).length > 0;
+  let cardsAddedFromBank = [];
+  if (autoSetupIsDue) {
+    localStorage.setItem(BEFORE_AUTO_SETUP_KEY, JSON.stringify(settings));
+    cardsAddedFromBank = addCardsFromBank(settings, refresh.accounts);
+  }
   let result = applyRefresh(settings, refresh, todayText(), pendingTotals);
   if (result.needChoice.length > 0 && !quiet) {
     // Ask once which account is which. The answer is remembered by last four digits.
@@ -1127,6 +1134,13 @@ async function refreshFromBankOnce(quiet) {
   }
   // Each refresh also records today's net worth, so the Track history builds itself.
   if (result.changed.length > 0) result.settings.net_worth_history = addEntryForDate(result.settings.net_worth_history, { date: todayText(), net_worth: netWorth(result.settings) });
+  let foundInBank = null;
+  if (autoSetupIsDue) {
+    const alreadyBilled = new Set(Object.keys(matchBills(result.settings, transactionStore, loadBillMarks(), todayText()).billCharges));
+    foundInBank = { ...autoSetupFromBank(result.settings, transactionStore, todayText(), alreadyBilled), cards: cardsAddedFromBank };
+    localStorage.setItem(AUTO_SETUP_DONE_KEY, String(Date.now()));
+    localStorage.setItem(SETUP_DONE_KEY, "yes");
+  }
   saveSettings(result.settings);
   localStorage.setItem(LAST_REFRESH_KEY, String(Date.now()));
   saveHoldings(refresh.holdings, todayText(), refresh.holdings_problems);
@@ -1136,6 +1150,7 @@ async function refreshFromBankOnce(quiet) {
     + (problems.length ? " Problems: " + problems.join(", ") + "." : "")
     + (refresh.relayIsOld ? " Your relay is older than the app: redeploy it." : ""));
   showEverything();
+  if (foundInBank) showAutoSetupSummary(foundInBank);
   backUpToRelay().catch(() => {}); // quiet: it simply tries again after the next refresh
 }
 

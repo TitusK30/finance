@@ -291,6 +291,13 @@ function refundsInMonth(store, yearMonth) {
 }
 
 // Interest and dividends are money the account earns, not pay.
+// Money to or from a friend through a payment app (Zelle, Venmo, Cash App, PayPal, Apple Cash). Never a paycheck.
+const PEER_TRANSFER_TEXT = /\bzelle\b|\bvenmo\b|cash ?app|square cash|\bpaypal\b|apple cash|google pay|\bp2p\b|person to person/;
+function isPeerTransfer(transaction) {
+  const text = (String(transaction.merchant_name || "") + " " + String(transaction.name || "")).toLowerCase();
+  return PEER_TRANSFER_TEXT.test(text);
+}
+
 function isInterest(transaction) {
   const text = (String(transaction.merchant_name || "") + " " + String(transaction.name || "")).toLowerCase();
   return /INTEREST|DIVIDEND/.test(String(transaction.category_detail || "")) || /\binterest\b|\bint (paid|pymt|earned)|\bdividend/.test(text);
@@ -312,7 +319,7 @@ function payDeposits(store, settings, isWanted) {
   return Object.values(store.transactions).filter((transaction) => {
     if (transaction.amount >= 0 || !isWanted(transaction)) return false; // a pending paycheck counts: it is already in the bank's available balance
     const account = store.accounts[transaction.account_id];
-    if (!account || account.type !== "depository" || isSavingsMove(transaction) || isRefund(transaction) || isInterest(transaction)) return false; // money back (savings, refunds) and interest are not pay
+    if (!account || account.type !== "depository" || isSavingsMove(transaction) || isRefund(transaction) || isInterest(transaction) || isPeerTransfer(transaction)) return false; // money back (savings, refunds) and interest are not pay
     const text = (String(transaction.merchant_name || "") + " " + String(transaction.name || "")).toLowerCase();
     return transaction.category === "INCOME" || /payroll|direct dep/.test(text) || hintWords.some((word) => text.includes(word));
   }).sort((first, second) => second.date.localeCompare(first.date));
@@ -566,4 +573,4 @@ function mergeReplacedCardAccount(store, oldMask, newMask) {
   return updated;
 }
 
-if (typeof module !== "undefined") module.exports = { estimatedStatementSplit, setChargeFlags, chargeFlagOf, paybackShareOf, purchaseDateOf, merchantKeyOf, linkRefunds, possibleDuplicates, savedFor, isInterest, isPaycheckSized, mergeReplacedCardAccount, isRefund, refundsInMonth, payDeposits, setChargeSplits, chargeParts, setChargeNotes, chargeNoteOf, tagsFromText, setSavingsAccountWords, isCardPayment, isSavingsMove, isMoneyMovedNotSpent, savingsMovesInMonth, plainMerchantText, setTransactionCategories, categoryDisplayName, spendingCategoryChoices, expectedPaychecks, setCheckingHistory, paydayDepositMatches, paidEarlyPaydays, setMerchantRules, mergeHistoryBackup, transfersInMonth, earnedInMonth, usualPayDeposit, categoryOf, pendingAmountOnCard, emptyTransactionStore, applyTransactionChanges, spendingCharges, monthsWithSpending, monthlyBreakdown, monthComparison, previousYearMonth, pendingCharges, pendingTotalsByAccount, accountIdForCard, pendingChargesForCard, merchantName, CATEGORY_NAMES };
+if (typeof module !== "undefined") module.exports = { isPeerTransfer, estimatedStatementSplit, setChargeFlags, chargeFlagOf, paybackShareOf, purchaseDateOf, merchantKeyOf, linkRefunds, possibleDuplicates, savedFor, isInterest, isPaycheckSized, mergeReplacedCardAccount, isRefund, refundsInMonth, payDeposits, setChargeSplits, chargeParts, setChargeNotes, chargeNoteOf, tagsFromText, setSavingsAccountWords, isCardPayment, isSavingsMove, isMoneyMovedNotSpent, savingsMovesInMonth, plainMerchantText, setTransactionCategories, categoryDisplayName, spendingCategoryChoices, expectedPaychecks, setCheckingHistory, paydayDepositMatches, paidEarlyPaydays, setMerchantRules, mergeHistoryBackup, transfersInMonth, earnedInMonth, usualPayDeposit, categoryOf, pendingAmountOnCard, emptyTransactionStore, applyTransactionChanges, spendingCharges, monthsWithSpending, monthlyBreakdown, monthComparison, previousYearMonth, pendingCharges, pendingTotalsByAccount, accountIdForCard, pendingChargesForCard, merchantName, CATEGORY_NAMES };
