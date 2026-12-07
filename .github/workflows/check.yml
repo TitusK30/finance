@@ -57,7 +57,7 @@ jobs:
             echo "::notice::Personal-data scan skipped: add the PRIVATE_WORD_REGEX secret (words joined with |) to turn it on. Run the scan by hand before merging."
             exit 0
           fi
-          if grep -rniE "$PRIVATE_WORD_REGEX" index.html README.md src relay guide.html preview.html finance_settings.example.json | grep -v "titusk30\|currentTarget\|const PACK = "; then
+          if grep -rniE "$PRIVATE_WORD_REGEX" index.html README.md src relay guide.html preview.html finance_settings.example.json | grep -vi "titusk30\|currentTarget\|const PACK = "; then
             echo "::error::Personal words found in the files above. Remove them."
             exit 1
           fi
