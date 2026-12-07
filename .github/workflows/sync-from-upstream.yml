@@ -1,0 +1,58 @@
+name: Sync from upstream
+
+# For a copy (fork) of the app: copies the original repo's main into this copy's main every hour,
+# which also redeploys this copy's relay (see deploy-relay.yml).
+# It does nothing in the original repo. Needs one secret in the copy: SYNC_TOKEN, a personal access
+# token with "repo" and "workflow" scopes (the built-in token may not change workflow files).
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-from-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository != 'TitusK30/finance'
+    runs-on: ubuntu-latest
+    env:
+      SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
+      UPSTREAM: TitusK30/finance
+    steps:
+      - name: Check the token
+        id: check
+        run: |
+          if [ -z "$SYNC_TOKEN" ]; then
+            echo "::notice::Auto-sync is off. Add the SYNC_TOKEN secret (a personal access token with repo and workflow scopes) under Settings > Secrets and variables > Actions."
+            echo "ready=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.ready == 'yes'
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.SYNC_TOKEN }}
+      - name: Bring in the original's main
+        if: steps.check.outputs.ready == 'yes'
+        run: |
+          git remote add upstream "https://github.com/${UPSTREAM}.git"
+          git fetch -q upstream main
+          if git merge-base --is-ancestor upstream/main HEAD; then
+            echo "Already up to date."
+            exit 0
+          fi
+          git config user.name "sync-bot"
+          git config user.email "noreply@users.noreply.github.com"
+          if git merge --ff-only upstream/main; then
+            git push -q origin HEAD:main
+            echo "Copied the newest code."
+          else
+            echo "::error::This copy has changes the original does not. Make changes in the original repo (branch and pull request) so the copy can follow it."
+            exit 1
+          fi

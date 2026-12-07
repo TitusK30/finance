@@ -175,6 +175,16 @@ Only share the app key with someone you would hand your bank statements to.
 
 ---
 
+## Working together (two or more builders)
+
+One repo is the source of truth. Everyone who builds is added under **Settings → Collaborators** and works like this:
+
+1. Pull the newest code, then make a short branch for one small change.
+2. Open a pull request the same day. The **Check** workflow runs by itself (syntax, one version tag, version bumped, relay settings documented, personal-data scan) and **Auto-merge** merges it the moment the check is green.
+3. Never edit `main` directly. A copy with its own relay is a mirror: **Sync from upstream** copies `main` into it every hour and **Deploy relay** then redeploys that copy's relay.
+
+One-time setup in the original repo: **Settings → General → Allow auto-merge**; **Settings → Branches → rule for `main`**: require a pull request, require the `check` status, require branches to be up to date; optional secret `PRIVATE_WORD_REGEX` (your private words joined with `|`) to turn on the personal-data scan. In a mirror copy: add the secret `SYNC_TOKEN` (a personal access token with `repo` and `workflow` scopes) next to the four Cloudflare secrets below.
+
 ## Prefer a settings file to the in-app Set up?
 
 You never have to use the in-app Set up. If you would rather fill in one file on a computer and load it, you can:

@@ -1,0 +1,63 @@
+name: Check
+
+# Runs on every pull request into main (and on pushes to main).
+# Required check for branch protection: the job name is "check".
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      PRIVATE_WORD_REGEX: ${{ secrets.PRIVATE_WORD_REGEX }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Syntax check every script and the relay
+        run: |
+          for file in src/*.js relay/worker.mjs; do node --check "$file" || exit 1; done
+      - name: Every script and style tag uses the same version
+        run: |
+          tag_count=$(grep -o "v=20[0-9a-z]*" index.html | sort -u | wc -l)
+          if [ "$tag_count" -ne 1 ]; then
+            echo "::error::index.html has $tag_count different ?v= tags. Every line must show the same new tag."
+            exit 1
+          fi
+      - name: App code changed, so the version tag must change
+        if: github.event_name == 'pull_request'
+        run: |
+          base="origin/${{ github.base_ref }}"
+          changed=$(git diff --name-only "$base"...HEAD -- src index.html | grep -v '^index.html$' || true)
+          old_tag=$(git show "$base:index.html" | grep -o "v=20[0-9a-z]*" | sort -u | head -1)
+          new_tag=$(grep -o "v=20[0-9a-z]*" index.html | sort -u | head -1)
+          if [ -n "$changed" ] && [ "$old_tag" = "$new_tag" ]; then
+            echo "::error::App files changed but the version tag is still $new_tag. Bump it in index.html so phones fetch the new files."
+            exit 1
+          fi
+      - name: Every relay setting is in the README
+        run: |
+          missing=0
+          for name in $(grep -o "env\.[A-Z_]*" relay/worker.mjs | sed 's/env\.//' | sort -u); do
+            grep -q "\`$name\`" README.md || { echo "::error::README is missing relay setting $name"; missing=1; }
+          done
+          exit $missing
+      - name: Personal-data scan
+        run: |
+          if [ -z "$PRIVATE_WORD_REGEX" ]; then
+            echo "::notice::Personal-data scan skipped: add the PRIVATE_WORD_REGEX secret (words joined with |) to turn it on. Run the scan by hand before merging."
+            exit 0
+          fi
+          if grep -rniE "$PRIVATE_WORD_REGEX" index.html README.md src relay guide.html preview.html finance_settings.example.json | grep -v "titusk30\|currentTarget\|const PACK = "; then
+            echo "::error::Personal words found in the files above. Remove them."
+            exit 1
+          fi
