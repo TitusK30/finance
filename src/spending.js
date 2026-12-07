@@ -287,7 +287,8 @@ function paymentsAlreadyLeftChecking(store, checkingMask, items, rawNow, rawBefo
   const leftIds = [];
   for (const payment of [...items].sort((first, second) => first.date.localeCompare(second.date))) {
     const amount = -payment.amount;
-    if (amount <= unexplainedDrop + 1) { leftIds.push(payment.transaction_id); unexplainedDrop -= amount; }
+    // Small money in or out the bank has not listed yet (a $20 transfer) can blur the drop, so near enough counts.
+    if (amount <= unexplainedDrop + Math.max(1, amount * 0.05)) { leftIds.push(payment.transaction_id); unexplainedDrop -= amount; }
   }
   return leftIds;
 }
