@@ -1,0 +1,47 @@
+name: Update pull request branches
+
+# Whenever main moves, every open pull request from a branch in this repo is brought up to date
+# by itself, so the "branch must be up to date" rule never leaves a pull request waiting.
+# Needs one secret: PR_UPDATE_TOKEN, a personal access token (classic) with "repo" and "workflow" scopes.
+# (Updates made with the built-in token do not start the Check again, so that token cannot be used here.)
+# A real clash (same lines changed on both sides) gets a comment on the pull request instead.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: update-pr-branches
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.PR_UPDATE_TOKEN }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Update every open pull request branch
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::notice::Auto-update is off. Add the PR_UPDATE_TOKEN secret (a personal access token with repo and workflow scopes) under Settings > Secrets and variables > Actions."
+            exit 0
+          fi
+          numbers=$(gh api "repos/$REPO/pulls?state=open&base=main&per_page=100" | jq -r --arg repo "$REPO" '.[] | select(.head.repo.full_name == $repo and .draft == false) | .number')
+          for number in $numbers; do
+            behind=$(gh api "repos/$REPO/pulls/$number" --jq '.mergeable_state')
+            if gh api -X PUT "repos/$REPO/pulls/$number/update-branch" --silent 2>/tmp/update-error; then
+              echo "Updated pull request #$number (was $behind)."
+            else
+              if grep -qi "merge conflict" /tmp/update-error; then
+                gh api "repos/$REPO/issues/$number/comments" -f body="This branch clashes with newer changes on main (same lines edited on both sides), so it could not be updated by itself. Update the branch and fix the clash by hand." --silent || true
+                echo "::warning::Pull request #$number has a clash."
+              else
+                echo "Pull request #$number: $(head -c 200 /tmp/update-error)"
+              fi
+            fi
+          done

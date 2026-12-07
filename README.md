@@ -181,9 +181,10 @@ One repo is the source of truth. Everyone who builds is added under **Settings �
 
 1. Pull the newest code, then make a short branch for one small change.
 2. Open a pull request the same day. The **Check** workflow runs by itself (syntax, one version tag, version bumped, relay settings documented, personal-data scan) and **Auto-merge** merges it the moment the check is green.
-3. Never edit `main` directly. A copy with its own relay is a mirror: **Sync from upstream** copies `main` into it every hour and **Deploy relay** then redeploys that copy's relay.
+3. When `main` moves, **Update pull request branches** brings every open pull request up to date by itself (a real clash gets a comment instead), so nothing waits. The owner may push straight to `main` (bypass); everyone else uses pull requests.
+4. Never edit `main` directly (unless you are the owner). A copy with its own relay is a mirror: **Sync from upstream** copies `main` into it every 15 minutes and **Deploy relay** then redeploys that copy's relay.
 
-One-time setup in the original repo: **Settings → General → Allow auto-merge**; **Settings → Branches → rule for `main`**: require a pull request, require the `check` status, require branches to be up to date; optional secret `PRIVATE_WORD_REGEX` (your private words joined with `|`) to turn on the personal-data scan. In a mirror copy: add the secret `SYNC_TOKEN` (a personal access token with `repo` and `workflow` scopes) next to the four Cloudflare secrets below.
+One-time setup in the original repo: **Settings → General → Allow auto-merge**; **Settings → Branches → rule for `main`**: require a pull request, require the `check` status, require branches to be up to date; optional secret `PRIVATE_WORD_REGEX` (your private words joined with `|`) to turn on the personal-data scan. In a mirror copy: add the secret `SYNC_TOKEN` (a personal access token with `repo` and `workflow` scopes) next to the four Cloudflare secrets below. In the original repo, also add `PR_UPDATE_TOKEN` (same scopes) so pull requests update themselves.
 
 ## Prefer a settings file to the in-app Set up?
 

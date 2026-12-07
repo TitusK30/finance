@@ -1,12 +1,12 @@
 name: Sync from upstream
 
-# For a copy (fork) of the app: copies the original repo's main into this copy's main every hour,
+# For a copy (fork) of the app: copies the original repo's main into this copy's main every 15 minutes,
 # which also redeploys this copy's relay (see deploy-relay.yml).
 # It does nothing in the original repo. Needs one secret in the copy: SYNC_TOKEN, a personal access
 # token with "repo" and "workflow" scopes (the built-in token may not change workflow files).
 on:
   schedule:
-    - cron: "17 * * * *"
+    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
 
 permissions:
