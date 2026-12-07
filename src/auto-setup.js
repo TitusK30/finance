@@ -23,7 +23,7 @@ const ONE_OFF_DEPOSIT_TEXT = /mobile deposit|remote deposit|check deposit|\batm\
 const ESSENTIAL_TEXT = new RegExp([
   "\\brent\\b", "apartment", "\\bapts?\\b", "leasing", "property management", "properties", "realty", "residential", "landlord", "rentcafe", "yardi", "appfolio", "bilt", "split ?pay",
   "mortgage", "\\bhoa\\b", "homeowners? assoc",
-  "electric", "\\benergy\\b", "power ?(&|and) ?light", "utilit", "\\bwater\\b", "sewer", "\\btrash\\b", "waste management", "natural gas", "gas (co|company|service)\\b", "atmos", "centerpoint", "spire", "nicor", "piedmont",
+  "electric", "\\benergy\\b", "power ?(&|and) ?light", "utilit", "\\bwater\\b", "sewer", "\\btrash\\b", "waste management", "natural gas", "gas (co|company|service)\\b", "\\batmos\\b", "centerpoint", "\\bspire\\b", "\\bnicor\\b", "piedmont",
   "insurance", "\\binsur", "geico", "progressive", "state farm", "allstate", "\\busaa\\b", "liberty mutual", "farmers ins", "nationwide", "lemonade", "travelers",
   "\\bloan\\b", "lending", "auto (finance|financial|loan|pay)", "financial services", "navient", "nelnet", "mohela", "sallie mae", "aidvantage", "great lakes", "edfinancial", "student",
   "tuition", "daycare", "child ?care", "preschool", "child support",
@@ -31,6 +31,7 @@ const ESSENTIAL_TEXT = new RegExp([
   "xfinity", "comcast", "spectrum", "charter comm", "cox comm", "frontier", "centurylink", "lumen", "optimum", "google fiber", "starlink", "internet", "wireless", "\\bcable\\b",
   "\\btoll", "tollway", "toll road", "e-?z ?pass", "sunpass", "fastrak", "txtag", "peach pass", "i-?pass",
   "storage", "public storage", "extra space",
+  "city of", "town of", "county", "municipal", "water district", "\\bmud\\b", "propane", "pest control", "terminix", "orkin", "lawn care", "property tax", "tax payment", "usataxpymt",
 ].join("|"));
 const ESSENTIAL_CATEGORY = /^RENT_AND_UTILITIES|^LOAN_PAYMENTS|INSURANCE|CHILDCARE|EDUCATION|TRANSPORTATION_TOLLS|TELEPHONE|INTERNET_AND_CABLE|STORAGE/;
 const SUBSCRIPTION_TEXT = new RegExp([
@@ -41,6 +42,8 @@ const SUBSCRIPTION_TEXT = new RegExp([
   "simplisafe", "\\badt\\b", "\\bring\\b", "norton", "mcafee", "vpn", "1password", "lastpass", "dashpass", "uber one", "instacart\\+", "walmart\\+", "walmart plus",
   "membership", "subscription", "hellofresh", "blue apron", "factor ?75", "dollar shave", "ipsy", "birchbox", "fabfitfun", "barkbox", "oura", "whoop", "strava", "myfitnesspal",
   "bumble", "tinder", "hinge", "linkedin", "zoom", "squarespace", "wix", "godaddy", "namecheap", "\\bmlb\\b", "\\bnfl\\b", "\\bnba\\b",
+  "vimeo", "chegg", "coursera", "masterclass", "skillshare", "babbel", "rosetta stone", "nordvpn", "expressvpn", "surfshark", "proton", "backblaze", "twitch", "discord", "midjourney", "figma", "slack", "scribd", "blinkist",
+  "britbox", "acorn tv", "discovery\\+", "shudder", "mubi", "curiosity ?stream", "audiobooks", "siriusxm", "ancestry", "23andme", "lifelock", "credit karma",
 ].join("|"));
 const SUBSCRIPTION_CATEGORY = /TV_AND_MOVIES|MUSIC_AND_AUDIO|GYMS_AND_FITNESS|DIGITAL_PURCHASE|STREAMING/;
 // Paid plans sold by delivery and food companies: a real subscription even though the bank files it under food.
@@ -53,6 +56,8 @@ const VISIT_TEXT = /mcdonald|starbucks|chick-?fil|taco bell|wendy|burger|sonic d
 const SHOP_CATEGORY = /^GENERAL_MERCHANDISE|^HOME_IMPROVEMENT|PHARMAC|^ENTERTAINMENT/;
 const SHOP_TEXT = /walmart|target|costco|sam'?s club|amazon|best buy|home depot|lowe'?s|cvs|walgreens|dollar general|dollar tree|ikea|etsy|ebay/;
 // Moving your own money, never a bill: brokerages, robo-savers and cash withdrawals.
+// Words of a bill paid by autopay or bank bill pay. An unknown payee with these words, paid from checking, is a bill.
+const BILL_PAY_TEXT = /autopay|auto pay|auto-pay|bill ?pay|\bach\b|\bppd\b|web pmt|e-?pay|\bpymt\b|\bpmt\b|\bpayment\b|\butil/;
 const OWN_MONEY_TEXT = /\batm\b|withdrawal|robinhood|fidelity|vanguard|schwab|e\*?trade|webull|acorns|betterment|stash|coinbase|savings|\bsav\b|brokerage|investment|\bira\b|401k/;
 
 function autoCents(amount) {
@@ -162,6 +167,12 @@ function payDepositCandidates(transactions, accounts, today) {
   });
 }
 
+// The weekday (0 to 6) most paydays land on, and the share of paydays that agree.
+function autoWeekdayAgreement(dates) {
+  const common = autoMostCommon(dates.map((date) => new Date(date + "T00:00:00Z").getUTCDay()));
+  return { weekday: common.value, share: dates.length ? common.count / dates.length : 0 };
+}
+
 function cadenceOf(dates) {
   const gaps = [];
   for (let position = 1; position < dates.length; position++) gaps.push(autoDaysBetween(dates[position - 1], dates[position]));
@@ -169,13 +180,46 @@ function cadenceOf(dates) {
   let frequency = null, expected = 0;
   if (typicalGap >= 6 && typicalGap <= 8) { frequency = "weekly"; expected = 7; }
   else if (typicalGap >= 12 && typicalGap <= 17) {
+    // Every other week lands on one weekday (a holiday may move one check a day); twice a month follows the calendar instead.
     const exactlyTwoWeeks = gaps.filter((gap) => gap === 14).length;
-    frequency = exactlyTwoWeeks >= gaps.length * 0.6 ? "biweekly" : "semimonthly"; expected = frequency === "biweekly" ? 14 : 15;
+    const sameWeekday = dates.length >= 5 && autoWeekdayAgreement(dates).share >= 0.8;
+    frequency = exactlyTwoWeeks >= gaps.length * 0.6 || sameWeekday ? "biweekly" : "semimonthly"; expected = frequency === "biweekly" ? 14 : 15;
   } else if (typicalGap >= 27 && typicalGap <= 33) { frequency = "monthly"; expected = 30; }
   if (!frequency) return null;
   const slack = frequency === "weekly" ? 1 : frequency === "biweekly" ? 2 : 4;
-  const steady = gaps.filter((gap) => Math.abs(gap - expected) <= slack).length / gaps.length;
+  // A gap of two periods is one payday missing from the data (it landed in another account), not an unsteady employer.
+  const isSteadyGap = (gap) => Math.abs(gap - expected) <= slack || Math.abs(gap - expected * 2) <= slack * 2;
+  const steady = gaps.filter(isSteadyGap).length / gaps.length;
   return { frequency, expected, steady };
+}
+
+// Twice a month: which two days of the month. Paydays are sorted to the nearer of two day numbers (the 30th and the 1st are
+// neighbors), so "1st and 15th" and "15th and last day" both work, and a check moved earlier for a weekend still counts.
+function autoSemimonthlyDays(dates) {
+  const days = dates.map((date) => Math.min(Number(date.slice(8, 10)), 30));
+  const circularGap = (first, second) => Math.min(Math.abs(first - second), 30 - Math.abs(first - second));
+  const firstSeed = autoMostCommon(days).value;
+  const farDays = days.filter((day) => circularGap(day, firstSeed) >= 8);
+  const secondSeed = farDays.length ? autoMostCommon(farDays).value : (firstSeed <= 15 ? 30 : 15);
+  const seeds = [firstSeed, secondSeed];
+  const groups = [[], []];
+  for (const day of days) groups[circularGap(day, firstSeed) <= circularGap(day, secondSeed) ? 0 : 1].push(day);
+  const pickedDays = groups.map((group, index) => { const day = group.length ? autoMostCommon(group).value : seeds[index]; return day >= 28 ? 31 : day; });
+  const agreeing = groups.reduce((total, group, index) => total + group.filter((day) => circularGap(day, seeds[index]) <= 3).length, 0);
+  return { days: pickedDays.sort((first, second) => first - second), agreement: agreeing / days.length };
+}
+
+// The regular check (no overtime): the amount the checks cluster around. Cents of drift (within half a percent) still count as the same check; a short
+// first or last check is ignored. With overtime in most checks, the lower of the repeating amounts wins a tie.
+function autoRegularCheck(amounts) {
+  const median = autoMedian(amounts);
+  const normal = amounts.filter((amount) => amount >= median * 0.7);
+  const clusters = normal.map((anchor) => normal.filter((amount) => Math.abs(amount - anchor) <= anchor * 0.005)).filter((members) => members.length >= 2);
+  if (!clusters.length) return { amount: autoCents(Math.min(...normal)), isSure: false };
+  clusters.sort((first, second) => second.length - first.length || autoMedian(first) - autoMedian(second));
+  const winner = clusters[0];
+  const noLowerRepeat = !clusters.some((members) => autoMedian(members) < autoMedian(winner) * 0.995);
+  return { amount: autoCents(autoMedian(winner)), isSure: winner.length >= 3 && winner.length >= normal.length * 0.5 && noLowerRepeat };
 }
 
 // Money that left one of your accounts and landed in another within 3 days (a transfer you made, not pay).
@@ -255,32 +299,37 @@ function detectPaycheck(transactions, accounts, today, checkingMask) {
   for (const deposit of best.deposits) if (checkingIds.has(deposit.account_id)) checkingByDate[deposit.date] = (checkingByDate[deposit.date] || 0) - deposit.amount;
   const checkingDates = Object.keys(checkingByDate).sort();
   if (checkingDates.length < 3) return null;
-  const recentDates = best.dates.slice(-8);
+  const recentDates = best.dates.slice(-10);
   const recentAmounts = checkingDates.slice(-8).map((date) => autoCents(checkingByDate[date]));
   const usual = autoCents(autoMedian(recentAmounts.slice(-6)));
-  // The regular check (no overtime): the amount seen most often to the cent, else the smallest normal check.
-  const repeated = autoMostCommon(recentAmounts);
-  const regular = repeated.count >= 2 ? repeated.value : Math.min(...recentAmounts.filter((amount) => amount >= usual * 0.7));
+  const regular = autoRegularCheck(recentAmounts);
   const newest = best.deposits.slice().sort((first, second) => second.date.localeCompare(first.date))[0];
-  const paycheck = { frequency: best.cadence.frequency, usual_take_home_amount: usual, regular_take_home_amount: autoCents(regular), deposit_text_contains: autoTellingWords(newest) };
+  const paycheck = { frequency: best.cadence.frequency, usual_take_home_amount: usual, regular_take_home_amount: regular.amount, deposit_text_contains: autoTellingWords(newest) };
   if (!paycheck.deposit_text_contains.length) delete paycheck.deposit_text_contains;
   const splits = detectPaySplits(transactions, accounts, best.dates, checkingIds, today);
   if (splits.length) paycheck.split_deposits = splits.map(({ account_mask, account_name, amount }) => ({ account_mask, account_name, amount }));
-  const weekdays = recentDates.map((date) => new Date(date + "T00:00:00Z").getUTCDay());
+  // How many paydays agree with the schedule picked (the same weekday, or the same day of the month).
+  let scheduleAgreement;
   if (paycheck.frequency === "weekly" || paycheck.frequency === "biweekly") {
-    const weekday = autoMostCommon(weekdays).value;
-    paycheck.pay_weekday = AUTO_WEEKDAYS[weekday];
-    if (paycheck.frequency === "biweekly") paycheck.biweekly_start_date = [...recentDates].reverse().find((date) => new Date(date + "T00:00:00Z").getUTCDay() === weekday);
+    const weekdays = autoWeekdayAgreement(recentDates);
+    paycheck.pay_weekday = AUTO_WEEKDAYS[weekdays.weekday];
+    scheduleAgreement = weekdays.share;
+    if (paycheck.frequency === "biweekly") paycheck.biweekly_start_date = [...recentDates].reverse().find((date) => new Date(date + "T00:00:00Z").getUTCDay() === weekdays.weekday);
   } else if (paycheck.frequency === "semimonthly") {
-    const days = recentDates.map((date) => Number(date.slice(8, 10)));
-    const first = autoMostCommon(days.filter((day) => day <= 15)).value || 15;
-    const second = autoMostCommon(days.filter((day) => day > 15)).value || 31;
-    paycheck.semimonthly_days = [first, second >= 28 ? 31 : second];
+    const twice = autoSemimonthlyDays(recentDates);
+    paycheck.semimonthly_days = twice.days;
+    scheduleAgreement = twice.agreement;
   } else {
-    const day = autoMostCommon(recentDates.map((date) => Number(date.slice(8, 10)))).value;
+    const day = autoMostCommon(recentDates.map((date) => Math.min(Number(date.slice(8, 10)), 30))).value;
     paycheck.month_day = day >= 28 ? 31 : day;
+    const circularGap = (first, second) => Math.min(Math.abs(first - second), 30 - Math.abs(first - second));
+    scheduleAgreement = recentDates.filter((date) => circularGap(Math.min(Number(date.slice(8, 10)), 30), day) <= 3).length / recentDates.length;
   }
-  return { paycheck, payerName: autoNiceName(newest), checksSeen: best.dates.length };
+  // "high" when enough paydays were seen, they came on a steady rhythm and nearly all agree on the day.
+  const paydaysNeeded = { weekly: 8, biweekly: 5, semimonthly: 6, monthly: 4 }[paycheck.frequency];
+  const scheduleIsSure = best.dates.length >= paydaysNeeded && best.cadence.steady >= 0.8 && scheduleAgreement >= 0.75;
+  const confidence = { schedule: scheduleIsSure ? "high" : "medium", regularCheck: regular.isSure ? "high" : "medium", paydaysSeen: best.dates.length };
+  return { paycheck, payerName: autoNiceName(newest), checksSeen: best.dates.length, confidence };
 }
 
 // ---- Bills, subscriptions and expenses. A bill is one charge a month from the same payee on the same account, about
@@ -289,6 +338,7 @@ function detectPaycheck(transactions, accounts, today, checkingMask) {
 function autoAmountsMatch(kind, first, second) {
   if (kind === "visit" || kind === "shop") return Math.abs(first - second) < 0.005; // shops: exact to the cent only
   if (kind === "essential") return second >= first * 0.4 && second <= first * 2.5; // power and water swing with the seasons
+  if (kind === "billish") return second >= first * 0.5 && second <= first * 1.8; // an unnamed bill paid by autopay, amounts moving
   if (kind === "subscription") return Math.abs(second - first) <= Math.max(1, first * 0.25); // price changes
   return Math.abs(second - first) <= Math.max(1, first * 0.1);
 }
@@ -336,6 +386,30 @@ function autoRefillItem(charges, kind, today) {
   return { amount: amount.value, days };
 }
 
+// Does the amount move every month, or did it just change once? Amounts come newest first.
+// "fixed": the same all along (within 5% or a dollar). "stepped": one older price, then a newer one that held (a price rise or
+// a new plan), so the newest amount is the bill. "varies": it moves month to month (power, water, a phone with usage).
+function autoAmountPattern(amounts) {
+  const sameAs = (first, second) => Math.abs(first - second) <= Math.max(1, Math.max(first, second) * 0.05);
+  if (amounts.every((amount) => sameAs(amount, amounts[0]))) return "fixed";
+  let newestRun = 1;
+  while (newestRun < amounts.length && sameAs(amounts[newestRun], amounts[0])) newestRun++;
+  const older = amounts.slice(newestRun);
+  const oneOlderPrice = older.length >= 2 && older.every((amount) => sameAs(amount, older[0]));
+  return oneOlderPrice && newestRun >= 2 ? "stepped" : "varies";
+}
+
+// A payee with no category or telling words is sorted by how it behaves: money leaving checking in changing or big amounts is
+// an Expense (a bill); a small fixed charge, or anything on a card, is a Subscription. Known payees are never decided here.
+function behavesLikeExpense(account, amounts, pattern) {
+  const typical = autoMedian(amounts);
+  let score = account.type === "depository" ? 2 : -2;
+  if (pattern === "varies") score += 1;
+  if (typical >= 100) score += 1;
+  if (typical < 30) score -= 1;
+  return score >= 3;
+}
+
 function detectRecurringCharges(transactions, accounts, today, alreadyBilledIds = new Set()) {
   const since = autoShiftDays(today, -AUTO_HISTORY_DAYS);
   const groups = {};
@@ -354,11 +428,12 @@ function detectRecurringCharges(transactions, accounts, today, alreadyBilledIds 
   const found = [];
   for (const charges of Object.values(groups)) {
     const newestCharge = charges.reduce((newest, charge) => (charge.date > newest.date ? charge : newest));
-    const kind = recurringKindOf(newestCharge);
     const account = accounts[newestCharge.account_id];
+    const baseKind = recurringKindOf(newestCharge);
+    const kind = baseKind === "other" && account.type === "depository" && BILL_PAY_TEXT.test(autoLineText(newestCharge)) ? "billish" : baseKind;
     const isPeer = kind === "peer";
     // Expenses: rent, utilities, phone, insurance, loans, tolls, child care, a payment to a person, a medical payment plan.
-    const isExpense = kind === "essential" || isPeer || (/^MEDICAL/.test(autoCategoryText(newestCharge)) && !/PHARMAC/.test(autoCategoryText(newestCharge)));
+    const isExpense = kind === "essential" || kind === "billish" || isPeer || (/^MEDICAL/.test(autoCategoryText(newestCharge)) && !/PHARMAC/.test(autoCategoryText(newestCharge)));
     // A place you visit (a burger chain, a coffee shop, a gas station) is never a bill, however regular.
     if (kind === "visit") continue;
     const refill = account.type === "credit" ? autoRefillItem(charges, kind, today) : null;
@@ -371,12 +446,12 @@ function detectRecurringCharges(transactions, accounts, today, alreadyBilledIds 
     for (const chain of monthlyChains(charges, kind)) {
       if (autoDaysBetween(chain[0].date, today) > 45) continue; // stopped: nothing in the last month and a half
       const amounts = chain.map((charge) => charge.amount);
-      const spread = Math.max(...amounts) - Math.min(...amounts);
-      const isFixed = spread <= Math.max(1, Math.max(...amounts) * 0.05);
-      const isExact = spread < 0.005;
+      const pattern = autoAmountPattern(amounts);
+      const isFixed = pattern !== "varies"; // a price that changed once is still one fixed amount: the newest
+      const isExact = Math.max(...amounts) - Math.min(...amounts) < 0.005;
       // How many months it takes to be sure. Known bills and subscriptions: two. Unknown payees, friend transfers,
       // shops and bills whose amount moves: three.
-      const needed = (kind === "subscription" || kind === "essential") ? (isFixed ? 2 : 3) : kind === "other" && isExact ? 2 : 3;
+      const needed = (kind === "subscription" || kind === "essential") ? (isFixed ? 2 : 3) : (kind === "other" || kind === "billish") && isExact ? 2 : 3;
       if (chain.length < needed) continue;
       // A shop you visit often only counts when one exact amount repeats monthly AND the other visits are few.
       if (kind === "shop") {
@@ -393,7 +468,7 @@ function detectRecurringCharges(transactions, accounts, today, alreadyBilledIds 
         amount: isFixed ? autoCents(newest.amount) : autoCents(amounts.slice(0, 3).reduce((sum, amount) => sum + amount, 0) / Math.min(3, amounts.length)),
         day: typicalDay > 30 ? typicalDay - 30 : typicalDay,
         varies: !isFixed,
-        isExpense,
+        isExpense: isExpense || (kind === "other" && behavesLikeExpense(account, amounts, pattern)),
         kind,
         words: autoTellingWords(newest),
         accountType: account.type,

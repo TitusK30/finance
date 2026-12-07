@@ -600,9 +600,7 @@ function wizardStepBody(step, settings) {
   }
   if (step.key === "takehome") return wizardMoneyHtml("wizard-takehome", paycheck.usual_take_home_amount || "", "0.00");
   if (step.key === "checking") {
-    const floor = settings.minimum_checking_floor ?? 500;
-    return `${wizardMoneyHtml("wizard-checking", settings.starting_balances.checking_balance || "", "0.00")}
-      <div class="wizard-label">Warn me if it would drop below</div>${wizardChipsHtml("data-wizard-floor", [["0", "$0"], ["250", "$250"], ["500", "$500"], ["1000", "$1,000"]], floor)}`;
+    return wizardMoneyHtml("wizard-checking", settings.starting_balances.checking_balance || "", "0.00");
   }
   if (step.key === "cards") return wizardListHtml(cards.map(([cardKey, card]) => setupItemHtml(`card:${cardKey}`, card.display_name, `closes ${card.statement_close_day} · due ${card.payment_due_day}`, formatMoney(card.credit_limit).replace(/\.00$/, ""), `data-setup-remove-card="${cardKey}"`)).join(""), "No cards yet.", "addcard", cards.length ? "Add another card" : "Add a card");
   if (step.key === "bills") return wizardListHtml(settings.monthly_bills_paid_from_checking.map((bill, position) => setupItemHtml(`bill:${position}`, bill.name, `day ${bill.day_of_month || (bill.assumed_days_of_month || []).join(", ")}`, formatMoney(bill.amount), `data-setup-remove-bill="${position}"`)).join(""), "No bills yet.", "addbill:checking", "Add a bill");
@@ -763,13 +761,6 @@ document.addEventListener("click", (event) => {
   const chip = (name) => target.closest(`[data-wizard-${name}]`);
   if (chip("frequency")) { settings.paycheck.frequency = chip("frequency").dataset.wizardFrequency; saveSettings(settings); return showSetupPage(settings); }
   if (chip("weekday")) { settings.paycheck.pay_weekday = chip("weekday").dataset.wizardWeekday; saveSettings(settings); return showSetupPage(settings); }
-  if (chip("floor")) {
-    readWizardStep(settings);
-    settings.minimum_checking_floor = Number(chip("floor").dataset.wizardFloor);
-    saveSettings(settings);
-    showToast(`You'll be warned below ${formatMoney(settings.minimum_checking_floor)}.`);
-    return showSetupPage(settings);
-  }
   if (chip("everyday")) { settings.optional_monthly_variable_spending_allowance = Number(chip("everyday").dataset.wizardEveryday); saveSettings(settings); return showSetupPage(settings); }
   if (chip("tab")) {
     const name = chip("tab").dataset.wizardTab;

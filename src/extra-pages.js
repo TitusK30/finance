@@ -26,6 +26,9 @@ function addMissingExtraSettings(settings) {
   for (const sectionName of Object.keys(DEFAULT_EXTRA_SETTINGS)) {
     if (!settings[sectionName]) settings[sectionName] = structuredClone(DEFAULT_EXTRA_SETTINGS[sectionName]);
   }
+  // Until the person changes them (Set up, Home): warn below $500, and aim for 9% of each card's limit.
+  if (settings.minimum_checking_floor == null) settings.minimum_checking_floor = 500;
+  if (settings.credit_utilization.target_percent == null) settings.credit_utilization.target_percent = 9;
   for (const cardKey of Object.keys(settings.credit_cards)) {
     settings.rewards[cardKey] = settings.rewards[cardKey] || { program: "Points", points_balance: null };
   }
