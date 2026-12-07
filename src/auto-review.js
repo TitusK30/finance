@@ -317,6 +317,21 @@ function maintainFromBank(settings, store, bankAccounts, today, options = {}) {
   return { changes, added };
 }
 
+
+// A bank-added bill that is really something already tracked: a loan payment, or another item with the same amount around the same day.
+function trackedTwinOf(settings, listName, item) {
+  const closeInMoney = (first, second) => second > 0 && Math.abs(first - second) / second <= 0.02;
+  const closeInDay = (first, second) => Boolean(first && second) && reviewDayGap(first, second) <= 3;
+  if (listName === "bill") {
+    const loans = Array.isArray(settings.loans) ? settings.loans : (settings.car_loan ? [settings.car_loan] : []);
+    const loan = loans.find((entry) => closeInMoney(item.amount, entry.payment) && closeInDay(item.day_of_month, Number(String(entry.first_payment_date || "").slice(8, 10))));
+    if (loan) return loan.name || "your loan";
+  }
+  const list = listName === "bill" ? settings.monthly_bills_paid_from_checking : settings.subscriptions_charged_to_cards;
+  const twin = list.find((other) => other !== item && !(other.bank_read && !item.bank_read) && closeInMoney(item.amount, other.amount) && closeInDay(item.day_of_month, other.day_of_month) && (listName === "bill" || other.card === item.card));
+  return twin ? twin.name : null;
+}
+
 // ---- Is this right? ----
 function reviewMoney(amount) {
   const rounded = reviewCents(amount);
@@ -359,7 +374,10 @@ function reviewItemsOf(settings) {
       const itemRead = item.bank_read;
       if (!itemRead) continue;
       const detail = `${item.amount_changes_every_month ? "about " : ""}${reviewMoney(item.amount)} · ${item.refills_when_needed ? "refills" : "day " + item.day_of_month} · ${where}`;
-      if (itemRead.stale) {
+      const twinName = itemRead.dup_ok ? null : trackedTwinOf(settings, listKind, item);
+      if (twinName) {
+        items.push({ id: `${listKind}|${item.name}`, icon: "&#128257;", title: `Is ${item.name} the same as ${twinName}?`, detail, choices: [{ key: "dupremove", label: "Same, remove it" }, { key: "dupkeep", label: "No, keep both" }] });
+      } else if (itemRead.stale) {
         items.push({ id: `${listKind}|${item.name}`, icon: "&#128564;", title: `Still paying ${item.name}?`, detail: typeof itemRead.stale === "string" ? `No charge since ${itemRead.stale}.` : "No charge found lately.", choices: [{ key: "yes", label: "Yes, keep it" }, { key: "remove", label: "It ended" }] });
       } else if (itemRead.review && item.amount === itemRead.amount) {
         const choices = [{ key: "yes", label: "Yes" }, item.is_expense ? { key: "tosub", label: "A subscription" } : { key: "toexpense", label: "An expense" }, { key: "remove", label: "Not a bill" }];
@@ -417,7 +435,8 @@ function applyReviewChoice(settings, itemId, choiceKey, nowMs = Date.now()) {
   const position = list.findIndex((item) => item.name === name && item.bank_read);
   if (position < 0) return { toast: "" };
   const item = list[position];
-  if (choiceKey === "remove") { list.splice(position, 1); return { toast: "Removed. It will not come back on its own." }; }
+  if (choiceKey === "dupkeep") { item.bank_read.dup_ok = true; return { toast: "Kept both." }; }
+  if (choiceKey === "dupremove" || choiceKey === "remove") { list.splice(position, 1); return { toast: "Removed. It will not come back on its own." }; }
   delete item.bank_read.review; delete item.bank_read.is_new;
   if (choiceKey === "yes") { if (item.bank_read.stale) { delete item.bank_read.stale; item.bank_read.ms = nowMs; } return { toast: "Good, kept." }; }
   if (choiceKey === "tosub") { delete item.is_expense; return { toast: `${item.name} is now a subscription.` }; }
