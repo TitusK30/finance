@@ -606,6 +606,14 @@ function autoAddRecurringItems(settings, items, found, options = {}) {
     const sameKindList = item.accountType === "depository" ? settings.monthly_bills_paid_from_checking : settings.subscriptions_charged_to_cards;
     if (!item.refillDays && sameKindList.some((existing) => existing.amount > 0 && Math.abs(existing.amount - item.amount) / existing.amount <= 0.02
       && Math.abs(Math.min(existing.day_of_month || 0, 30) - Math.min(item.day || 0, 30)) <= 3)) continue;
+    // A loan you already track (same payment, around the same day, or its payment words) is that payment, not a new bill.
+    const trackedLoans = Array.isArray(settings.loans) ? settings.loans : (settings.car_loan ? [settings.car_loan] : []);
+    if (item.accountType === "depository" && trackedLoans.some((loan) => {
+      const loanDay = Number(String(loan.first_payment_date || "").slice(8, 10)) || 0;
+      const sameMoney = loan.payment > 0 && Math.abs(loan.payment - item.amount) / loan.payment <= 0.02 && Math.abs(Math.min(loanDay, 30) - Math.min(item.day || 0, 30)) <= 3;
+      const loanWords = (loan.payment_text_contains || []).map((word) => String(word).toLowerCase());
+      return sameMoney || loanWords.some((word) => word.length >= 3 && item.words.includes(word) && !["zelle", "venmo", "payment", "transfer"].includes(word));
+    })) continue;
     const seenKey = autoSeenKey(item);
     if (options.skipSeen && seenKeys.has(seenKey)) continue;
     const bankRead = { amount: item.amount, ...(item.refillDays ? {} : { day_of_month: item.day }), varies: Boolean(item.varies), ms: options.nowMs || Date.now(), ...(item.confidence === "medium" || options.isNew ? { review: true } : {}), ...(options.isNew ? { is_new: true } : {}) };
