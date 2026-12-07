@@ -8,6 +8,7 @@ const PAY_FREQUENCIES = [["weekly", "Every week"], ["biweekly", "Every 2 weeks"]
 const DAY_CHOICES = Array.from({ length: 31 }, (unused, index) => [String(index + 1), String(index + 1)]);
 const MONTH_CHOICES = Array.from({ length: 12 }, (unused, index) => [String(index + 1), new Date(2000, index, 1).toLocaleString("en-US", { month: "long" })]);
 const SETUP_DONE_KEY = "finance_os_setup_done";
+const AUTO_MAINTAIN_DAY_KEY = "finance_auto_maintain_day"; // the day bank-found items last followed the bank
 const AUTO_SETUP_DONE_KEY = "finance_auto_setup_ms"; // when the bank history was last read to fill in set-up
 const BEFORE_AUTO_SETUP_KEY = "finance_before_auto_setup"; // settings just before that, for Undo
 
@@ -172,6 +173,7 @@ function editSetupItem(holdKey) {
     linkbank: () => openBankLink(),
     logins: () => openLinkedLogins(),
     guided: () => startGuidedSetup(),
+    review: () => openReviewSheet(),
     autoread: () => { localStorage.removeItem(AUTO_SETUP_DONE_KEY); showToast("Reading your bank..."); refreshFromBank(false); },
     timeoff: () => { showPage("earnings"); const box = document.getElementById("page-pto"); if (box) setTimeout(() => box.scrollIntoView({ behavior: "smooth", block: "start" }), 60); showToast("Time off lives on Earnings. Hold a bucket to change it."); },
   };
@@ -539,7 +541,7 @@ function showSetupPage(settings) {
         (settings.merchant_rules || []).map((rule, position) => setupItemHtml(`rule:${position}`, rule.text, escapeHtml(CATEGORY_NAMES[rule.category] || rule.category), "", `data-setup-remove-rule="${position}"`)).join(""), "rule:", "Add a rule"))}
     ${setupGroupHtml("Bank link",
       setupRowHtml("relay", "&#128279;", "#4ade80", "Relay", relayAddress ? "Connected" : "Not connected · optional", relayAddress ? "" : " is-missing")
-      + (relayAddress ? setupRowHtml("autoread", "&#10024;", "#facc15", "Read my bank again", "Finds pay, cards and bills not added yet") + setupRowHtml("linkbank", "&#127974;", "#5aa2ff", "Link a bank", "Add a bank or card login") + setupRowHtml("logins", "&#128273;", "#2dd4bf", "Linked logins", "See or remove them") : ""))}
+      + reviewRowHtml(settings) + (relayAddress ? setupRowHtml("autoread", "&#10024;", "#facc15", "Read my bank again", "Finds pay, cards and bills not added yet") + setupRowHtml("linkbank", "&#127974;", "#5aa2ff", "Link a bank", "Add a bank or card login") + setupRowHtml("logins", "&#128273;", "#2dd4bf", "Linked logins", "See or remove them") : ""))}
     ${setupGroupHtml("Look and menu",
       setupRowHtml("theme", "&#127912;", "#f472b6", "Theme", "Dark, light, playful or classic")
       + setupRowHtml("menu", "&#129517;", "#a78bfa", "Menu and pages", `${plural(settings.hidden_tabs.length, "tab")} hidden`)
@@ -879,7 +881,7 @@ function showAutoSetupSummary(found) {
   cover.innerHTML = `<div class="date-box"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:#facc15">&#10024;</span><span>Set up from your bank</span></div>
     <div class="auto-lead">Read from your last few months. Tap a line to see it; hold anything later to change it.</div>
     <div class="auto-groups">${groups.join("")}</div>
-    <div class="choice-list filter-actions"><button class="choice-button is-wide" data-auto-done><b>Looks good</b></button></div>
+    <div class="choice-list filter-actions">${reviewItemsOf(setupSettings()).length ? `<button class="choice-button is-wide" data-auto-review><b>Check ${reviewItemsOf(setupSettings()).length} I was unsure about</b></button>` : ""}<button class="choice-button is-wide" data-auto-done><b>Looks good</b></button></div>
     <button class="auto-undo" data-auto-undo>Undo all of this</button></div>`;
   cover.addEventListener("click", (event) => {
     if (event.target.closest("[data-auto-undo]")) {
@@ -890,7 +892,44 @@ function showAutoSetupSummary(found) {
       showToast("Undone. Set up is back to how it was.");
       return;
     }
+    if (event.target.closest("[data-auto-review]")) { cover.remove(); openReviewSheet(); return; }
     if (event.target === cover || event.target.closest("[data-auto-done]")) { cover.remove(); showToast("All set from your bank."); }
+  });
+  document.body.appendChild(cover);
+}
+
+
+// ---- Is this right? : the bank's less certain finds, one tap each ----
+function reviewRowHtml(settings) {
+  const count = reviewItemsOf(settings).length;
+  return count ? setupRowHtml("review", "&#10067;", "#facc15", "Is this right?", plural(count, "thing") + " to check") : "";
+}
+
+function openReviewSheet() {
+  const settings = setupSettings();
+  const items = reviewItemsOf(settings);
+  if (!items.length) { showToast("Nothing to check. All good."); return; }
+  const cover = document.createElement("div");
+  cover.className = "date-cover category-picker auto-sheet";
+  const cardHtml = (item) => `<div class="review-card" data-review-id="${escapeHtml(item.id)}"><span class="review-icon">${item.icon}</span><div class="review-text"><b>${escapeHtml(item.title)}</b><em>${escapeHtml(item.detail)}</em></div><div class="review-choices">${item.choices.map((choice, position) => `<button class="review-choice${position === 0 ? " is-main" : ""}" data-review-choice="${choice.key}">${escapeHtml(choice.label)}</button>`).join("")}</div></div>`;
+  cover.innerHTML = `<div class="date-box"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:#facc15">&#10067;</span><span>Is this right?</span></div>
+    <div class="auto-lead">The bank was not sure about these. One tap each. Not financial advice.</div>
+    <div class="review-list">${items.map(cardHtml).join("")}</div>
+    <div class="choice-list filter-actions"><button class="choice-button is-wide" data-review-done><b>Done</b></button></div></div>`;
+  cover.addEventListener("click", (event) => {
+    const choiceButton = event.target.closest("[data-review-choice]");
+    if (choiceButton) {
+      const card = choiceButton.closest("[data-review-id]");
+      const outcome = applyReviewChoice(settings, card.dataset.reviewId, choiceButton.dataset.reviewChoice);
+      saveSettings(settings);
+      if (outcome.edit) { cover.remove(); showEverything(); editSetupItem(outcome.edit === "hours" ? "paycheck" : outcome.edit); return; }
+      card.remove();
+      if (outcome.toast) showToast(outcome.toast);
+      showEverything();
+      if (!cover.querySelector("[data-review-id]")) cover.remove();
+      return;
+    }
+    if (event.target === cover || event.target.closest("[data-review-done]")) cover.remove();
   });
   document.body.appendChild(cover);
 }

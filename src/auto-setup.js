@@ -474,6 +474,10 @@ function detectRecurringCharges(transactions, accounts, today, alreadyBilledIds 
         accountType: account.type,
         accountMask: account.mask,
         monthsSeen: chain.length,
+        pattern,
+        // "high" for a payee the bank's own category or its words name (a streaming service, rent, power) seen long enough;
+        // "medium" for an unnamed payee, a friend transfer or a shop: the person is asked to confirm it.
+        confidence: (kind === "subscription" || kind === "essential") && (pattern !== "varies" || chain.length >= 4) ? "high" : "medium",
       });
     }
     // One payee twice a month (rent in two halves): name them by the day they come.
@@ -513,7 +517,7 @@ function autoCardKey(name, cards) {
   return cardKey;
 }
 
-function addCardsFromBank(settings, bankAccounts) {
+function addCardsFromBank(settings, bankAccounts, inferCycle = null, nowMs = 0) {
   settings.credit_cards = settings.credit_cards || {};
   settings.card_masks = settings.card_masks || {};
   const knownMasks = new Set(Object.values(settings.card_masks));
@@ -521,18 +525,28 @@ function addCardsFromBank(settings, bankAccounts) {
   for (const account of bankAccounts.filter((entry) => entry.type === "credit")) {
     if (knownMasks.has(account.mask)) continue;
     const issueDate = account.statement_issue_date, dueDate = account.next_due_date;
-    if (!issueDate && !dueDate) continue; // no statement details: nothing to place it on the calendar
-    const closeDate = issueDate || autoShiftDays(dueDate, -25);
-    // A due date before the close date is last cycle's: the next one is a month later.
-    const due = dueDate && dueDate > closeDate ? dueDate : autoShiftDays(closeDate, 25);
+    // The bank sends no statement dates: learn the cycle from the card's own payments (see inferCardCycle).
+    const cycle = !issueDate && !dueDate && inferCycle ? inferCycle(account) : null;
+    if (!issueDate && !dueDate && !cycle) continue; // nothing to place it on the calendar
     const name = account.official_name || account.name || "Card";
     const cardKey = autoCardKey(account.name || name, settings.credit_cards);
+    let days;
+    if (cycle) {
+      days = { close: cycle.closeDay, due: cycle.dueDay, following: cycle.dueInFollowingMonth, basis: cycle.basis };
+    } else {
+      const closeDate = issueDate || autoShiftDays(dueDate, -25);
+      // A due date before the close date is last cycle's: the next one is a month later.
+      const due = dueDate && dueDate > closeDate ? dueDate : autoShiftDays(closeDate, 25);
+      days = { close: Number(closeDate.slice(8, 10)), due: Number(due.slice(8, 10)), following: due.slice(0, 7) > closeDate.slice(0, 7), basis: "bank" };
+    }
     settings.credit_cards[cardKey] = {
       display_name: name.replace(/\s+/g, " ").trim(),
       credit_limit: account.limit || 0,
-      statement_close_day: Number(closeDate.slice(8, 10)),
-      payment_due_day: Number(due.slice(8, 10)),
-      payment_due_in_following_month: due.slice(0, 7) > closeDate.slice(0, 7),
+      statement_close_day: days.close,
+      payment_due_day: days.due,
+      payment_due_in_following_month: days.following,
+      // What was read, so a later read can keep it current unless the person changed the days.
+      dates_read: { close_day: days.close, due_day: days.due, following: days.following, basis: days.basis, ms: nowMs || Date.now(), ...(cycle && cycle.confidence !== "high" ? { review: true } : {}) },
     };
     settings.card_masks[cardKey] = account.mask;
     knownMasks.add(account.mask);
@@ -558,40 +572,40 @@ function detectAnnualFees(transactions, accounts, settings, today) {
 
 // Fills settings from the bank history. Only empty parts are filled; bills already in the app (by charge or by name) are skipped.
 // Returns what it found, for the summary sheet.
-function autoSetupFromBank(settings, store, today, alreadyBilledIds = new Set()) {
-  const transactions = Object.values(store.transactions || {});
-  const accounts = store.accounts || {};
-  const found = { paycheck: null, payerName: "", bills: [], subscriptions: [], expenses: [], savingsWords: [], annualFees: [] };
-  settings.paycheck = settings.paycheck || {};
-  settings.monthly_bills_paid_from_checking = settings.monthly_bills_paid_from_checking || [];
-  settings.subscriptions_charged_to_cards = settings.subscriptions_charged_to_cards || [];
+// What the bank wrote into the pay settings, so a later read can tell "still what the bank wrote" from "the person changed it".
+const AUTO_PAY_FIELDS = ["frequency", "usual_take_home_amount", "regular_take_home_amount", "pay_weekday", "biweekly_start_date", "semimonthly_days", "month_day"];
+function autoPayBankRead(pay, nowMs) {
+  const snapshot = {};
+  for (const field of AUTO_PAY_FIELDS) if (pay.paycheck[field] !== undefined) snapshot[field] = pay.paycheck[field];
+  const review = [];
+  if (pay.confidence.schedule !== "high") review.push("schedule");
+  if (pay.confidence.regularCheck !== "high") review.push("regular");
+  return { ...snapshot, ms: nowMs || Date.now(), ...(review.length ? { review } : {}) };
+}
 
-  const pay = detectPaycheck(transactions, accounts, today, (settings.account_masks || {}).checking);
-  if (pay) {
-    const paycheck = settings.paycheck;
-    if (!(paycheck.usual_take_home_amount > 0)) {
-      Object.assign(paycheck, pay.paycheck);
-      found.paycheck = pay.paycheck;
-      found.payerName = pay.payerName;
-    } else {
-      // Pay was typed: keep the schedule, only add the payroll words, regular check and savings split if they are missing.
-      const addMissing = (field, condition) => { if (condition) { paycheck[field] = pay.paycheck[field]; found.paycheck = { ...paycheck }; found.payerName = pay.payerName; } };
-      addMissing("deposit_text_contains", !(paycheck.deposit_text_contains || []).length && pay.paycheck.deposit_text_contains);
-      addMissing("regular_take_home_amount", !(paycheck.regular_take_home_amount > 0) && pay.paycheck.frequency === paycheck.frequency);
-      addMissing("split_deposits", !(paycheck.split_deposits || []).length && pay.paycheck.split_deposits);
-    }
-  }
+// Adds detected bills, subscriptions and expenses that are not in the app yet. Each added item remembers what the bank wrote
+// (bank_read) so later reads can keep it current without touching anything the person typed or changed, and its key goes into
+// bank_seen_keys so an item the person deleted is never added back by an automatic read (skipSeen).
+function autoSeenKey(item) {
+  return (item.accountMask || "") + ":" + (item.words.length ? item.words.join(" ") : String(item.name).toLowerCase());
+}
 
+function autoAddRecurringItems(settings, items, found, options = {}) {
   const existingWords = [...settings.monthly_bills_paid_from_checking, ...settings.subscriptions_charged_to_cards]
     .flatMap((item) => [...(item.charge_text_contains || []), ...autoWordsOf(item.name)]).map((word) => word.toLowerCase()).filter((word) => word.length >= 3);
   const payWords = (settings.paycheck.deposit_text_contains || []).map((word) => word.toLowerCase());
   const cardKeyByMask = Object.fromEntries(Object.entries(settings.card_masks || {}).map(([cardKey, mask]) => [mask, cardKey]));
+  const seenKeys = new Set(settings.bank_seen_keys || []);
   const addedNames = new Set();
-  for (const item of detectRecurringCharges(transactions, accounts, today, alreadyBilledIds)) {
+  const added = [];
+  for (const item of items) {
     // Already in Bills under its own name (two halves of one payee are both new, so they are told apart by name).
     if (item.words.some((word) => existingWords.includes(word)) && !addedNames.has(item.name.replace(/ \((first|second) half\)$/, ""))) continue;
     if (item.words.length && item.words.every((word) => payWords.includes(word))) continue; // your employer, not a bill
-    const base = { name: item.name, amount: item.amount, day_of_month: item.day, ...(item.words.length ? { charge_text_contains: item.words } : {}), ...(item.isExpense ? { is_expense: true } : {}), found_by_bank: true };
+    const seenKey = autoSeenKey(item);
+    if (options.skipSeen && seenKeys.has(seenKey)) continue;
+    const bankRead = { amount: item.amount, ...(item.refillDays ? {} : { day_of_month: item.day }), varies: Boolean(item.varies), ms: options.nowMs || Date.now(), ...(item.confidence === "medium" || options.isNew ? { review: true } : {}), ...(options.isNew ? { is_new: true } : {}) };
+    const base = { name: item.name, amount: item.amount, day_of_month: item.day, ...(item.words.length ? { charge_text_contains: item.words } : {}), ...(item.isExpense ? { is_expense: true } : {}), found_by_bank: true, bank_read: bankRead };
     const varying = item.varies ? { is_estimate: true, amount_changes_every_month: true } : {};
     if (item.accountType === "depository") {
       settings.monthly_bills_paid_from_checking.push({ ...base, ...varying });
@@ -604,11 +618,46 @@ function autoSetupFromBank(settings, store, today, alreadyBilledIds = new Set())
     }
     existingWords.push(...item.words);
     addedNames.add(item.name.replace(/ \((first|second) half\)$/, ""));
+    seenKeys.add(seenKey);
     const paidFrom = item.accountType === "credit" ? ((settings.credit_cards || {})[cardKeyByMask[item.accountMask]] || {}).display_name || "card" : "checking";
     const entry = { name: item.name, amount: item.refillDays ? autoCents(item.amount * item.refillDays.length) : item.amount, day: item.day, varies: item.varies, onCard: item.accountType === "credit", paidFrom, refills: Boolean(item.refillDays) };
     if (item.isExpense) found.expenses.push(entry);
     else found.subscriptions.push(entry);
+    added.push(entry);
   }
+  settings.bank_seen_keys = [...seenKeys].slice(-300);
+  return added;
+}
+
+function autoSetupFromBank(settings, store, today, alreadyBilledIds = new Set(), options = {}) {
+  const transactions = Object.values(store.transactions || {});
+  const accounts = store.accounts || {};
+  const found = { paycheck: null, payerName: "", bills: [], subscriptions: [], expenses: [], savingsWords: [], annualFees: [] };
+  settings.paycheck = settings.paycheck || {};
+  settings.monthly_bills_paid_from_checking = settings.monthly_bills_paid_from_checking || [];
+  settings.subscriptions_charged_to_cards = settings.subscriptions_charged_to_cards || [];
+
+  const pay = detectPaycheck(transactions, accounts, today, (settings.account_masks || {}).checking);
+  if (pay) {
+    const paycheck = settings.paycheck;
+    if (!(paycheck.usual_take_home_amount > 0)) {
+      Object.assign(paycheck, pay.paycheck);
+      paycheck.bank_read = autoPayBankRead(pay, options.nowMs);
+      found.paycheck = pay.paycheck;
+      found.payerName = pay.payerName;
+      found.payConfidence = pay.confidence;
+    } else {
+      // Pay was typed: keep the schedule, only add the payroll words, regular check and savings split if they are missing.
+      const addMissing = (field, condition) => { if (condition) { paycheck[field] = pay.paycheck[field]; found.paycheck = { ...paycheck }; found.payerName = pay.payerName; } };
+      addMissing("deposit_text_contains", !(paycheck.deposit_text_contains || []).length && pay.paycheck.deposit_text_contains);
+      const fillsRegular = !(paycheck.regular_take_home_amount > 0) && pay.paycheck.frequency === paycheck.frequency;
+      addMissing("regular_take_home_amount", fillsRegular);
+      if (fillsRegular) paycheck.bank_read = { regular_take_home_amount: paycheck.regular_take_home_amount, ms: options.nowMs || Date.now(), ...(pay.confidence.regularCheck === "high" ? {} : { review: ["regular"] }) };
+      addMissing("split_deposits", !(paycheck.split_deposits || []).length && pay.paycheck.split_deposits);
+    }
+  }
+
+  autoAddRecurringItems(settings, detectRecurringCharges(transactions, accounts, today, alreadyBilledIds), found, { nowMs: options.nowMs });
 
   settings.annual_card_fees = settings.annual_card_fees || [];
   for (const fee of detectAnnualFees(transactions, accounts, settings, today)) {
@@ -624,4 +673,4 @@ function autoSetupFromBank(settings, store, today, alreadyBilledIds = new Set())
   return found;
 }
 
-if (typeof module !== "undefined") module.exports = { detectPaycheck, detectPaySplits, detectRecurringCharges, detectSavingsWords, detectAnnualFees, addCardsFromBank, autoSetupFromBank, payDepositCandidates, autoSourceKey, autoTellingWords, recurringKindOf };
+if (typeof module !== "undefined") module.exports = { detectPaycheck, detectPaySplits, detectRecurringCharges, detectSavingsWords, detectAnnualFees, addCardsFromBank, autoSetupFromBank, autoAddRecurringItems, autoSeenKey, autoPayBankRead, payDepositCandidates, autoSourceKey, autoTellingWords, recurringKindOf, autoShiftDays, autoDaysBetween, autoMedian, autoMostCommon, autoCents, autoLineText, autoWordsOf };

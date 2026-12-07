@@ -654,7 +654,7 @@ document.getElementById("settings-file-input").addEventListener("change", async 
   if (!incomingSettings.credit_cards) { showDataNote("That file is not a settings file."); return; }
   // Keep what you typed into the Rewards and HSA pages if the file doesn't have it.
   const previousSettings = loadSettings();
-  for (const sectionName of ["rewards", "card_benefits", "hsa", "retirement", "credit_utilization", "overtime", "pto", "car_loan", "loans", "todo_items", "savings_goals", "net_worth_history", "credit_scores", "annual_card_fees", "card_expirations", "other_cards", "account_masks", "card_masks", "hidden_tabs", "expected_money", "transfers_ignore_text", "merchant_rules", "transaction_categories", "category_budgets", "other_points", "home_layout", "spending_layout", "card_order", "points_order", "budget_order", "budget_plan", "monthly_budgets", "usual_budgets", "card_products", "card_point_values", "card_playbook_pins", "card_playbook_amounts", "card_playbook_balance", "card_playbook_manual", "wishlist", "theme", "transfer_advice_days", "menu_order", "menu_labels", "page_layouts", "notifications", "save_this_month", "charge_splits", "charge_notes", "manual_assets", "paycheck_breakdown", "charge_flags", "duplicates_ok", "saved_filters", "planner_layout", "optional_monthly_variable_spending_allowance"]) {
+  for (const sectionName of ["bank_seen_keys", "rewards", "card_benefits", "hsa", "retirement", "credit_utilization", "overtime", "pto", "car_loan", "loans", "todo_items", "savings_goals", "net_worth_history", "credit_scores", "annual_card_fees", "card_expirations", "other_cards", "account_masks", "card_masks", "hidden_tabs", "expected_money", "transfers_ignore_text", "merchant_rules", "transaction_categories", "category_budgets", "other_points", "home_layout", "spending_layout", "card_order", "points_order", "budget_order", "budget_plan", "monthly_budgets", "usual_budgets", "card_products", "card_point_values", "card_playbook_pins", "card_playbook_amounts", "card_playbook_balance", "card_playbook_manual", "wishlist", "theme", "transfer_advice_days", "menu_order", "menu_labels", "page_layouts", "notifications", "save_this_month", "charge_splits", "charge_notes", "manual_assets", "paycheck_breakdown", "charge_flags", "duplicates_ok", "saved_filters", "planner_layout", "optional_monthly_variable_spending_allowance"]) {
     if (!incomingSettings[sectionName] && previousSettings) incomingSettings[sectionName] = previousSettings[sectionName];
   }
   keepBankAndTypedData(incomingSettings, previousSettings);
@@ -1113,10 +1113,11 @@ async function refreshFromBankOnce(quiet) {
   let cardsAddedFromBank = [];
   if (autoSetupIsDue) {
     localStorage.setItem(BEFORE_AUTO_SETUP_KEY, JSON.stringify(settings));
-    cardsAddedFromBank = addCardsFromBank(settings, refresh.accounts);
+    cardsAddedFromBank = addCardsFromBank(settings, refresh.accounts, (account) => inferCardCycle(Object.values(transactionStore.transactions || {}), account, todayText()), Date.now());
   }
   const unclearedCardPayments = unclearedCardPaymentsFromChecking(transactionStore, (settings.account_masks || {}).checking, todayText()).total;
-  let result = applyRefresh(settings, refresh, todayText(), pendingTotals, unclearedCardPayments);
+  const cardStatementEstimates = statementEstimatesFor(settings, refresh.accounts, Object.values(transactionStore.transactions || {}), todayText());
+  let result = applyRefresh(settings, refresh, todayText(), pendingTotals, unclearedCardPayments, cardStatementEstimates);
   if (result.needChoice.length > 0 && !quiet) {
     // Ask once which account is which. The answer is remembered by last four digits.
     const withAnswers = structuredClone(settings);
@@ -1125,7 +1126,7 @@ async function refreshFromBankOnce(quiet) {
       const chosen = question.candidates[Number(prompt(`Which one is ${question.label}? Enter its number, or cancel to skip.\n${list}`)) - 1];
       if (chosen) withAnswers[question.maskGroup] = { ...withAnswers[question.maskGroup], [question.slot]: chosen.mask };
     }
-    result = applyRefresh(withAnswers, refresh, todayText(), pendingTotals, unclearedCardPayments);
+    result = applyRefresh(withAnswers, refresh, todayText(), pendingTotals, unclearedCardPayments, cardStatementEstimates);
     // A card that got new last digits (replaced card): fold its old charges into the new account.
     for (const [cardKey, oldMask] of Object.entries(settings.card_masks || {})) {
       const newMask = (result.settings.card_masks || {})[cardKey];
@@ -1142,7 +1143,14 @@ async function refreshFromBankOnce(quiet) {
     localStorage.setItem(AUTO_SETUP_DONE_KEY, String(Date.now()));
     localStorage.setItem(SETUP_DONE_KEY, "yes");
   }
+  // Once a day (and not on the first read): bank-found values follow the bank, new recurring charges appear, old ones are flagged.
+  let upkeepChanges = [];
+  if (!autoSetupIsDue && localStorage.getItem(AUTO_SETUP_DONE_KEY) && localStorage.getItem(AUTO_MAINTAIN_DAY_KEY) !== todayText() && Object.keys(transactionStore.transactions || {}).length > 0) {
+    upkeepChanges = maintainFromBank(result.settings, transactionStore, refresh.accounts, todayText()).changes;
+    localStorage.setItem(AUTO_MAINTAIN_DAY_KEY, todayText());
+  }
   saveSettings(result.settings);
+  if (upkeepChanges.length) showToast(upkeepChanges.length === 1 ? upkeepChanges[0] : `${upkeepChanges.length} updates from your bank. See Set up.`);
   localStorage.setItem(LAST_REFRESH_KEY, String(Date.now()));
   saveHoldings(refresh.holdings, todayText(), refresh.holdings_problems);
   const problems = [...(refresh.problems || []), ...transactionProblems].map((problem) => `${problem.login}: ${relayErrorText(problem.error)}`);

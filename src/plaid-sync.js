@@ -66,7 +66,7 @@ function statementsFromBank(card, account, todayText, pendingAmount = 0) {
 
 // Returns the updated settings, plus questions for anything the app could not match on its own.
 // pendingTotalsByAccount: { accountId: total pending charges from the transaction feed } (optional).
-function applyRefresh(settings, refresh, todayText, pendingTotalsByAccount = {}, unclearedCardPayments = 0) {
+function applyRefresh(settings, refresh, todayText, pendingTotalsByAccount = {}, unclearedCardPayments = 0, cardStatementEstimates = {}) {
   const updated = structuredClone(settings);
   updated.account_masks = updated.account_masks || {};
   updated.card_masks = updated.card_masks || {};
@@ -117,11 +117,23 @@ function applyRefresh(settings, refresh, todayText, pendingTotalsByAccount = {},
       continue;
     }
     claimedMasks.push(account.mask);
-    if (account.statement_balance == null || !account.statement_issue_date) { result.skipped.push(card.display_name + " (no statement details from the bank)"); continue; }
+    let statementAccount = account;
+    if (account.statement_balance == null || !account.statement_issue_date) {
+      // No statement details from the bank: use the app's own estimate from the card's history when it has one.
+      const estimate = cardStatementEstimates[account.mask];
+      updated.card_masks[cardKey] = account.mask;
+      card.current_balance = account.current;
+      if (account.limit) card.credit_limit = account.limit;
+      if (!estimate) { result.skipped.push(card.display_name + " (no statement details from the bank)"); continue; }
+      statementAccount = { ...account, ...estimate };
+      card.statement_is_estimated = true;
+    } else {
+      delete card.statement_is_estimated;
+    }
     updated.card_masks[cardKey] = account.mask;
     card.current_balance = account.current;
     if (account.limit) card.credit_limit = account.limit;
-    card.balances_by_statement = statementsFromBank(card, account, todayText, pendingAmountFor(account, pendingTotalsByAccount[account.account_id]));
+    card.balances_by_statement = statementsFromBank(card, statementAccount, todayText, pendingAmountFor(account, pendingTotalsByAccount[account.account_id]));
     result.changed.push(card.display_name);
   }
   const leftoverCredits = credits.filter((account) => !claimedMasks.includes(account.mask));

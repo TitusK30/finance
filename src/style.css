@@ -3141,3 +3141,13 @@ html[data-style="classic"] .wl2-badge, html[data-style="classic"] .wl2-add { bor
 .auto-item { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; padding: 7px 0; font-size: 13px; border-top: 1px solid rgb(var(--ink) / 0.06); }
 .auto-item em { font-style: normal; color: rgb(var(--ink) / 0.5); }
 .auto-undo { display: block; margin: 10px auto 0; border: 0; background: none; color: rgb(var(--ink) / 0.55); font-size: 13px; }
+
+/* Is this right? review cards */
+.review-list { display: grid; gap: 10px; margin: 12px 0; max-height: 52vh; overflow-y: auto; }
+.review-card { display: grid; grid-template-columns: 34px 1fr; gap: 6px 10px; padding: 12px; border: 1px solid rgb(var(--ink) / 0.1); border-radius: 14px; }
+.review-icon { font-size: 20px; grid-row: span 2; align-self: start; }
+.review-text b { display: block; font-size: 15px; }
+.review-text em { display: block; font-style: normal; font-size: 12px; color: rgb(var(--ink) / 0.55); margin-top: 2px; }
+.review-choices { grid-column: 2; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.review-choice { border: 1px solid rgb(var(--ink) / 0.15); background: none; color: inherit; border-radius: 999px; padding: 7px 14px; font-size: 13px; }
+.review-choice.is-main { background: #facc15; border-color: #facc15; color: #1a1a1a; font-weight: 600; }
