@@ -1115,7 +1115,8 @@ async function refreshFromBankOnce(quiet) {
     localStorage.setItem(BEFORE_AUTO_SETUP_KEY, JSON.stringify(settings));
     cardsAddedFromBank = addCardsFromBank(settings, refresh.accounts);
   }
-  let result = applyRefresh(settings, refresh, todayText(), pendingTotals);
+  const unclearedCardPayments = unclearedCardPaymentsFromChecking(transactionStore, (settings.account_masks || {}).checking, todayText()).total;
+  let result = applyRefresh(settings, refresh, todayText(), pendingTotals, unclearedCardPayments);
   if (result.needChoice.length > 0 && !quiet) {
     // Ask once which account is which. The answer is remembered by last four digits.
     const withAnswers = structuredClone(settings);
@@ -1124,7 +1125,7 @@ async function refreshFromBankOnce(quiet) {
       const chosen = question.candidates[Number(prompt(`Which one is ${question.label}? Enter its number, or cancel to skip.\n${list}`)) - 1];
       if (chosen) withAnswers[question.maskGroup] = { ...withAnswers[question.maskGroup], [question.slot]: chosen.mask };
     }
-    result = applyRefresh(withAnswers, refresh, todayText(), pendingTotals);
+    result = applyRefresh(withAnswers, refresh, todayText(), pendingTotals, unclearedCardPayments);
     // A card that got new last digits (replaced card): fold its old charges into the new account.
     for (const [cardKey, oldMask] of Object.entries(settings.card_masks || {})) {
       const newMask = (result.settings.card_masks || {})[cardKey];

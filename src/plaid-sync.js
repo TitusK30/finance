@@ -66,7 +66,7 @@ function statementsFromBank(card, account, todayText, pendingAmount = 0) {
 
 // Returns the updated settings, plus questions for anything the app could not match on its own.
 // pendingTotalsByAccount: { accountId: total pending charges from the transaction feed } (optional).
-function applyRefresh(settings, refresh, todayText, pendingTotalsByAccount = {}) {
+function applyRefresh(settings, refresh, todayText, pendingTotalsByAccount = {}, unclearedCardPayments = 0) {
   const updated = structuredClone(settings);
   updated.account_masks = updated.account_masks || {};
   updated.card_masks = updated.card_masks || {};
@@ -85,7 +85,9 @@ function applyRefresh(settings, refresh, todayText, pendingTotalsByAccount = {})
     }
     if (account) {
       updated.account_masks[slot] = account.mask;
-      updated.starting_balances[slot + "_balance"] = account.available ?? account.current;
+      const bankBalance = account.available ?? account.current;
+      // A card payment already shown as paid whose money has not left checking yet is taken off here.
+      updated.starting_balances[slot + "_balance"] = slot === "checking" && unclearedCardPayments > 0 ? cents(bankBalance - unclearedCardPayments) : bankBalance;
       if (slot === "checking") updated.starting_balances.as_of_date = todayText;
       result.changed.push(slot);
     } else if (candidates.length > 1 || (slot === "savings" && candidates.length === 1)) {

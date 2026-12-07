@@ -248,6 +248,32 @@ const CARD_PAYMENT_TEXT = /credit crd|credit card|crd pmt|card pmt|card payment|
 function isCardPayment(transaction) {
   return String(transaction.category_detail || "").includes("CREDIT_CARD_PAYMENT") || CARD_PAYMENT_TEXT.test(plainMerchantText(transaction));
 }
+// A card payment the card already shows as paid, but whose money has not left the checking balance yet.
+// The bank's checking balance lags a day or two, so the app takes that amount off until the checking side catches up.
+// Only counted when earlier card payments did leave this checking account (proof the payments come from here).
+function unclearedCardPaymentsFromChecking(store, checkingMask, todayText) {
+  const accounts = store.accounts || {};
+  const every = Object.values(store.transactions || {});
+  const all = every.filter(isCardPayment);
+  const isChecking = (transaction) => { const account = accounts[transaction.account_id]; return account && account.type === "depository" && (!checkingMask || account.mask === checkingMask); };
+  const cardSide = all.filter((transaction) => (accounts[transaction.account_id] || {}).type === "credit" && transaction.amount < 0);
+  // The bank's own line may be worded any way, so any checking money out of the same amount counts.
+  const bankSide = every.filter((transaction) => isChecking(transaction) && transaction.amount > 0);
+  const dayNumber = (dateText) => Math.round(new Date(dateText + "T00:00:00Z").getTime() / 86400000);
+  const used = new Set();
+  const matches = (payment) => {
+    const found = bankSide.find((out) => !used.has(out.transaction_id) && Math.abs(out.amount + payment.amount) < 0.01 && Math.abs(dayNumber(out.date) - dayNumber(payment.date)) <= 6);
+    if (found) used.add(found.transaction_id);
+    return Boolean(found);
+  };
+  const oldestFirst = [...cardSide].sort((first, second) => first.date.localeCompare(second.date));
+  const unmatched = oldestFirst.filter((payment) => !matches(payment));
+  const earlierOnesLeftChecking = oldestFirst.length > unmatched.length;
+  const recentFrom = dayNumber(todayText) - 7;
+  const items = earlierOnesLeftChecking ? unmatched.filter((payment) => dayNumber(payment.date) >= recentFrom && payment.date <= todayText) : [];
+  return { total: roundCents(items.reduce((sum, payment) => sum - payment.amount, 0)), items };
+}
+
 function isSavingsMove(transaction) {
   const text = plainMerchantText(transaction);
   return savingsAccountWords.some((word) => text.includes(word));
@@ -601,4 +627,4 @@ function mergeReplacedCardAccount(store, oldMask, newMask) {
   return updated;
 }
 
-if (typeof module !== "undefined") module.exports = { isPeerTransfer, splitPayDeposits, paycheckTotalTakeHome, estimatedStatementSplit, setChargeFlags, chargeFlagOf, paybackShareOf, purchaseDateOf, merchantKeyOf, linkRefunds, possibleDuplicates, savedFor, isInterest, isPaycheckSized, mergeReplacedCardAccount, isRefund, refundsInMonth, payDeposits, setChargeSplits, chargeParts, setChargeNotes, chargeNoteOf, tagsFromText, setSavingsAccountWords, isCardPayment, isSavingsMove, isMoneyMovedNotSpent, savingsMovesInMonth, plainMerchantText, setTransactionCategories, categoryDisplayName, spendingCategoryChoices, expectedPaychecks, setCheckingHistory, paydayDepositMatches, paidEarlyPaydays, setMerchantRules, mergeHistoryBackup, transfersInMonth, earnedInMonth, usualPayDeposit, categoryOf, pendingAmountOnCard, emptyTransactionStore, applyTransactionChanges, spendingCharges, monthsWithSpending, monthlyBreakdown, monthComparison, previousYearMonth, pendingCharges, pendingTotalsByAccount, accountIdForCard, pendingChargesForCard, merchantName, CATEGORY_NAMES };
+if (typeof module !== "undefined") module.exports = { unclearedCardPaymentsFromChecking, isPeerTransfer, splitPayDeposits, paycheckTotalTakeHome, estimatedStatementSplit, setChargeFlags, chargeFlagOf, paybackShareOf, purchaseDateOf, merchantKeyOf, linkRefunds, possibleDuplicates, savedFor, isInterest, isPaycheckSized, mergeReplacedCardAccount, isRefund, refundsInMonth, payDeposits, setChargeSplits, chargeParts, setChargeNotes, chargeNoteOf, tagsFromText, setSavingsAccountWords, isCardPayment, isSavingsMove, isMoneyMovedNotSpent, savingsMovesInMonth, plainMerchantText, setTransactionCategories, categoryDisplayName, spendingCategoryChoices, expectedPaychecks, setCheckingHistory, paydayDepositMatches, paidEarlyPaydays, setMerchantRules, mergeHistoryBackup, transfersInMonth, earnedInMonth, usualPayDeposit, categoryOf, pendingAmountOnCard, emptyTransactionStore, applyTransactionChanges, spendingCharges, monthsWithSpending, monthlyBreakdown, monthComparison, previousYearMonth, pendingCharges, pendingTotalsByAccount, accountIdForCard, pendingChargesForCard, merchantName, CATEGORY_NAMES };

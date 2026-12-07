@@ -821,6 +821,7 @@ document.addEventListener("click", (event) => {
   const marks = loadBillMarks().filter((existing) => existing !== key);
   saveBillMarks(markButton ? [...marks, key] : marks);
   showSpendingPage(loadSettings());
+  showBudgetPage(loadSettings()); // bills are left out of the budget bars
 });
 
 // Type in an upcoming paycheck (date and amount) or remove one. It lives in settings.paycheck.expected_paychecks.
@@ -929,6 +930,7 @@ async function chooseCategoryForCharge(transactionId) {
   setMerchantRules(settings.merchant_rules);
   setSavingsAccountWords(settings.transfers_ignore_text);
   showSpendingPage(settings);
+  showBudgetPage(settings); // the Budget tab counts this charge in its new category too
   [...document.querySelectorAll("#page-spending details")].forEach((tile, position) => { tile.open = Boolean(openTiles[position]); });
   const movedTo = categoryDisplayName(settings.merchant_rules && ruleSaved ? settings.merchant_rules.find((rule) => rule.text === ruleSaved).category : settings.transaction_categories[transactionId]);
   showToast(category === "__auto__" ? "Back to automatic." : ruleSaved ? `Rule saved: every \u201c${ruleSaved}\u201d charge goes to ${movedTo}.` : `Moved to ${movedTo}.`);

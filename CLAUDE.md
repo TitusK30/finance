@@ -98,6 +98,8 @@ Browser-only extras: the last full backup time (`finance_os_last_backup_ms`), th
 - Loans: with `payment_text_contains` set, a due date counts as paid only if a checking charge with all those words posts 5 days before to 10 days after it; recent ones wait; older than the app's bank history are assumed paid. Without it, every due date is assumed paid.
 - Spending: transfers are excluded from spending lists; bills are split from everything else. `isMoneyMovedNotSpent` (spending.js) drops card payments (`isCardPayment`: Plaid's CREDIT_CARD_PAYMENT detail or issuer payment text) and savings moves (`isSavingsMove`: words from `transfers_ignore_text`, set with `setSavingsAccountWords` next to `setMerchantRules`) from spending, pending, transfers and earned. `savingsMovesInMonth` feeds the Savings block (bank side only; the savings account's own copy, by `account_masks.savings`, is skipped).
 
+- Checking balance: a card payment the card already shows as paid, with no matching money-out on checking yet, is taken off the starting checking balance at refresh (`unclearedCardPaymentsFromChecking`, spending.js; only when earlier card payments did leave this checking). The Budget tab is redrawn whenever a charge's category or bill mark changes.
+
 - Plaid cost rules (keep them in every change): never call a per-request product (Balance `/accounts/balance/get`, `/transactions/refresh`) on routine refreshes; every linked login must stay removable through `/remove` (Plaid bills subscription products such as Transactions and Liabilities every calendar month until `/item/remove`, even for broken logins); never return access tokens from any route.
 
 ## Known caveats
