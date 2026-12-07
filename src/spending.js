@@ -325,9 +325,36 @@ function payDeposits(store, settings, isWanted) {
   }).sort((first, second) => second.date.localeCompare(first.date));
 }
 
-// Paychecks and other income deposited to your bank accounts in a month.
+// Split direct deposit: the employer sends part of each paycheck straight to another of your accounts (usually savings).
+// settings.paycheck.split_deposits = [{ account_mask, account_name, amount }]. Those deposits are pay too. A deposit counts
+// when it lands in that account within a quarter of the usual amount and is not a transfer you made from another account.
+function splitPayDeposits(store, settings, isWanted) {
+  const splits = ((settings && settings.paycheck && settings.paycheck.split_deposits) || []).filter((split) => split.amount > 0);
+  if (!splits.length) return [];
+  const allTransactions = Object.values(store.transactions);
+  const isOwnTransfer = (deposit) => allTransactions.some((other) => other.account_id !== deposit.account_id && other.amount > 0 && roundCents(other.amount) === roundCents(-deposit.amount)
+    && Math.abs(Date.parse(other.date) - Date.parse(deposit.date)) <= 3 * 86400000 && (store.accounts[other.account_id] || {}).type === "depository");
+  return allTransactions.filter((transaction) => {
+    if (transaction.amount >= 0 || !isWanted(transaction)) return false;
+    const account = store.accounts[transaction.account_id];
+    const split = account && account.type === "depository" && splits.find((entry) => entry.account_mask === account.mask);
+    if (!split || isRefund(transaction) || isInterest(transaction) || isPeerTransfer(transaction)) return false;
+    return Math.abs(-transaction.amount - split.amount) <= split.amount * 0.25 && !isOwnTransfer(transaction);
+  }).sort((first, second) => second.date.localeCompare(first.date));
+}
+
+// Everything one paycheck brings home: what lands in checking plus any part sent straight to savings.
+function paycheckTotalTakeHome(paycheck) {
+  const toOtherAccounts = ((paycheck && paycheck.split_deposits) || []).reduce((sum, split) => sum + (Number(split.amount) || 0), 0);
+  return roundCents((Number(paycheck && paycheck.usual_take_home_amount) || 0) + toOtherAccounts);
+}
+
+// Paychecks and other income deposited to your bank accounts in a month (including pay split straight to savings).
 function earnedInMonth(store, yearMonth, settings) {
-  const deposits = payDeposits(store, settings, (transaction) => transaction.date.startsWith(yearMonth));
+  const inMonth = (transaction) => transaction.date.startsWith(yearMonth);
+  const mainDeposits = payDeposits(store, settings, inMonth);
+  const mainIds = new Set(mainDeposits.map((deposit) => deposit.transaction_id));
+  const deposits = [...mainDeposits, ...splitPayDeposits(store, settings, inMonth).filter((deposit) => !mainIds.has(deposit.transaction_id))].sort((first, second) => second.date.localeCompare(first.date));
   return { total: roundCents(-deposits.reduce((sum, transaction) => sum + transaction.amount, 0)), count: deposits.length, deposits };
 }
 
@@ -412,7 +439,8 @@ function usualPayDeposit(store, settings) {
 // Apple Cash and transfers the bank labels as transfers. Card payments are left out (cards are not bank accounts).
 // Transfers to or from your own savings are not spending and are skipped. Add other names to settings.transfers_ignore_text.
 function transfersInMonth(store, yearMonth, settings, isBill = () => false) {
-  const payIds = new Set(payDeposits(store, settings, (transaction) => transaction.date.startsWith(yearMonth)).map((transaction) => transaction.transaction_id));
+  const inMonth = (transaction) => transaction.date.startsWith(yearMonth);
+  const payIds = new Set([...payDeposits(store, settings, inMonth), ...splitPayDeposits(store, settings, inMonth)].map((transaction) => transaction.transaction_id));
   const ignoredWords = [...((settings && settings.transfers_ignore_text) || []).map((word) => String(word).toLowerCase())];
   const items = Object.values(store.transactions).filter((transaction) => {
     if (ignoredWords.some((word) => plainMerchantText(transaction).includes(word))) return false;
@@ -573,4 +601,4 @@ function mergeReplacedCardAccount(store, oldMask, newMask) {
   return updated;
 }
 
-if (typeof module !== "undefined") module.exports = { isPeerTransfer, estimatedStatementSplit, setChargeFlags, chargeFlagOf, paybackShareOf, purchaseDateOf, merchantKeyOf, linkRefunds, possibleDuplicates, savedFor, isInterest, isPaycheckSized, mergeReplacedCardAccount, isRefund, refundsInMonth, payDeposits, setChargeSplits, chargeParts, setChargeNotes, chargeNoteOf, tagsFromText, setSavingsAccountWords, isCardPayment, isSavingsMove, isMoneyMovedNotSpent, savingsMovesInMonth, plainMerchantText, setTransactionCategories, categoryDisplayName, spendingCategoryChoices, expectedPaychecks, setCheckingHistory, paydayDepositMatches, paidEarlyPaydays, setMerchantRules, mergeHistoryBackup, transfersInMonth, earnedInMonth, usualPayDeposit, categoryOf, pendingAmountOnCard, emptyTransactionStore, applyTransactionChanges, spendingCharges, monthsWithSpending, monthlyBreakdown, monthComparison, previousYearMonth, pendingCharges, pendingTotalsByAccount, accountIdForCard, pendingChargesForCard, merchantName, CATEGORY_NAMES };
+if (typeof module !== "undefined") module.exports = { isPeerTransfer, splitPayDeposits, paycheckTotalTakeHome, estimatedStatementSplit, setChargeFlags, chargeFlagOf, paybackShareOf, purchaseDateOf, merchantKeyOf, linkRefunds, possibleDuplicates, savedFor, isInterest, isPaycheckSized, mergeReplacedCardAccount, isRefund, refundsInMonth, payDeposits, setChargeSplits, chargeParts, setChargeNotes, chargeNoteOf, tagsFromText, setSavingsAccountWords, isCardPayment, isSavingsMove, isMoneyMovedNotSpent, savingsMovesInMonth, plainMerchantText, setTransactionCategories, categoryDisplayName, spendingCategoryChoices, expectedPaychecks, setCheckingHistory, paydayDepositMatches, paidEarlyPaydays, setMerchantRules, mergeHistoryBackup, transfersInMonth, earnedInMonth, usualPayDeposit, categoryOf, pendingAmountOnCard, emptyTransactionStore, applyTransactionChanges, spendingCharges, monthsWithSpending, monthlyBreakdown, monthComparison, previousYearMonth, pendingCharges, pendingTotalsByAccount, accountIdForCard, pendingChargesForCard, merchantName, CATEGORY_NAMES };

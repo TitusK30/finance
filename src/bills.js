@@ -36,7 +36,7 @@ function recurringBills(settings) {
   }));
   const subscriptions = (settings.subscriptions_charged_to_cards || []).map((subscription) => ({
     name: subscription.name, amount: subscription.amount, known_amounts: subscription.known_amounts, days: subscription.assumed_days_of_month || [subscription.day_of_month], kind: "subscription",
-    cardKey: subscription.card, varies: false, anyDay: Boolean(subscription.refills_when_needed), words: subscription.charge_text_contains,
+    cardKey: subscription.card, varies: Boolean(subscription.amount_changes_every_month), anyDay: Boolean(subscription.refills_when_needed), words: subscription.charge_text_contains,
   }));
   return [...bills, ...subscriptions];
 }

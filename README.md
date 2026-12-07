@@ -99,7 +99,7 @@ Tap **↻** (or open the app after 30 minutes away).
 | Retirement and HSA | Linked investment and HSA accounts |
 | Net worth | Recalculated from your accounts |
 | Transactions | Saved on the phone, used by the Spending page |
-| Set-up (first refresh) | Read from your bank history: pay (how often, which day, the regular check, the payroll words; Zelle, Venmo and other friend transfers never count as pay), cards (limit, close and due days), bills, subscriptions and expenses (name, amount, day, the words the bank uses) and savings transfers. Only empty parts are filled; a summary shows what was found, with Undo. Set up → Read my bank again does it again for anything new |
+| Set-up (first refresh) | Read from your bank history: pay (how often, which day, the regular check, the payroll words, and any part your employer sends straight to savings; Zelle, Venmo and other friend transfers never count as pay), cards (limit, close and due days, annual fee), expenses (rent, utilities, phone, insurance, loans, tolls, child care, payments to a person) and subscriptions (streaming, apps, gyms, memberships), each with name, amount, day and the words the bank uses, and savings transfers. Restaurants, coffee, groceries, gas and shopping trips are never treated as bills, however regular. Only empty parts are filled; a summary shows what was found, with Undo. Set up → Read my bank again does it again for anything new |
 | Logos | Store logos on charges and bills, sent by Plaid. Anything without a logo keeps its usual look. Cards keep the purple card chip |
 
 - **Automatic:** on opening or returning to the app, it refreshes quietly if the last refresh was over 30 minutes ago. It never shows errors and keeps your old numbers if it cannot connect.
@@ -204,7 +204,7 @@ You never have to use the in-app Set up. If you would rather fill in one file on
 | Key | What it is |
 |---|---|
 | `minimum_checking_floor` | Lowest checking balance you want to stay above |
-| `paycheck` | `usual_take_home_amount`, `frequency` (`weekly`, `biweekly`, `semimonthly`, `monthly`), then `pay_weekday` (weekly or biweekly), `biweekly_start_date` (biweekly), `semimonthly_days` like `[1, 15]` (twice a month) or `month_day` (monthly). Optional: `one_time_amount_overrides` (`{"2026-12-25": 1650}`) and `deposit_text_contains` (words that mark your pay deposits) |
+| `paycheck` | `usual_take_home_amount`, `frequency` (`weekly`, `biweekly`, `semimonthly`, `monthly`), then `pay_weekday` (weekly or biweekly), `biweekly_start_date` (biweekly), `semimonthly_days` like `[1, 15]` (twice a month) or `month_day` (monthly). Optional: `one_time_amount_overrides` (`{"2026-12-25": 1650}`), `deposit_text_contains` (words that mark your pay deposits) and `split_deposits` (`[{"account_mask": "2222", "account_name": "Savings", "amount": 250}]`: the part of each paycheck your employer sends straight to another account; `usual_take_home_amount` is the checking part only) |
 | `credit_cards` | Per card: `display_name`, `credit_limit`, `statement_close_day`, `payment_due_day`, `payment_due_in_following_month` |
 | `card_expirations`, `annual_card_fees`, `other_cards`, `card_benefits`, `rewards`, `credit_utilization` | Card extras: expiry (`YYYY-MM`), yearly fee (card, amount, month, day), cards without a limit tracked, credits like a travel credit (`card` is a card key or `other`, `total`, `used`), points program name, target utilization percent (`credit_utilization.target_percent`, plus optional `per_card` goals: `{ kind: "percent" or "dollars", value }`) |
 | `card_order` | Order of the card tiles on the Cards page, set by holding and dragging a card |
@@ -308,7 +308,7 @@ src/bills.js             matches charges to your bills and subscriptions
 src/logos.js             logo badges (Plaid logos only)
 src/spending-page.js     Spending page
 src/spending-tools.js    Search, filter, pace, budgets, merchant rules, recurring detector (math)
-src/auto-setup.js        Set up from the bank: pay, cards, bills and savings words read from the history (math)
+src/auto-setup.js        Set up from the bank: pay (with split deposits), cards, annual fees, expenses, subscriptions and savings words read from the history (math)
 src/spending-extras.js   Their tiles and sheets on the Spending page
 src/setup-page.js        Set up page and guided set-up
 src/plaid-sync.js        turns relay data into your settings

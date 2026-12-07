@@ -181,6 +181,19 @@ function editSetupItem(holdKey) {
   if (editor) openSetupItemSheet(editor, () => saveAndRefresh(settings, editor.savedText ? editor.savedText() : "Saved."));
 }
 
+// Split direct deposit: the part of each paycheck the employer sends straight to savings (first split account).
+function splitToSavingsAmount(paycheck) {
+  return ((paycheck.split_deposits || [])[0] || {}).amount || 0;
+}
+
+function saveSplitToSavings(settings, typedAmount) {
+  const paycheck = settings.paycheck;
+  if (!(typedAmount > 0)) { delete paycheck.split_deposits; return; }
+  const splits = paycheck.split_deposits && paycheck.split_deposits.length ? paycheck.split_deposits : [{ account_mask: (settings.account_masks || {}).savings || null, account_name: "Savings" }];
+  splits[0] = { ...splits[0], amount: Math.round(typedAmount * 100) / 100 };
+  paycheck.split_deposits = splits;
+}
+
 function setupEditorFor(kind, key, settings) {
   const paycheck = settings.paycheck;
   const overrides = paycheck.one_time_amount_overrides || {};
@@ -190,15 +203,17 @@ function setupEditorFor(kind, key, settings) {
       title: "Your paycheck", icon: "&#128181;", accent: "#4ade80",
       fields: [{ id: "takeHome", label: "Take-home per paycheck", isMoney: true, prefix: "$", placeholder: "0.00", hint: "What lands in checking, after taxes and deductions.", value: paycheck.usual_take_home_amount || "" },
         ...payScheduleFields(paycheck),
-        { id: "regular", label: "Regular check with no overtime (optional)", isMoney: true, prefix: "$", placeholder: "same as above", value: paycheck.regular_take_home_amount ?? "" }],
+        { id: "regular", label: "Regular check with no overtime (optional)", isMoney: true, prefix: "$", placeholder: "same as above", value: paycheck.regular_take_home_amount ?? "" },
+        { id: "toSavings", label: "Sent straight to savings each check (optional)", isMoney: true, prefix: "$", placeholder: "0.00", hint: "When your employer splits your direct deposit.", value: splitToSavingsAmount(paycheck) || "" }],
       save: (values) => {
         if (!(values.takeHome > 0)) return "Type your take-home pay.";
         const problem = applyPaySchedule(paycheck, values);
         if (problem) return problem;
         paycheck.usual_take_home_amount = Math.round(values.takeHome * 100) / 100;
         if (values.regular > 0) paycheck.regular_take_home_amount = Math.round(values.regular * 100) / 100; else delete paycheck.regular_take_home_amount;
+        saveSplitToSavings(settings, values.toSavings);
       },
-      savedText: () => `Paycheck saved: ${formatMoney(paycheck.usual_take_home_amount)} ${payScheduleText(paycheck)}.`,
+      savedText: () => `Paycheck saved: ${formatMoney(paycheck.usual_take_home_amount)} ${payScheduleText(paycheck)}${splitToSavingsAmount(paycheck) ? ` + ${formatMoney(splitToSavingsAmount(paycheck))} to savings` : ""}.`,
     }),
     hours: (overtime = settings.overtime || {}, rates = takeHomeRatesOf(settings)) => ({
       title: "Hours and overtime", icon: "&#9201;&#65039;", accent: "#f87171",
@@ -490,7 +505,7 @@ function showSetupPage(settings) {
     <button class="setup-hero-button" data-setup-open="${missing.length ? missing[0].key : "guided"}">${missing.length ? "Add" : "Guide"}</button></div>`;
   page.innerHTML = `${hero}
     ${setupGroupHtml("Your pay",
-      setupRowHtml("paycheck", "&#128181;", "#4ade80", "Paycheck", paycheck.usual_take_home_amount ? `${formatMoney(paycheck.usual_take_home_amount)} ${payScheduleText(paycheck)}` : "Not set yet", paycheck.usual_take_home_amount ? "" : " is-missing")
+      setupRowHtml("paycheck", "&#128181;", "#4ade80", "Paycheck", paycheck.usual_take_home_amount ? `${formatMoney(paycheck.usual_take_home_amount)} ${payScheduleText(paycheck)}${splitToSavingsAmount(paycheck) ? ` · ${formatMoney(splitToSavingsAmount(paycheck))} to savings` : ""}` : "Not set yet", paycheck.usual_take_home_amount ? "" : " is-missing")
       + setupRowHtml("hours", "&#9201;&#65039;", "#f87171", "Hours and overtime", rates.perHour ? `${formatMoney(rates.perHour)} an hour · ${formatMoney(rates.perOvertimeHour)} overtime` : `${(settings.overtime || {}).regular_hours_per_week ?? 40} hrs a week`)
       + setupListHtml("overrides", "&#127873;", "#86efac", "One-time paychecks", overrides.length ? plural(overrides.length, "payday") : "A bonus or a short check",
         overrides.map(([date, amount]) => setupItemHtml(`override:${date}`, formatDate(date), "instead of your usual pay", formatMoney(amount), `data-setup-remove-override="${date}"`)).join(""), "override", "Add a one-time paycheck"))}
@@ -843,17 +858,29 @@ function openSetupItemSheet(editor, afterSave) {
 }
 
 // ---- What the bank filled in: one calm sheet after the first read. Each group folds; Undo puts the set-up back.
+// Groups match the app's own tabs: Pay, Cards, Expenses (rent, power, phone, insurance, loans) and Subscriptions.
 function showAutoSetupSummary(found) {
-  const amountText = (item) => (item.varies ? "about " : "") + formatMoney(item.amount);
-  const listHtml = (items) => items.map((item) => `<div class="auto-item"><span>${escapeHtml(item.name)}</span><em>day ${item.day}</em><b>${amountText(item)}</b></div>`).join("");
+  const amountText = (item) => (item.varies ? "about " : "") + formatMoney(item.amount) + (item.refills ? "/mo" : "");
+  const whenText = (item) => (item.refills ? "refills" : `day ${item.day}`) + (item.paidFrom ? ` · ${escapeHtml(item.paidFrom)}` : "");
+  const listHtml = (items) => items.map((item) => `<div class="auto-item"><span>${escapeHtml(item.name)}</span><em>${whenText(item)}</em><b>${amountText(item)}</b></div>`).join("");
   const group = (icon, color, title, detail, inner) => `<details class="auto-group"><summary><span class="auto-icon" style="--auto-color:${color}">${icon}</span><span class="auto-text"><b>${title}</b><em>${detail}</em></span></summary>${inner ? `<div class="auto-list">${inner}</div>` : ""}</details>`;
+  const monthlyTotal = (items) => formatMoney(items.reduce((sum, item) => sum + item.amount, 0)).replace(/\.00$/, "") + " a month";
   const groups = [];
-  if (found.paycheck) groups.push(group("&#128181;", "#4ade80", "Pay", `${formatMoney(found.paycheck.usual_take_home_amount)} ${payScheduleText(found.paycheck)}`,
-    `<div class="auto-item"><span>From ${escapeHtml(found.payerName || "your employer")}</span></div>${found.paycheck.regular_take_home_amount ? `<div class="auto-item"><span>Regular check, no overtime</span><b>${formatMoney(found.paycheck.regular_take_home_amount)}</b></div>` : ""}<div class="auto-item"><span>Friend transfers (Zelle, Venmo) are never counted as pay</span></div>`));
-  if ((found.cards || []).length) groups.push(group("&#128179;", "#a78bfa", "Cards", plural(found.cards.length, "card"), found.cards.map((name) => `<div class="auto-item"><span>${escapeHtml(name)}</span></div>`).join("")));
-  if (found.bills.length) groups.push(group("&#129534;", "#fbbf24", "Bills from checking", plural(found.bills.length, "bill"), listHtml(found.bills)));
-  if (found.subscriptions.length) groups.push(group("&#128257;", "#2dd4bf", "Subscriptions", plural(found.subscriptions.length, "subscription"), listHtml(found.subscriptions)));
-  if (found.expenses.length) groups.push(group("&#127968;", "#fb923c", "Expenses", plural(found.expenses.length, "expense"), listHtml(found.expenses)));
+  if (found.paycheck) {
+    const splits = found.paycheck.split_deposits || [];
+    const total = paycheckTotalTakeHome(found.paycheck);
+    groups.push(group("&#128181;", "#4ade80", "Pay", `${formatMoney(total)} ${payScheduleText(found.paycheck)}`,
+      `<div class="auto-item"><span>From ${escapeHtml(found.payerName || "your employer")}</span></div>`
+      + (splits.length ? `<div class="auto-item"><span>To checking</span><b>${formatMoney(found.paycheck.usual_take_home_amount)}</b></div>` + splits.map((split) => `<div class="auto-item"><span>Straight to ${escapeHtml(split.account_name || "savings")}${split.account_mask ? ` (${escapeHtml(split.account_mask)})` : ""}</span><b>${formatMoney(split.amount)}</b></div>`).join("") : "")
+      + (found.paycheck.regular_take_home_amount ? `<div class="auto-item"><span>Regular check, no overtime</span><b>${formatMoney(found.paycheck.regular_take_home_amount)}</b></div>` : "")
+      + `<div class="auto-item"><span>Friend transfers (Zelle, Venmo) are never counted as pay</span></div>`));
+  }
+  const cardLines = (found.cards || []).map((name) => `<div class="auto-item"><span>${escapeHtml(name)}</span></div>`).join("")
+    + (found.annualFees || []).map((fee) => `<div class="auto-item"><span>${escapeHtml(fee.cardName)} annual fee</span><em>${fee.month}/${fee.day}</em><b>${formatMoney(fee.amount)}</b></div>`).join("");
+  if (cardLines) groups.push(group("&#128179;", "#a78bfa", "Cards", (found.cards || []).length ? plural(found.cards.length, "card") : plural(found.annualFees.length, "annual fee"), cardLines));
+  if (found.expenses.length) groups.push(group("&#127968;", "#fb923c", "Expenses", `${plural(found.expenses.length, "expense")} · ${monthlyTotal(found.expenses)}`, listHtml(found.expenses)));
+  if (found.subscriptions.length) groups.push(group("&#128257;", "#2dd4bf", "Subscriptions", `${plural(found.subscriptions.length, "subscription")} · ${monthlyTotal(found.subscriptions)}`, listHtml(found.subscriptions)));
+  if ((found.bills || []).length) groups.push(group("&#129534;", "#fbbf24", "Bills from checking", plural(found.bills.length, "bill"), listHtml(found.bills)));
   if (found.savingsWords.length) groups.push(group("&#128055;", "#f472b6", "Savings transfers", "Not counted as spending", `<div class="auto-item"><span>Lines with: ${escapeHtml(found.savingsWords.join(", "))}</span></div>`));
   if (!groups.length) { showToast("Your bank history had nothing new to add."); return; }
   const cover = document.createElement("div");

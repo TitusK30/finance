@@ -1,0 +1,10 @@
+# Set up from the bank: smarter reading of pay, expenses and subscriptions
+
+- Pay: split direct deposit is now found. When the employer sends part of each paycheck straight to another account (usually savings), the app finds it by timing (a steady deposit on the same payday, give or take a day, that is not a transfer you made). Checking's part stays the take-home the forecast uses; the other part is saved as `paycheck.split_deposits`, counted in Earned and in the Earnings totals ("A check" is the whole take-home, with a "to checking / straight to savings" line). Editable in Set up > Paycheck and Earnings > hold your pay.
+- Pay: the payer whose deposits land in checking is preferred; if checking is unknown, the account that gets most of the pay is used.
+- Bills: rebuilt detection. Per account and payee, chains of charges about a month apart. Every payee is sorted by Plaid's category first, words second: friend transfer, Expense (rent, utilities, phone, internet, insurance, loans, tolls, child care, storage, medical payment plans), Subscription (streaming, apps, gyms, memberships, delivery plans), a place you visit (restaurants, coffee, groceries, gas, rides: never a bill), a shop (only one exact amount every month, like a membership) or other.
+- Expenses vs Subscriptions now follow what the charge is, not which account paid it (Netflix from checking is a Subscription; insurance on a card is an Expense). The summary sheet groups by the app's own tabs (Expenses, Subscriptions) and says what paid each one.
+- One payee twice a month gives two items ("(first half)", "(second half)"). Toll refills become one refill item. Card annual fees are found. Brokerages, ATM and savings moves are never bills. A stopped charge (nothing in 45 days) is skipped. Savings words never use a word that also shows up on purchases.
+- Card subscriptions can now carry `amount_changes_every_month` (price-change alerts skip them).
+- Version tag 20261206a. Tests: 239 passing (8 new auto-setup tests in the private bundle).
+- Waiting on owner: have the friend tap Set up > Read my bank again (or Undo and refresh) and check the summary.

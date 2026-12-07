@@ -96,7 +96,9 @@ function nextPaycheckHtml(settings) {
   // Overtime changes every check, so a future amount is only shown when you typed it or set a one-time amount.
   const amountIsKnown = (entry) => entry.typed || entry.amount !== paycheck.usual_take_home_amount;
   const daysAway = Math.round((new Date(next.date + "T12:00:00") - new Date(todayText() + "T12:00:00")) / 86400000);
-  const perYear = paycheck.usual_take_home_amount * paychecksPerYear(paycheck);
+  const totalTakeHome = paycheckTotalTakeHome(paycheck); // checking plus any part sent straight to savings
+  const toSavings = totalTakeHome - paycheck.usual_take_home_amount;
+  const perYear = totalTakeHome * paychecksPerYear(paycheck);
   const rates = plannerPayRates(settings);
   const dollars = (amount) => "$" + Math.round(amount).toLocaleString("en-US");
   const dayName = (dateText) => new Date(dateText + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
@@ -105,7 +107,8 @@ function nextPaycheckHtml(settings) {
       <div class="pay-next-count"><b>${daysAway}</b><span>day${daysAway === 1 ? "" : "s"}</span></div></div>
     ${amountIsKnown(next) ? `<div class="pay-next-amount"><span>${moneyHtml(next.amount)}</span>${next.typed ? `<span class="pay-next-tag">you typed it</span>` : `<span class="pay-next-tag">one-time amount</span>`}</div>` : ""}
     <div class="pay-next-strip">${coming.slice(1).map((entry) => `<div><span>${new Date(entry.date + "T12:00:00").toLocaleDateString("en-US", { weekday: "short" })}</span><b>${shortMonthDay(entry.date)}</b>${amountIsKnown(entry) ? `<em>${dollars(entry.amount)}</em>` : ""}</div>`).join("")}</div>
-    <div class="pay-glance"><div><span>A check</span><b>${dollars(paycheck.usual_take_home_amount)}</b></div><div><span>A month</span><b>${dollars(perYear / 12)}</b></div>
+    ${toSavings > 0 ? `<div class="small pay-split-note">${dollars(paycheck.usual_take_home_amount)} to checking · ${dollars(toSavings)} straight to savings</div>` : ""}
+    <div class="pay-glance"><div><span>A check</span><b>${dollars(totalTakeHome)}</b></div><div><span>A month</span><b>${dollars(perYear / 12)}</b></div>
       <div><span>A year</span><b>${dollars(perYear)}</b></div><div><span>An hour</span><b>${rates.perHour ? "$" + rates.perHour.toFixed(2) : "–"}</b></div></div></div>`;
 }
 
@@ -114,8 +117,9 @@ function editUsualPay() {
   openSetupItemSheet({
     title: "Your pay", icon: "&#128176;", accent: "#34d399",
     fields: [
-      { id: "takeHome", label: "Usual take-home per paycheck ($)", isMoney: true, value: settings.paycheck.usual_take_home_amount ?? "" },
+      { id: "takeHome", label: "Usual take-home to checking per paycheck ($)", isMoney: true, value: settings.paycheck.usual_take_home_amount ?? "" },
       { id: "regular", label: "Regular paycheck with no overtime ($, optional; overtime = anything above it)", isMoney: true, placeholder: "same as usual", value: settings.paycheck.regular_take_home_amount ?? "" },
+      { id: "toSavings", label: "Sent straight to savings each check ($, optional, when your direct deposit is split)", isMoney: true, placeholder: "0", value: splitToSavingsAmount(settings.paycheck) || "" },
       { id: "payrollWords", label: "Words in your payroll deposit (optional, commas; overtime then counts only those)", placeholder: "for example: employer name", value: (settings.paycheck.deposit_text_contains || []).join(", ") },
       { id: "hours", label: "Regular hours a week (your take-home hour = regular check / these hours)", isMoney: true, placeholder: "40", value: (settings.overtime || {}).regular_hours_per_week ?? "" },
       { id: "multiplier", label: "Overtime pays this many times an hour (1.5 = time and a half)", isMoney: true, placeholder: "1.5", value: (settings.overtime || {}).multiplier ?? "" },
@@ -125,6 +129,7 @@ function editUsualPay() {
       if (!(values.takeHome > 0)) return "Type your usual take-home pay.";
       settings.paycheck.usual_take_home_amount = Math.round(values.takeHome * 100) / 100;
       if (values.regular > 0) settings.paycheck.regular_take_home_amount = Math.round(values.regular * 100) / 100; else delete settings.paycheck.regular_take_home_amount;
+      saveSplitToSavings(settings, values.toSavings);
       const payrollWords = String(values.payrollWords || "").split(",").map((word) => word.trim()).filter(Boolean);
       if (payrollWords.length) settings.paycheck.deposit_text_contains = payrollWords; else delete settings.paycheck.deposit_text_contains;
       if (values.hours > 100 || values.multiplier > 5) return "Check the hours and the overtime number.";
