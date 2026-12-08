@@ -1051,7 +1051,12 @@ async function refreshFromBank(quiet = false) {
   if (refreshIsRunning) return;
   refreshIsRunning = true;
   if (!quiet) showRefreshProgress(true);
-  try { await refreshFromBankOnce(quiet); } finally { refreshIsRunning = false; if (!quiet) showRefreshProgress(false); }
+  try { await refreshFromBankOnce(quiet); } catch (error) {
+    // Never leave the status stuck on "Refreshing...": show what broke, even on a refresh that started by itself.
+    const failureText = "Refresh failed: " + error.name + ": " + error.message;
+    document.getElementById("refresh-note").textContent = failureText;
+    document.getElementById("data-status").textContent = failureText;
+  } finally { refreshIsRunning = false; if (!quiet) showRefreshProgress(false); }
 }
 
 // Visible proof that a refresh is running: the circle arrow spins and a banner says so (works on every tab).
@@ -1091,10 +1096,12 @@ function relayIsOld(response) {
 
 // A dropped connection or a blocked answer reaches the app as a bare "Load failed"; say what to check instead.
 function refreshErrorText(error) {
+  if (error.name === "TimeoutError") return "No answer after 2 minutes.";
   const isUnreachable = error instanceof TypeError || error instanceof SyntaxError;
   return isUnreachable ? "Could not reach your relay. Check your connection, the relay address, and ALLOWED_ORIGIN in Cloudflare." : error.message;
 }
 
+const REFRESH_GIVE_UP_AFTER_MS = 120000;
 async function refreshFromBankOnce(quiet) {
   const say = (text) => { document.getElementById("refresh-note").textContent = text; document.getElementById("data-status").textContent = text; };
   const relayAddress = localStorage.getItem(RELAY_ADDRESS_KEY);
@@ -1104,7 +1111,7 @@ async function refreshFromBankOnce(quiet) {
   let refresh;
   const wantsLiveBalances = alwaysLiveBalances() || localStorage.getItem(LAST_LIVE_BALANCE_DAY_KEY) !== todayText();
   try {
-    const response = await fetch(relayAddress.replace(/\/$/, "") + "/refresh" + (wantsLiveBalances ? "?live=1" : ""), { headers: { "x-finance-key": relayAppKey } });
+    const response = await fetch(relayAddress.replace(/\/$/, "") + "/refresh" + (wantsLiveBalances ? "?live=1" : ""), { headers: { "x-finance-key": relayAppKey }, signal: AbortSignal.timeout(REFRESH_GIVE_UP_AFTER_MS) });
     refresh = await response.json();
     if (!response.ok) throw new Error(relayErrorText(refresh.error, refresh.request_id));
     refresh.relayIsOld = relayIsOld(response);
@@ -1120,6 +1127,7 @@ async function refreshFromBankOnce(quiet) {
     const pulledMsByItem = readJsonFromStorage(TRANSACTIONS_PULLED_KEY, {});
     const transactionResponse = await fetch(relayAddress.replace(/\/$/, "") + "/transactions", {
       method: "POST", headers: { "x-finance-key": relayAppKey, "Content-Type": "application/json" }, body: JSON.stringify({ cursors: logosBackfillIsDue(transactionStore) ? {} : transactionStore.cursors, pulled_ms: pulledMsByItem }),
+      signal: AbortSignal.timeout(REFRESH_GIVE_UP_AFTER_MS),
     });
     const transactionReply = await transactionResponse.json();
     if (transactionResponse.ok) {
