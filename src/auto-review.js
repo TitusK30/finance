@@ -6,7 +6,7 @@
 // 3) reviewItemsOf / applyReviewChoice: the "Is this right?" questions and what each answer does.
 
 const reviewTools = typeof module !== "undefined" ? require("./auto-setup.js")
-  : { autoShiftDays, autoDaysBetween, autoMedian, autoMostCommon, autoCents, autoLineText, detectPaycheck, detectRecurringCharges, autoAddRecurringItems };
+  : { autoShiftDays, autoDaysBetween, autoMedian, autoMostCommon, autoCents, autoLineText, detectPaycheck, detectRecurringCharges, autoAddRecurringItems, autoSeenKey };
 const reviewSpending = typeof module !== "undefined" ? require("./spending.js") : { isCardPayment };
 const reviewForecast = typeof module !== "undefined" ? require("./forecast.js") : { dueDateForCharge };
 
