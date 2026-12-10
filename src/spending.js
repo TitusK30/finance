@@ -310,7 +310,7 @@ function spendingCharges(store) {
     .map((transaction) => {
       const theirShare = paybackShareOf(transaction);
       const purchaseDate = purchaseDateOf(transaction);
-      return { ...transaction, date: purchaseDate, posted_date: transaction.date, amount: roundCents(transaction.amount - theirShare), payback_share: theirShare || undefined, full_amount: theirShare ? transaction.amount : undefined };
+      return { ...transaction, date: purchaseDate, posted_date: transaction.date, amount: roundCents(transaction.amount - theirShare), payback_share: theirShare || undefined, payback_settled: theirShare && chargeFlagOf(transaction).payback.settled ? true : undefined, full_amount: theirShare ? transaction.amount : undefined };
     })
     .filter((charge) => !(charge.payback_share && charge.amount === 0));
   return linkRefunds(charges).sort((first, second) => second.date.localeCompare(first.date));

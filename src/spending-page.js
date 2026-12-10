@@ -63,7 +63,7 @@ function chargeRowHtml(settings, store, charge, markButton = "") {
     + (charge.pending_amount != null && !charge.pending ? ` <span class="pending-tag info-tag">was ${formatMoney(charge.pending_amount)}</span>` : "")
     + (charge.refunded ? ` <span class="pending-tag good-tag">${formatMoney(charge.refunded)} back</span>` : "")
     + (charge.refund_of ? ` <span class="pending-tag good-tag">refund</span>` : "")
-    + (charge.payback_share ? ` <span class="pending-tag good-tag">${formatMoney(charge.payback_share)} owed to you</span>` : "");
+    + (charge.payback_share ? ` <span class="pending-tag good-tag">${formatMoney(charge.payback_share)} ${charge.payback_settled ? "paid back" : "owed to you"}</span>` : "");
   const cardName = cardNameForAccount(settings, store, charge.account_id);
   const { note, tags } = chargeNoteOf(charge);
   const noteLine = note || tags.length ? `<span class="charge-note">&#128221; ${escapeHtml([note, ...tags.map((tag) => "#" + tag)].filter(Boolean).join(" "))}</span>` : "";
