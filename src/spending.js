@@ -487,8 +487,18 @@ function transfersInMonth(store, yearMonth, settings, isBill = () => false) {
   const inMonth = (transaction) => transaction.date.startsWith(yearMonth);
   const payIds = new Set([...payDeposits(store, settings, inMonth), ...splitPayDeposits(store, settings, inMonth)].map((transaction) => transaction.transaction_id));
   const ignoredWords = [...((settings && settings.transfers_ignore_text) || []).map((word) => String(word).toLowerCase())];
+  const savingsMask = settings && settings.account_masks && settings.account_masks.savings;
+  const savingsMovesFromBank = Object.values(store.transactions).filter(isSavingsMove);
+  // The savings account's own copy of a move names the bank it came from (not the savings bank), so match it to the bank's line:
+  // the same amount going the other way on another account within 5 days. It belongs only in Savings, never in Transfers.
+  const isSavingsAccountsOwnCopy = (transaction) => {
+    const account = store.accounts[transaction.account_id];
+    if (savingsMask && account && account.mask === savingsMask) return true;
+    return savingsMovesFromBank.some((move) => move.account_id !== transaction.account_id && Math.abs(move.amount + transaction.amount) < 0.01
+      && Math.abs(Date.parse(move.date) - Date.parse(transaction.date)) <= 5 * 86400000);
+  };
   const items = Object.values(store.transactions).filter((transaction) => {
-    if (ignoredWords.some((word) => plainMerchantText(transaction).includes(word))) return false;
+    if (ignoredWords.some((word) => plainMerchantText(transaction).includes(word)) || isSavingsAccountsOwnCopy(transaction)) return false;
     if (transaction.pending || !transaction.date.startsWith(yearMonth) || payIds.has(transaction.transaction_id) || isBill(transaction) || isMoneyMovedNotSpent(transaction)) return false;
     const account = store.accounts[transaction.account_id];
     if (!account || account.type !== "depository") return false;
