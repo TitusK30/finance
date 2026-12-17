@@ -19,7 +19,10 @@ function reviewBlockHtml(settings, store, allCharges) {
   const today = todayText();
   const pairs = possibleDuplicates(allCharges, settings.duplicates_ok || [], today);
   const since = addDays(today, -10);
-  const changed = allCharges.filter((charge) => charge.pending_amount != null && charge.posted_date >= since && !charge.pending);
+  // A restaurant, bar or coffee charge that rose by up to 40% from pending to final is a tip, not something to check.
+  const isTipBump = (charge) => charge.category === "FOOD_AND_DRINK" && charge.amount + (charge.payback_share || 0) > charge.pending_amount
+    && charge.amount + (charge.payback_share || 0) <= charge.pending_amount * 1.4;
+  const changed = allCharges.filter((charge) => charge.pending_amount != null && charge.posted_date >= since && !charge.pending && !isTipBump(charge));
   const needCategory = uncategorizedCharges(allCharges);
   const leftOut = Object.entries(settings.charge_flags || {}).filter(([, flag]) => flag.duplicate).map(([savedId]) => storedChargeFor(store, savedId)).filter(Boolean);
   if (!pairs.length && !changed.length && !needCategory.length && !leftOut.length) return "";
