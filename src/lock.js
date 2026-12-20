@@ -1,3 +1,12 @@
+// If any script crashes, say so on screen instead of leaving buttons silently dead (the message holds code names only, never your data).
+function showCrashMessage(text) {
+  const statusLine = document.getElementById("data-status");
+  if (statusLine) statusLine.textContent = text;
+  if (typeof showToast === "function") showToast(text);
+}
+window.addEventListener("error", (event) => showCrashMessage("Something broke: " + event.message + " (" + String(event.filename || "").split("/").pop().split("?")[0] + ":" + event.lineno + ")"));
+window.addEventListener("unhandledrejection", (event) => showCrashMessage("Something broke: " + (event.reason && event.reason.message ? event.reason.message : "a background task failed")));
+
 // 4-digit PIN lock. Only a salted hash of the PIN is stored on this phone, never the PIN itself.
 // This keeps casual snoopers out. It does not encrypt your data.
 

@@ -1047,8 +1047,15 @@ function markLogosBackfilledIfDone(transactionReply) {
 
 let refreshIsRunning = false; // two quick taps must not run two refreshes over the same transaction cursors
 
+let refreshStartedMs = 0;
+let refreshRunNumber = 0;
 async function refreshFromBank(quiet = false) {
-  if (refreshIsRunning) return;
+  // A refresh that was cut off (the phone slept mid-call) must not block taps forever: after the give-up time plus a little, start fresh.
+  const runningTooLong = Date.now() - refreshStartedMs > REFRESH_GIVE_UP_AFTER_MS + 15000;
+  if (refreshIsRunning && !runningTooLong) { if (!quiet) showToast("Already refreshing, one moment..."); return; }
+  refreshRunNumber += 1;
+  const thisRunNumber = refreshRunNumber;
+  refreshStartedMs = Date.now();
   refreshIsRunning = true;
   if (!quiet) showRefreshProgress(true);
   try { await refreshFromBankOnce(quiet); } catch (error) {
@@ -1056,7 +1063,7 @@ async function refreshFromBank(quiet = false) {
     const failureText = "Refresh failed: " + error.name + ": " + error.message;
     document.getElementById("refresh-note").textContent = failureText;
     document.getElementById("data-status").textContent = failureText;
-  } finally { refreshIsRunning = false; if (!quiet) showRefreshProgress(false); }
+  } finally { if (thisRunNumber === refreshRunNumber) { refreshIsRunning = false; if (!quiet) showRefreshProgress(false); } }
 }
 
 // Visible proof that a refresh is running: the circle arrow spins and a banner says so (works on every tab).
