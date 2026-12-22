@@ -27,7 +27,7 @@ function monthlyItemsForTab(settings, tabName, yearMonth) {
     return (item.known_amounts || {})[yearMonth] > 0 ? item.known_amounts[yearMonth] : null;
   };
   const itemsOnCards = settings.subscriptions_charged_to_cards.map((subscription, index) => ({
-    source: "sub", index, isExpense: Boolean(subscription.is_expense),
+    source: "sub", index, isExpense: Boolean(subscription.is_expense), expenseSetting: subscription.is_expense,
     name: subscription.name,
     paidFrom: subscription.card,
     monthlyAmount: knownIn(subscription) ?? monthlyAmountOfSubscription(subscription),
@@ -40,7 +40,7 @@ function monthlyItemsForTab(settings, tabName, yearMonth) {
     lastMonth: subscription.last_month || null,
   }));
   const itemsFromChecking = settings.monthly_bills_paid_from_checking.map((bill, index) => ({
-    source: "bill", index, isExpense: Boolean(bill.is_expense),
+    source: "bill", index, isExpense: Boolean(bill.is_expense), expenseSetting: bill.is_expense,
     name: bill.name,
     paidFrom: "checking",
     monthlyAmount: knownIn(bill) ?? bill.amount,
@@ -57,7 +57,8 @@ function monthlyItemsForTab(settings, tabName, yearMonth) {
   const monthAsked = yearMonth || new Date().toISOString().slice(0, 7);
   return [...itemsOnCards, ...itemsFromChecking]
     .filter((item) => !item.lastMonth || monthAsked <= item.lastMonth)
-    .filter((item) => (EXPENSE_ITEM_NAMES.includes(item.name) || item.isExpense ? "expenses" : "subscriptions") === tabName)
+    // An item you moved by hand (is_expense true or false) goes where you put it; otherwise the usual names and flag decide.
+    .filter((item) => (item.expenseSetting === false ? false : EXPENSE_ITEM_NAMES.includes(item.name) || item.isExpense) === (tabName === "expenses"))
     .sort((first, second) => dayToSortBy(first) - dayToSortBy(second) || first.name.localeCompare(second.name));
 }
 

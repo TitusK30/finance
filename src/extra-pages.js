@@ -896,6 +896,8 @@ function editBillItem(source, index) {
   const currentPayer = source === "bill" ? "checking" : original.card;
   const payerKeys = [...(refillDays ? [] : ["checking"]), ...Object.keys(settings.credit_cards)];
   let payer = currentPayer;
+  const startingTab = original.is_expense === false ? "subscriptions" : (EXPENSE_ITEM_NAMES.includes(original.name) || original.is_expense ? "expenses" : "subscriptions");
+  let tab = startingTab;
   const cover = document.createElement("div");
   cover.className = "date-cover category-picker filter-sheet bill-editor";
   const values = { name: original.name, amount: original.amount, days: (refillDays || [original.day_of_month]).join(", "), words: (original.charge_text_contains || []).join(", ") };
@@ -918,6 +920,8 @@ function editBillItem(source, index) {
       ${nearbyChargesHtml(settings, source, values.days)}`}
       <div class="filter-label">Paid from</div>
       <div class="choice-list">${payerKeys.map((key) => `<button class="choice-button${payer === key ? " is-current" : ""}" data-edit-payer="${key}" style="--dot:${payerColor(settings, key)}"><i class="choice-dot"></i><b>${escapeHtml(payerName(settings, key))}</b></button>`).join("")}</div>
+      <div class="filter-label">Shows under</div>
+      <div class="choice-list">${[["subscriptions", "Subscriptions"], ["expenses", "Expenses"]].map(([key, title]) => `<button class="choice-button${tab === key ? " is-current" : ""}" data-edit-tab="${key}"><b>${title}</b></button>`).join("")}</div>
       ${errorText ? `<div class="editor-error">${escapeHtml(errorText)}</div>` : ""}
       <div class="choice-list filter-actions"><button class="choice-button is-wide is-apply" data-edit-save><b>Save</b></button><button class="choice-button is-wide" data-edit-cancel><b>Cancel</b></button></div></div>`;
   };
@@ -933,6 +937,8 @@ function editBillItem(source, index) {
   cover.addEventListener("click", (event) => {
     const payerButton = event.target.closest("[data-edit-payer]");
     if (payerButton) { readFields(); payer = payerButton.dataset.editPayer; draw(); return; }
+    const tabButton = event.target.closest("[data-edit-tab]");
+    if (tabButton) { readFields(); tab = tabButton.dataset.editTab; draw(); return; }
     const pickedCharge = event.target.closest("[data-pick-charge]");
     if (pickedCharge) { readFields(); values.words = autoTellingWords(loadTransactionStore().transactions[pickedCharge.dataset.pickCharge]).join(", "); draw(); showToast("Words filled in. Tap Save."); return; }
     const knownMonthButton = event.target.closest("[data-known-month]");
@@ -946,11 +952,12 @@ function editBillItem(source, index) {
       const daysOk = days.length > 0 && days.every((day) => Number.isInteger(day) && day >= 1 && day <= 31) && (refillDays ? true : days.length === 1);
       errorText = !name ? "Give it a name." : !(amount > 0) ? "Amount needs to be more than 0." : !daysOk ? (refillDays ? "Days should be numbers from 1 to 31, like 5, 15, 25." : "Day should be one number from 1 to 31.") : "";
       if (errorText) { draw(); return; }
-      applyBillEdit(settings, source, index, { name, amount, days, payer, knownAmounts: refillDays ? null : knownAmounts, words: refillDays ? null : wordsFromText(values.words) });
+      applyBillEdit(settings, source, index, { name, amount, days, payer, knownAmounts: refillDays ? null : knownAmounts, words: refillDays ? null : wordsFromText(values.words), expenseChoice: tab === startingTab ? undefined : tab === "expenses" });
       saveSettings(settings);
       cover.remove();
       showEverything();
       const knownCount = Object.keys(knownAmounts).length;
+      if (tab !== startingTab) { showToast(`${name} moved to ${tab === "expenses" ? "Expenses" : "Subscriptions"}.`); return; }
       showToast(knownCount && !refillDays ? `${name} saved, with ${knownCount === 1 ? "a known amount" : knownCount + " known amounts"}.` : `${name} saved.`);
       return;
     }
@@ -961,7 +968,7 @@ function editBillItem(source, index) {
 
 // Writes the edit into settings. Keeps the match words so renaming does not break matching, keeps expenses on the Expenses tab,
 // and moves the item between the checking bills and card subscriptions when "paid from" crosses over.
-function applyBillEdit(settings, source, index, { name, amount, days, payer, knownAmounts, words }) {
+function applyBillEdit(settings, source, index, { name, amount, days, payer, knownAmounts, words, expenseChoice }) {
   const sourceList = source === "bill" ? settings.monthly_bills_paid_from_checking : settings.subscriptions_charged_to_cards;
   const original = sourceList[index];
   const updated = { ...original, name, amount };
@@ -969,6 +976,7 @@ function applyBillEdit(settings, source, index, { name, amount, days, payer, kno
   if (name !== original.name && !(original.charge_text_contains && original.charge_text_contains.length) && nameWords(original.name).length) updated.charge_text_contains = nameWords(original.name);
   if (words) { if (words.length) updated.charge_text_contains = words; else delete updated.charge_text_contains; }
   if (EXPENSE_ITEM_NAMES.includes(original.name)) updated.is_expense = true;
+  if (expenseChoice !== undefined) updated.is_expense = expenseChoice; // moved by hand: true = Expenses, false = Subscriptions
   if (original.assumed_days_of_month) updated.assumed_days_of_month = days; else updated.day_of_month = days[0];
   if (source === "bill" && payer === "checking") { sourceList[index] = updated; return; }
   if (source === "sub" && payer !== "checking") { updated.card = payer; sourceList[index] = updated; return; }
