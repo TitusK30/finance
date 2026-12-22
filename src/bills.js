@@ -31,11 +31,11 @@ function nameWords(text) {
 // Your bills and subscriptions as one list.
 function recurringBills(settings) {
   const bills = (settings.monthly_bills_paid_from_checking || []).map((bill) => ({
-    name: bill.name, amount: bill.amount, known_amounts: bill.known_amounts, days: [bill.day_of_month], kind: "bill", cardKey: null,
+    name: bill.name, amount: bill.amount, known_amounts: bill.known_amounts, lastMonth: bill.last_month, days: [bill.day_of_month], kind: "bill", cardKey: null,
     varies: Boolean(bill.amount_changes_every_month), anyDay: false, words: bill.charge_text_contains,
   }));
   const subscriptions = (settings.subscriptions_charged_to_cards || []).map((subscription) => ({
-    name: subscription.name, amount: subscription.amount, known_amounts: subscription.known_amounts, days: subscription.assumed_days_of_month || [subscription.day_of_month], kind: "subscription",
+    name: subscription.name, amount: subscription.amount, known_amounts: subscription.known_amounts, lastMonth: subscription.last_month, days: subscription.assumed_days_of_month || [subscription.day_of_month], kind: "subscription",
     cardKey: subscription.card, varies: Boolean(subscription.amount_changes_every_month), anyDay: Boolean(subscription.refills_when_needed), words: subscription.charge_text_contains,
   }));
   return [...bills, ...subscriptions];
@@ -93,7 +93,7 @@ function matchBills(settings, store, userMarks = [], todayText = "9999-12-31") {
     const upcoming = []; // not due yet this month: the rest of the month's bills still to come
     // Refill-style bills (the toll tag) are not claimed here: their charges show up in their own Spending category.
     // An amount you typed for this month (known_amounts) stands in for the usual one.
-    const billsThisMonth = bills.filter((bill) => !bill.anyDay).map((bill) => ((bill.known_amounts || {})[yearMonth] > 0 ? { ...bill, amount: bill.known_amounts[yearMonth], known: true } : bill));
+    const billsThisMonth = bills.filter((bill) => !bill.anyDay && (!bill.lastMonth || yearMonth <= bill.lastMonth)).map((bill) => ((bill.known_amounts || {})[yearMonth] > 0 ? { ...bill, amount: bill.known_amounts[yearMonth], known: true } : bill));
     for (const bill of billsThisMonth) {
       for (const day of bill.days) {
         const expected = dueDateInMonth(yearMonth, day);

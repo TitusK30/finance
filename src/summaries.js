@@ -37,6 +37,7 @@ function monthlyItemsForTab(settings, tabName, yearMonth) {
     firstAssumedDay: subscription.assumed_days_of_month ? subscription.assumed_days_of_month[0] : null,
     daysOfMonth: subscription.assumed_days_of_month || [subscription.day_of_month],
     isEstimate: Boolean(subscription.assumed_days_of_month),
+    lastMonth: subscription.last_month || null,
   }));
   const itemsFromChecking = settings.monthly_bills_paid_from_checking.map((bill, index) => ({
     source: "bill", index, isExpense: Boolean(bill.is_expense),
@@ -48,10 +49,14 @@ function monthlyItemsForTab(settings, tabName, yearMonth) {
     daysOfMonth: [bill.day_of_month],
     refillsPerMonth: null,
     isEstimate: Boolean(bill.is_estimate) && !knownIn(bill),
+    lastMonth: bill.last_month || null,
   }));
   // Sorted by day of the month. The toll tag has no fixed day, so it sits at its first assumed refill day.
   const dayToSortBy = (item) => item.dayOfMonth || item.firstAssumedDay;
+  // An item you stopped from some month on is gone from that month forward (this month when no month is asked for).
+  const monthAsked = yearMonth || new Date().toISOString().slice(0, 7);
   return [...itemsOnCards, ...itemsFromChecking]
+    .filter((item) => !item.lastMonth || monthAsked <= item.lastMonth)
     .filter((item) => (EXPENSE_ITEM_NAMES.includes(item.name) || item.isExpense ? "expenses" : "subscriptions") === tabName)
     .sort((first, second) => dayToSortBy(first) - dayToSortBy(second) || first.name.localeCompare(second.name));
 }
@@ -141,7 +146,7 @@ function cardChargesBetween(settings, cardKey, afterDateText, throughDateText) {
   const charges = [];
   for (let date = addDaysToDateText(afterDateText, 1); date <= throughDateText; date = addDaysToDateText(date, 1)) {
     for (const subscription of settings.subscriptions_charged_to_cards) {
-      if (subscription.card !== cardKey) continue;
+      if (subscription.card !== cardKey || (subscription.last_month && date.slice(0, 7) > subscription.last_month)) continue;
       const chargeDays = subscription.assumed_days_of_month || [subscription.day_of_month];
       if (chargeDays.some((chargeDay) => chargeDay && isDayOfMonth(date, chargeDay))) charges.push({ date, name: subscription.name, isRefill: Boolean(subscription.assumed_days_of_month), amount: (subscription.known_amounts || {})[date.slice(0, 7)] > 0 ? subscription.known_amounts[date.slice(0, 7)] : subscription.amount });
     }

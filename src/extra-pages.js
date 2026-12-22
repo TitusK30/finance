@@ -139,7 +139,7 @@ function showMonthlyItemsPage(settings, tabName, pageTitle) {
   const rows = items
     .map((item) => {
       const verb = item.paidFrom === "checking" ? "paid" : "charged";
-      const whenText = item.refillsPerMonth ? `about ${item.refillsPerMonth}x a month, ${formatMoney(item.amountEach)} each` : `${verb} on the ${item.dayOfMonth}${ordinalEnding(item.dayOfMonth)}`;
+      const whenText = (item.refillsPerMonth ? `about ${item.refillsPerMonth}x a month, ${formatMoney(item.amountEach)} each` : `${verb} on the ${item.dayOfMonth}${ordinalEnding(item.dayOfMonth)}`) + (item.lastMonth ? ` \u00b7 stops after ${monthLabel(item.lastMonth).split(" ")[0].slice(0, 3)}` : "");
       const amountText = `${formatMoney(item.monthlyAmount)} / month${item.isEstimate ? " (est.)" : ""}`;
       const knownTags = Object.entries(item.knownAmounts || {}).filter(([month]) => month >= todayText().slice(0, 7)).sort()
         .map(([month, known]) => `<span class="known-tag">${monthLabel(month).split(" ")[0].slice(0, 3)} ${formatMoney(known)} known</span>`).join("");
@@ -867,6 +867,26 @@ document.addEventListener("click", (event) => {
 });
 
 // ---- Hold a bill or subscription to edit it. Changes go straight into your settings, so the forecast, matching and totals follow.
+// Bank charges near a bill's day that no bill has claimed yet (this month and last), so a bill that lost its words can pick its charge.
+function nearbyChargesHtml(settings, source, daysText) {
+  const day = Number(String(daysText).split(/[ ,]+/)[0]);
+  if (!(day >= 1 && day <= 31)) return "";
+  const store = loadTransactionStore();
+  const claimed = matchBills(settings, store, loadBillMarks(), todayText()).billCharges;
+  const thisMonth = todayText().slice(0, 7);
+  const dueDates = [thisMonth, monthBefore(thisMonth)].map((yearMonth) => dueDateInMonth(yearMonth, day));
+  const wantsCard = source === "sub";
+  const nearby = Object.values(store.transactions).filter((charge) => {
+    const account = store.accounts[charge.account_id];
+    if (!account || charge.amount <= 0 || charge.pending || claimed[charge.transaction_id] || (account.type === "depository") === wantsCard) return false;
+    if (typeof isCardPayment === "function" && (isCardPayment(charge) || isSavingsMove(charge))) return false;
+    return dueDates.some((dueDate) => Math.abs(dayNumber(charge.date) - dayNumber(dueDate)) <= BILL_DATE_WINDOW_DAYS);
+  }).sort((first, second) => second.date.localeCompare(first.date)).slice(0, 5);
+  if (!nearby.length) return "";
+  return `<div class="small known-note">Not claimed by any bill. Is its charge one of these? Tap to fill in the words.</div><div class="choice-list">${nearby.map((charge) =>
+    `<button class="choice-button is-wide" data-pick-charge="${escapeHtml(charge.transaction_id)}"><b>${escapeHtml(merchantName(charge))}</b><span class="small">${new Date(charge.date + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })} \u00b7 ${formatMoney(charge.amount)}</span></button>`).join("")}</div>`;
+}
+
 function editBillItem(source, index) {
   const settings = loadSettings();
   if (!settings) return;
@@ -878,7 +898,7 @@ function editBillItem(source, index) {
   let payer = currentPayer;
   const cover = document.createElement("div");
   cover.className = "date-cover category-picker filter-sheet bill-editor";
-  const values = { name: original.name, amount: original.amount, days: (refillDays || [original.day_of_month]).join(", ") };
+  const values = { name: original.name, amount: original.amount, days: (refillDays || [original.day_of_month]).join(", "), words: (original.charge_text_contains || []).join(", ") };
   // Exact amounts you already know for a month (an electric bill you got early). Kept for this month and later only.
   const thisMonth = todayText().slice(0, 7);
   const knownAmounts = Object.fromEntries(Object.entries(original.known_amounts || {}).filter(([month]) => month >= thisMonth));
@@ -894,13 +914,15 @@ function editBillItem(source, index) {
       <div class="known-months">${knownMonths.map((month) => `<button class="known-month${month === knownMonth ? " is-on" : ""}" data-known-month="${month}"><b>${monthLabel(month).split(" ")[0]}</b><span>${knownAmounts[month] ? formatMoney(knownAmounts[month]) : "usual"}</span></button>`).join("")}</div>
       <div class="known-entry"><input id="edit-bill-known" inputmode="decimal" placeholder="Usual ${formatMoney(Number(values.amount) || 0)}" value="${knownAmounts[knownMonth] ?? ""}">${knownAmounts[knownMonth] ? `<button class="known-clear" data-known-clear>Use usual</button>` : ""}</div>
       <div class="small known-note">Every total, forecast and card plan uses this for ${monthLabel(knownMonth).split(" ")[0]}. Leave it empty to use the usual amount.</div>`}
+      ${refillDays ? "" : `<div class="filter-label">Shows on the bank as <span class="small">(helps find its charge)</span></div><input id="edit-bill-words" value="${escapeHtml(values.words)}" placeholder="${escapeHtml(nameWords(original.name).join(", ") || "words from the charge")}" autocomplete="off">
+      ${nearbyChargesHtml(settings, source, values.days)}`}
       <div class="filter-label">Paid from</div>
       <div class="choice-list">${payerKeys.map((key) => `<button class="choice-button${payer === key ? " is-current" : ""}" data-edit-payer="${key}" style="--dot:${payerColor(settings, key)}"><i class="choice-dot"></i><b>${escapeHtml(payerName(settings, key))}</b></button>`).join("")}</div>
       ${errorText ? `<div class="editor-error">${escapeHtml(errorText)}</div>` : ""}
       <div class="choice-list filter-actions"><button class="choice-button is-wide is-apply" data-edit-save><b>Save</b></button><button class="choice-button is-wide" data-edit-cancel><b>Cancel</b></button></div></div>`;
   };
   const readFields = () => {
-    for (const [key, id] of [["name", "edit-bill-name"], ["amount", "edit-bill-amount"], ["days", "edit-bill-days"]]) { const input = cover.querySelector("#" + id); if (input) values[key] = input.value; }
+    for (const [key, id] of [["name", "edit-bill-name"], ["amount", "edit-bill-amount"], ["days", "edit-bill-days"], ["words", "edit-bill-words"]]) { const input = cover.querySelector("#" + id); if (input) values[key] = input.value; }
     const knownInput = cover.querySelector("#edit-bill-known");
     if (knownInput) {
       const knownValue = parseFloat(String(knownInput.value).replace(/[$,]/g, ""));
@@ -911,6 +933,8 @@ function editBillItem(source, index) {
   cover.addEventListener("click", (event) => {
     const payerButton = event.target.closest("[data-edit-payer]");
     if (payerButton) { readFields(); payer = payerButton.dataset.editPayer; draw(); return; }
+    const pickedCharge = event.target.closest("[data-pick-charge]");
+    if (pickedCharge) { readFields(); values.words = autoTellingWords(loadTransactionStore().transactions[pickedCharge.dataset.pickCharge]).join(", "); draw(); showToast("Words filled in. Tap Save."); return; }
     const knownMonthButton = event.target.closest("[data-known-month]");
     if (knownMonthButton) { readFields(); knownMonth = knownMonthButton.dataset.knownMonth; draw(); return; }
     if (event.target.closest("[data-known-clear]")) { readFields(); delete knownAmounts[knownMonth]; draw(); showToast(`${monthLabel(knownMonth).split(" ")[0]} goes back to the usual amount.`); return; }
@@ -922,7 +946,7 @@ function editBillItem(source, index) {
       const daysOk = days.length > 0 && days.every((day) => Number.isInteger(day) && day >= 1 && day <= 31) && (refillDays ? true : days.length === 1);
       errorText = !name ? "Give it a name." : !(amount > 0) ? "Amount needs to be more than 0." : !daysOk ? (refillDays ? "Days should be numbers from 1 to 31, like 5, 15, 25." : "Day should be one number from 1 to 31.") : "";
       if (errorText) { draw(); return; }
-      applyBillEdit(settings, source, index, { name, amount, days, payer, knownAmounts: refillDays ? null : knownAmounts });
+      applyBillEdit(settings, source, index, { name, amount, days, payer, knownAmounts: refillDays ? null : knownAmounts, words: refillDays ? null : wordsFromText(values.words) });
       saveSettings(settings);
       cover.remove();
       showEverything();
@@ -937,12 +961,13 @@ function editBillItem(source, index) {
 
 // Writes the edit into settings. Keeps the match words so renaming does not break matching, keeps expenses on the Expenses tab,
 // and moves the item between the checking bills and card subscriptions when "paid from" crosses over.
-function applyBillEdit(settings, source, index, { name, amount, days, payer, knownAmounts }) {
+function applyBillEdit(settings, source, index, { name, amount, days, payer, knownAmounts, words }) {
   const sourceList = source === "bill" ? settings.monthly_bills_paid_from_checking : settings.subscriptions_charged_to_cards;
   const original = sourceList[index];
   const updated = { ...original, name, amount };
   if (knownAmounts) { if (Object.keys(knownAmounts).length) updated.known_amounts = { ...knownAmounts }; else delete updated.known_amounts; }
   if (name !== original.name && !(original.charge_text_contains && original.charge_text_contains.length) && nameWords(original.name).length) updated.charge_text_contains = nameWords(original.name);
+  if (words) { if (words.length) updated.charge_text_contains = words; else delete updated.charge_text_contains; }
   if (EXPENSE_ITEM_NAMES.includes(original.name)) updated.is_expense = true;
   if (original.assumed_days_of_month) updated.assumed_days_of_month = days; else updated.day_of_month = days[0];
   if (source === "bill" && payer === "checking") { sourceList[index] = updated; return; }
@@ -978,10 +1003,24 @@ document.addEventListener("click", async (event) => {
   if (removeBillButton) {
     const [source, index] = removeBillButton.dataset.removeBillItem.split(":");
     const list = source === "bill" ? settings.monthly_bills_paid_from_checking : settings.subscriptions_charged_to_cards;
-    const [removed] = list.splice(Number(index), 1);
+    const item = list[Number(index)];
+    if (!item) return;
+    // Stopping keeps every past month as it was (spending, bills seen, history); deleting takes the item out of all of them.
+    const howToRemove = item.last_month ? "delete" : await askChoice(`Remove ${item.name}?`, [
+      { title: "Stop from next month", detail: "Keeps this month and every past month", value: "stop", wide: true, icon: "&#9193;", tint: "#fbbf24" },
+      { title: "Delete completely", detail: "Takes it out of every month", value: "delete", wide: true, icon: "&#128465;", tint: "#f87171" }], "category-picker");
+    if (!howToRemove) return;
+    if (howToRemove === "stop") {
+      item.last_month = todayText().slice(0, 7);
+      saveSettings(settings);
+      showEverything();
+      showToast(`${item.name} stops after ${monthLabel(item.last_month).split(" ")[0]}. Past months stay.`);
+      return;
+    }
+    list.splice(Number(index), 1);
     saveSettings(settings);
     showEverything();
-    showToast(`${removed.name} removed.`);
+    showToast(`${item.name} deleted.`);
     return;
   }
   if (removePointsButton) {
