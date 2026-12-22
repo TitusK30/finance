@@ -754,7 +754,7 @@ function showSpendingPage(settings) {
   const isCurrentMonthShown = spendingMonthShown === todayText().slice(0, 7);
 
 
-  const transferRows = transfers.items.map((transfer) => openRowHtml(dateBadgeHtml(transfer.date), escapeHtml(merchantName(transfer)), transfer.amount < 0 ? "money in" : "money out", `<span class="amount-nowrap ${transfer.amount < 0 ? "positive" : "negative"}">${transfer.amount < 0 ? "+" : "&minus;"}${formatMoney(Math.abs(transfer.amount))}</span>`)).join("");
+  const transferRows = transfers.items.map((transfer) => openRowHtml(dateBadgeHtml(transfer.date), escapeHtml(merchantName(transfer)), transfer.amount < 0 ? "money in" : "money out", `<span class="amount-nowrap ${transfer.amount < 0 ? "positive" : "negative"}">${transfer.amount < 0 ? "+" : "&minus;"}${formatMoney(Math.abs(transfer.amount))}</span>`, ` class="open-row charge-row transfer-row" data-charge-id="${escapeHtml(transfer.transaction_id)}"`)).join("");
   const netTransfers = Math.round((transfers.totalIn - transfers.totalOut) * 100) / 100;
   const transfersTile = transfers.items.length ? `<details class="tile category-tile spending-accent" style="--tile-accent:${netTransfers >= 0 ? "var(--good)" : "var(--bad)"}"><summary><div class="tile-row"><b>Transfers</b><b class="${netTransfers >= 0 ? "positive" : "negative"}">${netTransfers >= 0 ? "+" : "&minus;"}${formatMoney(Math.abs(netTransfers))}</b></div>
     <div class="small">${transfers.items.length} transfer${transfers.items.length === 1 ? "" : "s"}</div></summary>${transferRows}</details>` : "";

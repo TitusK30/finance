@@ -297,6 +297,10 @@ function isSavingsMove(transaction) {
   const text = plainMerchantText(transaction);
   return savingsAccountWords.some((word) => text.includes(word));
 }
+// Money you sent out (Venmo, Zelle) counts as spending once you pick a category for it by hand (hold it on Transfers).
+function isTransferCountedAsSpending(transaction) {
+  return transaction.category === "TRANSFER_OUT" && transaction.amount > 0 && Boolean(savedFor(transactionCategoryOverrides, transaction));
+}
 function isMoneyMovedNotSpent(transaction) {
   return isCardPayment(transaction) || isSavingsMove(transaction);
 }
@@ -306,7 +310,7 @@ function isMoneyMovedNotSpent(transaction) {
 // A charge you marked as a duplicate, or one paid back in full, is left out.
 function spendingCharges(store) {
   const charges = Object.values(store.transactions)
-    .filter((transaction) => !NOT_SPENDING_CATEGORIES.includes(transaction.category) && !isMoneyMovedNotSpent(transaction) && !chargeFlagOf(transaction).duplicate)
+    .filter((transaction) => (!NOT_SPENDING_CATEGORIES.includes(transaction.category) || isTransferCountedAsSpending(transaction)) && !isMoneyMovedNotSpent(transaction) && !chargeFlagOf(transaction).duplicate)
     .map((transaction) => {
       const theirShare = paybackShareOf(transaction);
       const purchaseDate = purchaseDateOf(transaction);
@@ -499,7 +503,7 @@ function transfersInMonth(store, yearMonth, settings, isBill = () => false) {
   };
   const items = Object.values(store.transactions).filter((transaction) => {
     if (ignoredWords.some((word) => plainMerchantText(transaction).includes(word)) || isSavingsAccountsOwnCopy(transaction)) return false;
-    if (transaction.pending || !transaction.date.startsWith(yearMonth) || payIds.has(transaction.transaction_id) || isBill(transaction) || isMoneyMovedNotSpent(transaction)) return false;
+    if (transaction.pending || !transaction.date.startsWith(yearMonth) || payIds.has(transaction.transaction_id) || isBill(transaction) || isMoneyMovedNotSpent(transaction) || isTransferCountedAsSpending(transaction)) return false;
     const account = store.accounts[transaction.account_id];
     if (!account || account.type !== "depository") return false;
     const text = plainMerchantText(transaction);

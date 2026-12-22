@@ -198,7 +198,7 @@ function openMerchantSheet(chargeId) {
 // Tap a charge: its store page.
 document.addEventListener("click", (event) => {
   const row = event.target.closest("#page-spending .charge-row[data-charge-id]");
-  if (!row || event.target.closest("button")) return;
+  if (!row || row.classList.contains("transfer-row") || event.target.closest("button")) return;
   if (typeof longPressFired !== "undefined" && longPressFired) return;
   openMerchantSheet(row.dataset.chargeId);
 });
