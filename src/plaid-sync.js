@@ -56,7 +56,11 @@ function statementsFromBank(card, account, todayText, pendingAmount = 0) {
   if (closedIsStillDue) statements.push({ amount: closedOwed, statement_closed_on: account.statement_issue_date, due_date: account.next_due_date });
   const postedOpen = cents(Math.max(0, account.current - (closedIsStillDue ? closedOwed : 0)));
   if (postedOpen + pendingAmount > 0.005) {
-    const closeDate = syncTools.nextStatementCloseDate(card, todayText);
+    // A statement that closes today is still the open one (the search starts the day after its start date, so start from yesterday);
+    // once the bank shows it issued, the open cycle moves to the following month.
+    const dayBefore = (dateText, days) => new Date(Date.parse(dateText + "T00:00:00Z") + days * 86400000).toISOString().slice(0, 10);
+    let closeDate = syncTools.nextStatementCloseDate(card, dayBefore(todayText, -1));
+    if (account.statement_issue_date && account.statement_issue_date >= closeDate) closeDate = syncTools.nextStatementCloseDate(card, closeDate);
     const openEntry = { amount: cents(postedOpen + pendingAmount), statement_closes_on: closeDate, due_date: syncTools.dueDateForCharge(card, closeDate), still_accumulating: true };
     if (pendingAmount > 0.005) openEntry.pending_amount = pendingAmount;
     statements.push(openEntry);

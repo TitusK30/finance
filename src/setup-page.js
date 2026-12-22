@@ -118,7 +118,7 @@ function statementsFromTypedAmounts(card, closedAmount, openAmount, todayDateTex
   const closedDue = dueDateForCharge(card, lastClose);
   if (closedAmount > 0 && closedDue >= todayDateText) statements.push({ amount: closedAmount, statement_closed_on: lastClose, due_date: closedDue });
   if (openAmount > 0) {
-    const closeDate = nextStatementCloseDate(card, todayDateText);
+    const closeDate = nextStatementCloseDate(card, addDays(todayDateText, -1)); // a statement closing today is still open
     statements.push({ amount: openAmount, statement_closes_on: closeDate, due_date: dueDateForCharge(card, closeDate), still_accumulating: true });
   }
   return statements;
