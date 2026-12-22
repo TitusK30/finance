@@ -115,7 +115,7 @@ function itemPassesBillsFilter(item, filter) {
 
 function filteredItemsForTab(settings, tabName) {
   const filter = loadBillsFilter();
-  return sortBillItems(monthlyItemsForTab(settings, tabName, todayText().slice(0, 7)).filter((item) => itemPassesBillsFilter(item, filter)), filter.sort);
+  return sortBillItems(monthlyItemsForTab(settings, tabName, todayText().slice(0, 7), true).filter((item) => itemPassesBillsFilter(item, filter)), filter.sort);
 }
 
 function billsFilterSummary(settings, filter) {
@@ -139,7 +139,7 @@ function showMonthlyItemsPage(settings, tabName, pageTitle) {
   const rows = items
     .map((item) => {
       const verb = item.paidFrom === "checking" ? "paid" : "charged";
-      const whenText = (item.refillsPerMonth ? `about ${item.refillsPerMonth}x a month, ${formatMoney(item.amountEach)} each` : `${verb} on the ${item.dayOfMonth}${ordinalEnding(item.dayOfMonth)}`) + (item.lastMonth ? ` \u00b7 stops after ${monthLabel(item.lastMonth).split(" ")[0].slice(0, 3)}` : "");
+      const whenText = (item.refillsPerMonth ? `about ${item.refillsPerMonth}x a month, ${formatMoney(item.amountEach)} each` : `${verb} on the ${item.dayOfMonth}${ordinalEnding(item.dayOfMonth)}`) + (item.lastMonth ? ` \u00b7 stops after ${monthLabel(item.lastMonth).split(" ")[0].slice(0, 3)}` : "") + (item.notStarted ? ` \u00b7 starts ${monthLabel(item.firstMonth).split(" ")[0].slice(0, 3)}` : "");
       const amountText = `${formatMoney(item.monthlyAmount)} / month${item.isEstimate ? " (est.)" : ""}`;
       const knownTags = Object.entries(item.knownAmounts || {}).filter(([month]) => month >= todayText().slice(0, 7)).sort()
         .map(([month, known]) => `<span class="known-tag">${monthLabel(month).split(" ")[0].slice(0, 3)} ${formatMoney(known)} known</span>`).join("");
@@ -867,6 +867,13 @@ document.addEventListener("click", (event) => {
 });
 
 // ---- Hold a bill or subscription to edit it. Changes go straight into your settings, so the forecast, matching and totals follow.
+// The next 8 months (plus the item's own start month if it is further out), for the "Starts in" chips.
+function startMonthChoices(currentStartMonth) {
+  const thisMonth = todayText().slice(0, 7);
+  const months = [1, 2, 3, 4, 5, 6, 7, 8].map((offset) => new Date(Date.UTC(Number(thisMonth.slice(0, 4)), Number(thisMonth.slice(5, 7)) - 1 + offset, 1)).toISOString().slice(0, 7));
+  return currentStartMonth && !months.includes(currentStartMonth) && currentStartMonth > thisMonth ? [...months, currentStartMonth] : months;
+}
+
 // Bank charges near a bill's day that no bill has claimed yet (this month and last), so a bill that lost its words can pick its charge.
 function nearbyChargesHtml(settings, source, daysText) {
   const day = Number(String(daysText).split(/[ ,]+/)[0]);
@@ -898,6 +905,7 @@ function editBillItem(source, index) {
   let payer = currentPayer;
   const startingTab = original.is_expense === false ? "subscriptions" : (EXPENSE_ITEM_NAMES.includes(original.name) || original.is_expense ? "expenses" : "subscriptions");
   let tab = startingTab;
+  let startMonth = original.first_month || "";
   const cover = document.createElement("div");
   cover.className = "date-cover category-picker filter-sheet bill-editor";
   const values = { name: original.name, amount: original.amount, days: (refillDays || [original.day_of_month]).join(", "), words: (original.charge_text_contains || []).join(", ") };
@@ -920,6 +928,8 @@ function editBillItem(source, index) {
       ${nearbyChargesHtml(settings, source, values.days)}`}
       <div class="filter-label">Paid from</div>
       <div class="choice-list">${payerKeys.map((key) => `<button class="choice-button${payer === key ? " is-current" : ""}" data-edit-payer="${key}" style="--dot:${payerColor(settings, key)}"><i class="choice-dot"></i><b>${escapeHtml(payerName(settings, key))}</b></button>`).join("")}</div>
+      ${refillDays ? "" : `<div class="filter-label">Starts in <span class="small">(not counted before then)</span></div>
+      <div class="choice-list">${["", ...startMonthChoices(original.first_month)].map((month) => `<button class="choice-button${startMonth === month ? " is-current" : ""}" data-edit-start="${month}"><b>${month ? monthLabel(month).split(" ")[0].slice(0, 3) + " '" + month.slice(2, 4) : "Already started"}</b></button>`).join("")}</div>`}
       <div class="filter-label">Shows under</div>
       <div class="choice-list">${[["subscriptions", "Subscriptions"], ["expenses", "Expenses"]].map(([key, title]) => `<button class="choice-button${tab === key ? " is-current" : ""}" data-edit-tab="${key}"><b>${title}</b></button>`).join("")}</div>
       ${errorText ? `<div class="editor-error">${escapeHtml(errorText)}</div>` : ""}
@@ -937,6 +947,8 @@ function editBillItem(source, index) {
   cover.addEventListener("click", (event) => {
     const payerButton = event.target.closest("[data-edit-payer]");
     if (payerButton) { readFields(); payer = payerButton.dataset.editPayer; draw(); return; }
+    const startButton = event.target.closest("[data-edit-start]");
+    if (startButton) { readFields(); startMonth = startButton.dataset.editStart; draw(); return; }
     const tabButton = event.target.closest("[data-edit-tab]");
     if (tabButton) { readFields(); tab = tabButton.dataset.editTab; draw(); return; }
     const pickedCharge = event.target.closest("[data-pick-charge]");
@@ -952,7 +964,7 @@ function editBillItem(source, index) {
       const daysOk = days.length > 0 && days.every((day) => Number.isInteger(day) && day >= 1 && day <= 31) && (refillDays ? true : days.length === 1);
       errorText = !name ? "Give it a name." : !(amount > 0) ? "Amount needs to be more than 0." : !daysOk ? (refillDays ? "Days should be numbers from 1 to 31, like 5, 15, 25." : "Day should be one number from 1 to 31.") : "";
       if (errorText) { draw(); return; }
-      applyBillEdit(settings, source, index, { name, amount, days, payer, knownAmounts: refillDays ? null : knownAmounts, words: refillDays ? null : wordsFromText(values.words), expenseChoice: tab === startingTab ? undefined : tab === "expenses" });
+      applyBillEdit(settings, source, index, { name, amount, days, payer, knownAmounts: refillDays ? null : knownAmounts, words: refillDays ? null : wordsFromText(values.words), expenseChoice: tab === startingTab ? undefined : tab === "expenses", firstMonth: refillDays ? undefined : startMonth });
       saveSettings(settings);
       cover.remove();
       showEverything();
@@ -968,7 +980,7 @@ function editBillItem(source, index) {
 
 // Writes the edit into settings. Keeps the match words so renaming does not break matching, keeps expenses on the Expenses tab,
 // and moves the item between the checking bills and card subscriptions when "paid from" crosses over.
-function applyBillEdit(settings, source, index, { name, amount, days, payer, knownAmounts, words, expenseChoice }) {
+function applyBillEdit(settings, source, index, { name, amount, days, payer, knownAmounts, words, expenseChoice, firstMonth }) {
   const sourceList = source === "bill" ? settings.monthly_bills_paid_from_checking : settings.subscriptions_charged_to_cards;
   const original = sourceList[index];
   const updated = { ...original, name, amount };
@@ -976,6 +988,7 @@ function applyBillEdit(settings, source, index, { name, amount, days, payer, kno
   if (name !== original.name && !(original.charge_text_contains && original.charge_text_contains.length) && nameWords(original.name).length) updated.charge_text_contains = nameWords(original.name);
   if (words) { if (words.length) updated.charge_text_contains = words; else delete updated.charge_text_contains; }
   if (EXPENSE_ITEM_NAMES.includes(original.name)) updated.is_expense = true;
+  if (firstMonth !== undefined) { if (firstMonth) updated.first_month = firstMonth; else delete updated.first_month; }
   if (expenseChoice !== undefined) updated.is_expense = expenseChoice; // moved by hand: true = Expenses, false = Subscriptions
   if (original.assumed_days_of_month) updated.assumed_days_of_month = days; else updated.day_of_month = days[0];
   if (source === "bill" && payer === "checking") { sourceList[index] = updated; return; }

@@ -109,7 +109,7 @@ function buildForecast(settings, horizonDays, whatIfPurchases = []) {
     for (const subscription of subscriptions) {
       const chargeDays = subscription.assumed_days_of_month || [subscription.day_of_month];
       const isChargedToday = chargeDays.some((day) => day && dayOfMonthOn(date, day));
-      if (!isChargedToday || (subscription.last_month && date.slice(0, 7) > subscription.last_month)) continue;
+      if (!isChargedToday || (subscription.last_month && date.slice(0, 7) > subscription.last_month) || (subscription.first_month && date.slice(0, 7) < subscription.first_month)) continue;
       const card = settings.credit_cards[subscription.card];
       scheduleCardPayment(dueDateForCharge(card, date), knownAmountFor(subscription, date), card.display_name + " payment", true, card);
     }
@@ -156,7 +156,7 @@ function buildForecast(settings, horizonDays, whatIfPurchases = []) {
     if (weeklyEverydaySpending > 0 && dayOfWeek === 0) events.push({ label: "Everyday spending", amount: -weeklyEverydaySpending, is_estimate: true });
 
     for (const bill of settings.monthly_bills_paid_from_checking) {
-      if (dayOfMonthOn(date, bill.day_of_month) && !(bill.last_month && date.slice(0, 7) > bill.last_month)) {
+      if (dayOfMonthOn(date, bill.day_of_month) && !(bill.last_month && date.slice(0, 7) > bill.last_month) && !(bill.first_month && date.slice(0, 7) < bill.first_month)) {
         const knownAmount = (bill.known_amounts || {})[date.slice(0, 7)];
         events.push({ label: bill.name, amount: -knownAmountFor(bill, date), is_estimate: Boolean(bill.is_estimate) && !(knownAmount > 0) });
       }

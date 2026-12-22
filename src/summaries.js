@@ -18,7 +18,7 @@ const EXPENSE_ITEM_NAMES = ["Auto/Renters insurance", "Toll tag (auto refill)", 
 
 // Card subscriptions and checking bills in one list, filtered to one tab. With a month ("YYYY-MM"), an amount you
 // typed for that month (known_amounts) replaces the usual one and the item gets knownAmount.
-function monthlyItemsForTab(settings, tabName, yearMonth) {
+function monthlyItemsForTab(settings, tabName, yearMonth, includeNotStarted = false) {
   // The amount the bank really charged that month wins, then one you typed for it, else the usual amount.
   const knownIn = (item) => {
     if (!yearMonth || item.assumed_days_of_month) return null;
@@ -37,7 +37,7 @@ function monthlyItemsForTab(settings, tabName, yearMonth) {
     firstAssumedDay: subscription.assumed_days_of_month ? subscription.assumed_days_of_month[0] : null,
     daysOfMonth: subscription.assumed_days_of_month || [subscription.day_of_month],
     isEstimate: Boolean(subscription.assumed_days_of_month),
-    lastMonth: subscription.last_month || null,
+    lastMonth: subscription.last_month || null, firstMonth: subscription.first_month || null,
   }));
   const itemsFromChecking = settings.monthly_bills_paid_from_checking.map((bill, index) => ({
     source: "bill", index, isExpense: Boolean(bill.is_expense), expenseSetting: bill.is_expense,
@@ -49,7 +49,7 @@ function monthlyItemsForTab(settings, tabName, yearMonth) {
     daysOfMonth: [bill.day_of_month],
     refillsPerMonth: null,
     isEstimate: Boolean(bill.is_estimate) && !knownIn(bill),
-    lastMonth: bill.last_month || null,
+    lastMonth: bill.last_month || null, firstMonth: bill.first_month || null,
   }));
   // Sorted by day of the month. The toll tag has no fixed day, so it sits at its first assumed refill day.
   const dayToSortBy = (item) => item.dayOfMonth || item.firstAssumedDay;
@@ -57,6 +57,8 @@ function monthlyItemsForTab(settings, tabName, yearMonth) {
   const monthAsked = yearMonth || new Date().toISOString().slice(0, 7);
   return [...itemsOnCards, ...itemsFromChecking]
     .filter((item) => !item.lastMonth || monthAsked <= item.lastMonth)
+    .map((item) => ({ ...item, notStarted: Boolean(item.firstMonth && monthAsked < item.firstMonth) }))
+    .filter((item) => includeNotStarted || !item.notStarted) // the Bills tab keeps not-started items visible (so you can hold them); every total skips them
     // An item you moved by hand (is_expense true or false) goes where you put it; otherwise the usual names and flag decide.
     .filter((item) => (item.expenseSetting === false ? false : EXPENSE_ITEM_NAMES.includes(item.name) || item.isExpense) === (tabName === "expenses"))
     .sort((first, second) => dayToSortBy(first) - dayToSortBy(second) || first.name.localeCompare(second.name));
@@ -79,6 +81,7 @@ function totalsForItems(items) {
   const totalsByPayer = {};
   let monthlyTotal = 0;
   for (const item of items) {
+    if (item.notStarted) continue;
     monthlyTotal = roundMoney(monthlyTotal + item.monthlyAmount);
     totalsByPayer[item.paidFrom] = roundMoney((totalsByPayer[item.paidFrom] || 0) + item.monthlyAmount);
   }
@@ -147,7 +150,7 @@ function cardChargesBetween(settings, cardKey, afterDateText, throughDateText) {
   const charges = [];
   for (let date = addDaysToDateText(afterDateText, 1); date <= throughDateText; date = addDaysToDateText(date, 1)) {
     for (const subscription of settings.subscriptions_charged_to_cards) {
-      if (subscription.card !== cardKey || (subscription.last_month && date.slice(0, 7) > subscription.last_month)) continue;
+      if (subscription.card !== cardKey || (subscription.last_month && date.slice(0, 7) > subscription.last_month) || (subscription.first_month && date.slice(0, 7) < subscription.first_month)) continue;
       const chargeDays = subscription.assumed_days_of_month || [subscription.day_of_month];
       if (chargeDays.some((chargeDay) => chargeDay && isDayOfMonth(date, chargeDay))) charges.push({ date, name: subscription.name, isRefill: Boolean(subscription.assumed_days_of_month), amount: (subscription.known_amounts || {})[date.slice(0, 7)] > 0 ? subscription.known_amounts[date.slice(0, 7)] : subscription.amount });
     }
