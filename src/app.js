@@ -640,6 +640,13 @@ function showEverything() {
   setUnpaidBillsDueToday(stillOwedToday.filter((owed) => !owed.isCardPayment));
   setCardPaymentsAlreadyInBalance(cardPaymentsDueToday.filter((payment) => !stillOwedToday.includes(payment)).map((payment) => payment.name));
   setTypedPaychecks(typedPay.list.filter((entry) => !entry.in_balance)); // one the bank balance already holds must not be added again
+  const forecastStore = loadTransactionStore();
+  const guessedSplits = {};
+  for (const [cardKey, card] of Object.entries(settings.credit_cards)) {
+    const guessedSplit = estimatedStatementSplit(card, forecastStore, accountIdForCard(forecastStore, settings, cardKey), todayText());
+    if (guessedSplit) guessedSplits[cardKey] = guessedSplit;
+  }
+  setGuessedStatementSplits(guessedSplits);
   const forecast = buildForecast(settings, MINIMUM_ADVICE_DAYS);
   showStatusLine(settings);
   document.getElementById("home-date").textContent = new Date(todayText() + "T12:00:00").toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });

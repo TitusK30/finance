@@ -101,3 +101,15 @@ test("each forecast card payment says why it is there", () => {
   assert.deepEqual(whys, ["closed statement, due May 30", "open statement so far, closes May 27", "expected charges only, closes Jun 22"].slice(0, whys.length));
   assert.equal(whys.length, 3);
 });
+
+test("a guessed closed/open split puts the closed part on its own due date in the forecast", () => {
+  const { setGuessedStatementSplits } = require("../src/forecast.js");
+  const open = { amount: 1000, statement_closes_on: "2026-06-22", due_date: "2026-07-18", still_accumulating: true };
+  setGuessedStatementSplits({ card_a: { closedAmount: 900, openAmount: 100, closeDate: "2026-05-22" } });
+  const forecast = buildForecast(settingsWith([open]), 60);
+  setGuessedStatementSplits({});
+  const paymentOn = (date) => forecast.days.find((day) => day.date === date).events.find((event) => event.label === "Card A payment");
+  assert.equal(paymentOn("2026-06-18").amount, -900);
+  assert.equal(paymentOn("2026-06-18").card_state, "closed");
+  assert.equal(paymentOn("2026-07-18").amount, -100);
+});

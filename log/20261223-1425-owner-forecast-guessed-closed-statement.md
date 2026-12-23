@@ -1,0 +1,2 @@
+Forecast fix: when the bank has not yet split a card into closed and open, the Cards tile guessed the split but the forecast did not, so the closed part's due date (e.g. a card due the 18th) was missing. The forecast now uses the same guess (`setGuessedStatementSplits` in forecast.js, set from app.js next to the card-payment setters).
+Tag 20261223l. Public tests 10 pass; private tests not run (not on disk). Not checked with the owner's live bank data.

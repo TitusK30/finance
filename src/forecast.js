@@ -80,6 +80,11 @@ function setUnpaidBillsDueToday(bills) { unpaidBillsDueToday = bills || []; }
 // Card payments due today that checking already paid (its balance fell by that amount, the card has not caught up): labels like "Citi payment".
 let cardPaymentsAlreadyInBalance = [];
 function setCardPaymentsAlreadyInBalance(labels) { cardPaymentsAlreadyInBalance = labels || []; }
+
+// When the bank has not yet split a card into closed and open, the Cards tile guesses the split from charge dates
+// ({closedAmount, openAmount, closeDate} per card key). The forecast uses the same guess, so the closed part is due on its own date.
+let guessedStatementSplits = {};
+function setGuessedStatementSplits(splitsByCardKey) { guessedStatementSplits = splitsByCardKey || {}; }
 // Paychecks typed in by hand ([{date, amount}]) that are added on their own date.
 let typedPaychecks = [];
 function setTypedPaychecks(paychecks) { typedPaychecks = paychecks || []; }
@@ -101,8 +106,14 @@ function buildForecast(settings, horizonDays, whatIfPurchases = []) {
     else cardPaymentsByDueDate[dueDate].push({ label, amount, isOpen, card, hasBankStatement: Boolean(bankStatement), closesOn: bankStatement && bankStatement.statement_closes_on });
   }
 
-  for (const card of Object.values(settings.credit_cards)) {
+  for (const [cardKey, card] of Object.entries(settings.credit_cards)) {
+    const guessedSplit = guessedStatementSplits[cardKey];
     for (const statement of card.balances_by_statement) {
+      if (guessedSplit && statement.still_accumulating) {
+        scheduleCardPayment(dueDateForCharge(card, guessedSplit.closeDate), guessedSplit.closedAmount, card.display_name + " payment", false, card, { statement_closes_on: guessedSplit.closeDate });
+        if (guessedSplit.openAmount > 0.005) scheduleCardPayment(statement.due_date, guessedSplit.openAmount, card.display_name + " payment", true, card, statement);
+        continue;
+      }
       scheduleCardPayment(statement.due_date, statement.amount, card.display_name + " payment", Boolean(statement.still_accumulating), card, statement);
     }
   }
@@ -224,4 +235,4 @@ function paydaysInMonth(paycheck, yearMonth) {
   return count;
 }
 
-if (typeof module !== "undefined") module.exports = { knownAmountFor, paydaysInMonth, setUnpaidBillsDueToday, setCardPaymentsAlreadyInBalance, setTypedPaychecks, setPaidEarlyDates, buildForecast, cardRoom, balanceOn, dueDateForCharge, isPaydayOn, paychecksPerYear };
+if (typeof module !== "undefined") module.exports = { knownAmountFor, paydaysInMonth, setUnpaidBillsDueToday, setCardPaymentsAlreadyInBalance, setGuessedStatementSplits, setTypedPaychecks, setPaidEarlyDates, buildForecast, cardRoom, balanceOn, dueDateForCharge, isPaydayOn, paychecksPerYear };
