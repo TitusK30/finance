@@ -890,9 +890,31 @@ function nearbyChargesHtml(settings, source, daysText) {
     return dueDates.some((dueDate) => Math.abs(dayNumber(charge.date) - dayNumber(dueDate)) <= BILL_DATE_WINDOW_DAYS);
   }).sort((first, second) => second.date.localeCompare(first.date)).slice(0, 5);
   if (!nearby.length) return "";
-  return `<div class="small known-note">Not claimed by any bill. Is its charge one of these? Tap to fill in the words.</div><div class="choice-list">${nearby.map((charge) =>
-    `<button class="choice-button is-wide" data-pick-charge="${escapeHtml(charge.transaction_id)}"><b>${escapeHtml(merchantName(charge))}</b><span class="small">${new Date(charge.date + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })} \u00b7 ${formatMoney(charge.amount)}</span></button>`).join("")}</div>`;
+  return `<div class="bill-sheet-note">Is one of these its charge? Tap it to fill in the words.</div><div class="bill-sheet-track is-charges" role="group" aria-label="Charges near this day">${nearby.map((charge) =>
+    `<button class="bill-sheet-chip" data-pick-charge="${escapeHtml(charge.transaction_id)}" data-charge-words="${escapeHtml(autoTellingWords(charge).join(", "))}" aria-pressed="false"><b>${escapeHtml(merchantName(charge))}</b><span>${new Date(charge.date + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })} \u00b7 ${formatMoney(charge.amount)}</span></button>`).join("")}</div>`;
 }
+
+// ---- The Bills edit sheet: the name and amount up top, one friendly line (day and card), then short rows that open in place.
+const CHEVRON_SVG = '<svg class="bill-sheet-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>';
+const PENCIL_SVG = '<svg class="bill-sheet-pencil" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19z"/></svg>';
+
+// A part that opens under its button. "inert" keeps a closed part away from taps and screen readers.
+function billSheetPanel(key, content) {
+  return `<div class="bill-sheet-panel" data-panel="${key}" inert><div><div class="bill-sheet-panel-inside">${content}</div></div></div>`;
+}
+
+function billSheetRow(key, title, content) {
+  return `<div class="bill-sheet-item"><button class="bill-sheet-row" data-open-panel="${key}" aria-expanded="false"><span>${title}</span><b data-summary="${key}"></b>${CHEVRON_SVG}</button>${billSheetPanel(key, content)}</div>`;
+}
+
+// A row of choices with one highlight that glides to the chosen one. choices: [value, drawn html, spoken label].
+function billSheetTrack(field, label, choices, extraClass = "") {
+  return `<div class="bill-sheet-track ${extraClass}" role="group" aria-label="${label}"><i class="bill-sheet-thumb" aria-hidden="true"></i>${choices.map(([value, html, spokenLabel]) =>
+    `<button data-choose="${field}" data-value="${escapeHtml(value)}" aria-label="${escapeHtml(spokenLabel)}" aria-pressed="false">${html}</button>`).join("")}</div>`;
+}
+
+const dayWithEnding = (day) => day + ordinalEnding(day);
+const threeLetterMonth = (yearMonth) => monthLabel(yearMonth).slice(0, 3);
 
 function editBillItem(source, index) {
   const settings = loadSettings();
@@ -900,82 +922,184 @@ function editBillItem(source, index) {
   const original = (source === "bill" ? settings.monthly_bills_paid_from_checking : settings.subscriptions_charged_to_cards)[index];
   if (!original) return;
   const refillDays = original.assumed_days_of_month || null;
-  const currentPayer = source === "bill" ? "checking" : original.card;
   const payerKeys = [...(refillDays ? [] : ["checking"]), ...Object.keys(settings.credit_cards)];
-  let payer = currentPayer;
   const startingTab = original.is_expense === false ? "subscriptions" : (EXPENSE_ITEM_NAMES.includes(original.name) || original.is_expense ? "expenses" : "subscriptions");
-  let tab = startingTab;
-  let startMonth = original.first_month || "";
-  const cover = document.createElement("div");
-  cover.className = "date-cover category-picker filter-sheet bill-editor";
-  const values = { name: original.name, amount: original.amount, days: (refillDays || [original.day_of_month]).join(", "), words: (original.charge_text_contains || []).join(", ") };
-  // Exact amounts you already know for a month (an electric bill you got early). Kept for this month and later only.
   const thisMonth = todayText().slice(0, 7);
+  // Exact amounts you already know for a month (an electric bill you got early). Kept for this month and later only.
   const knownAmounts = Object.fromEntries(Object.entries(original.known_amounts || {}).filter(([month]) => month >= thisMonth));
   const knownMonths = [0, 1, 2].map((offset) => new Date(Date.UTC(Number(thisMonth.slice(0, 4)), Number(thisMonth.slice(5, 7)) - 1 + offset, 1)).toISOString().slice(0, 7));
-  let knownMonth = knownMonths.find((month) => knownAmounts[month]) || knownMonths[0];
-  let errorText = "";
-  const draw = () => {
-    cover.innerHTML = `<div class="date-box"><div class="date-question">Edit ${escapeHtml(original.name)}</div>
-      <div class="filter-label">Name</div><input id="edit-bill-name" value="${escapeHtml(values.name)}" autocomplete="off">
-      <div class="filter-label">Amount ($)${refillDays ? ' <span class="small">(each charge)</span>' : ""}</div><input id="edit-bill-amount" inputmode="decimal" value="${values.amount}">
-      <div class="filter-label">${refillDays ? "Days of the month" : "Day of the month"}${refillDays ? ' <span class="small">(like 5, 15, 25)</span>' : ""}</div><input id="edit-bill-days" inputmode="numeric" value="${escapeHtml(values.days)}">
-      ${refillDays ? "" : `<div class="filter-label">Exact amount for a month <span class="small">(when you already know the bill)</span></div>
-      <div class="known-months">${knownMonths.map((month) => `<button class="known-month${month === knownMonth ? " is-on" : ""}" data-known-month="${month}"><b>${monthLabel(month).split(" ")[0]}</b><span>${knownAmounts[month] ? formatMoney(knownAmounts[month]) : "usual"}</span></button>`).join("")}</div>
-      <div class="known-entry"><input id="edit-bill-known" inputmode="decimal" placeholder="Usual ${formatMoney(Number(values.amount) || 0)}" value="${knownAmounts[knownMonth] ?? ""}">${knownAmounts[knownMonth] ? `<button class="known-clear" data-known-clear>Use usual</button>` : ""}</div>
-      <div class="small known-note">Every total, forecast and card plan uses this for ${monthLabel(knownMonth).split(" ")[0]}. Leave it empty to use the usual amount.</div>`}
-      ${refillDays ? "" : `<div class="filter-label">Shows on the bank as <span class="small">(helps find its charge)</span></div><input id="edit-bill-words" value="${escapeHtml(values.words)}" placeholder="${escapeHtml(nameWords(original.name).join(", ") || "words from the charge")}" autocomplete="off">
-      ${nearbyChargesHtml(settings, source, values.days)}`}
-      <div class="filter-label">Paid from</div>
-      <div class="choice-list">${payerKeys.map((key) => `<button class="choice-button${payer === key ? " is-current" : ""}" data-edit-payer="${key}" style="--dot:${payerColor(settings, key)}"><i class="choice-dot"></i><b>${escapeHtml(payerName(settings, key))}</b></button>`).join("")}</div>
-      ${refillDays ? "" : `<div class="filter-label">Starts in <span class="small">(not counted before then)</span></div>
-      <div class="choice-list">${["", ...startMonthChoices(original.first_month)].map((month) => `<button class="choice-button${startMonth === month ? " is-current" : ""}" data-edit-start="${month}"><b>${month ? monthLabel(month).split(" ")[0].slice(0, 3) + " '" + month.slice(2, 4) : "Already started"}</b></button>`).join("")}</div>`}
-      <div class="filter-label">Shows under</div>
-      <div class="choice-list">${[["subscriptions", "Subscriptions"], ["expenses", "Expenses"]].map(([key, title]) => `<button class="choice-button${tab === key ? " is-current" : ""}" data-edit-tab="${key}"><b>${title}</b></button>`).join("")}</div>
-      ${errorText ? `<div class="editor-error">${escapeHtml(errorText)}</div>` : ""}
-      <div class="choice-list filter-actions"><button class="choice-button is-wide is-apply" data-edit-save><b>Save</b></button><button class="choice-button is-wide" data-edit-cancel><b>Cancel</b></button></div></div>`;
+  const edited = {
+    name: original.name, amount: String(original.amount ?? ""), days: refillDays ? [...refillDays] : [original.day_of_month].filter(Boolean),
+    words: (original.charge_text_contains || []).join(", "), payer: source === "bill" ? "checking" : original.card, tab: startingTab,
+    startMonth: original.first_month || "", knownMonth: knownMonths.find((month) => knownAmounts[month]) || knownMonths[0],
   };
-  const readFields = () => {
-    for (const [key, id] of [["name", "edit-bill-name"], ["amount", "edit-bill-amount"], ["days", "edit-bill-days"], ["words", "edit-bill-words"]]) { const input = cover.querySelector("#" + id); if (input) values[key] = input.value; }
-    const knownInput = cover.querySelector("#edit-bill-known");
+  const typedAmount = (text) => parseFloat(String(text).replace(/[$,]/g, ""));
+  const nudgeStep = typedAmount(edited.amount) >= 100 ? 5 : 1;
+  const store = loadTransactionStore();
+  const logo = logoBadgeHtml(original.name, billLogosByName(store, matchBills(settings, store, loadBillMarks(), todayText()))[original.name]);
+
+  const everyDay = Array.from({ length: 31 }, (_, position) => String(position + 1));
+  const daysPanel = `${refillDays ? '<div class="bill-sheet-note">Tap each day it usually refills.</div>' : ""}${billSheetTrack("day", "Day of the month", everyDay.map((day) => [day, day, "The " + dayWithEnding(Number(day))]), refillDays ? "is-days is-many" : "is-days")}`;
+  const payerPanel = billSheetTrack("payer", "Paid from", payerKeys.map((key) => [key, `<i class="bill-sheet-dot" style="--dot:${payerColor(settings, key)}"></i>${escapeHtml(payerName(settings, key))}`, payerName(settings, key)]));
+  const startPanel = `${billSheetTrack("start", "Starts in", [["", "Now", "Already started"], ...startMonthChoices(original.first_month).map((month) => [month, threeLetterMonth(month), monthLabel(month)])])}<div class="bill-sheet-note">Not counted before it starts.</div>`;
+  const knownPanel = `${billSheetTrack("known", "Which month", knownMonths.map((month) => [month, monthLabel(month).split(" ")[0], monthLabel(month)]), "is-segment")}
+    <div class="bill-sheet-entry"><input id="edit-bill-known" inputmode="decimal" enterkeyhint="done" autocomplete="off"><button data-known-clear>Use usual</button></div><div class="bill-sheet-note">Already know the bill? Used for that month only.</div>`;
+  const bankPanel = `<input id="edit-bill-words" autocomplete="off" autocapitalize="none" enterkeyhint="done" aria-label="Shows on the bank as"><div class="bill-sheet-note">Words the bank uses, with commas between.</div><div data-nearby-charges></div>`;
+
+  const cover = document.createElement("div");
+  cover.className = "date-cover category-picker bill-sheet";
+  cover.innerHTML = `<div class="date-box" role="dialog" aria-modal="true" aria-label="Edit ${escapeHtml(original.name)}"><div class="tool-scroll">
+      <div class="bill-sheet-hero">
+        <div class="bill-sheet-badge" aria-hidden="true">${escapeHtml(logoInitial(original.name))}${logo}</div>
+        <label class="bill-sheet-name"><input id="edit-bill-name" aria-label="Name" autocomplete="off" enterkeyhint="done">${PENCIL_SVG}</label>
+        <div class="bill-sheet-amount">
+          <button data-nudge="-1" aria-label="Take off $${nudgeStep}">\u2212</button>
+          <label><span class="bill-sheet-amount-shown" aria-hidden="true"></span><span class="bill-sheet-amount-typing">$<input id="edit-bill-amount" aria-label="Amount in dollars" inputmode="decimal" autocomplete="off" enterkeyhint="done"></span></label>
+          <button data-nudge="1" aria-label="Add $${nudgeStep}">+</button>
+        </div>
+        <div class="bill-sheet-caption"></div>
+        <div class="bill-sheet-line"><button data-open-panel="when" aria-expanded="false"><b data-summary="when"></b>${CHEVRON_SVG}</button><button data-open-panel="payer" aria-expanded="false"><i class="bill-sheet-dot"></i><b data-summary="payer"></b>${CHEVRON_SVG}</button></div>
+        ${billSheetPanel("when", daysPanel)}${billSheetPanel("payer", payerPanel)}
+      </div>
+      <div class="bill-sheet-list">
+        <div class="bill-sheet-item bill-sheet-row is-plain"><span>Shows under</span>${billSheetTrack("tab", "Shows under", [["subscriptions", "Subscriptions", "Subscriptions"], ["expenses", "Expenses", "Expenses"]], "is-segment")}</div>
+        ${refillDays ? "" : billSheetRow("start", "Starts", startPanel) + billSheetRow("known", "One month only", knownPanel) + billSheetRow("bank", "Bank matching", bankPanel)}
+      </div></div>
+    <div class="bill-sheet-actions"><div class="bill-sheet-error" role="alert"></div><button class="bill-sheet-save" data-edit-save>Save</button><button class="bill-sheet-cancel" data-edit-cancel>Cancel</button></div></div>`;
+  const find = (selector) => cover.querySelector(selector);
+  const nameInput = find("#edit-bill-name"), amountInput = find("#edit-bill-amount"), knownInput = find("#edit-bill-known"), wordsInput = find("#edit-bill-words");
+
+  const summaries = () => {
+    const { days, payer, startMonth } = edited;
+    const knownList = Object.keys(knownAmounts).sort();
+    const typedWords = wordsFromText(edited.words), matchWords = typedWords.length ? typedWords : nameWords(edited.name);
+    return {
+      when: !days.length ? "Pick a day" : days.length > 3 ? `${days.length} days a month` : `The ${days.map(dayWithEnding).join(", ")}`,
+      payer: payer === "checking" || settings.credit_cards[payer] ? payerName(settings, payer) : "Pick a card",
+      start: startMonth > thisMonth ? monthLabel(startMonth) : "Already started",
+      known: !knownList.length ? "Usual amount" : knownList.length === 1 ? `${formatMoney(knownAmounts[knownList[0]])} in ${threeLetterMonth(knownList[0])}` : `${knownList.length} months set`,
+      bank: matchWords.length ? `Matches \u201c${matchWords.join(", ")}\u201d` : "Add words",
+    };
+  };
+  const isChosen = (field, value) => ({
+    day: edited.days.includes(Number(value)), payer: edited.payer === value, tab: edited.tab === value, known: edited.knownMonth === value,
+    start: value === (edited.startMonth > thisMonth ? edited.startMonth : ""),
+  })[field];
+  // Only touches what changed, so the small "pop" plays on the changed part alone.
+  const drawInto = (element, html) => { if (element.dataset.drawn !== html) { element.dataset.drawn = html; element.innerHTML = `<span class="bill-sheet-pop">${html}</span>`; } };
+  const slideThumbs = () => {
+    for (const thumb of cover.querySelectorAll(".bill-sheet-thumb")) {
+      const chosen = thumb.parentElement.querySelector(".is-on");
+      thumb.style.opacity = chosen ? "1" : "0";
+      if (chosen) { thumb.style.width = chosen.offsetWidth + "px"; thumb.style.transform = `translateX(${chosen.offsetLeft}px)`; }
+    }
+  };
+  const centerChosen = (track, behavior) => {
+    const chosen = track && track.querySelector(".is-on");
+    if (chosen) track.scrollTo({ left: chosen.offsetLeft - (track.clientWidth - chosen.offsetWidth) / 2, behavior });
+  };
+  const showEdited = () => {
+    cover.style.setProperty("--sheet-accent", payerColor(settings, edited.payer));
+    find(".bill-sheet-line .bill-sheet-dot").style.setProperty("--dot", payerColor(settings, edited.payer));
+    const amount = typedAmount(edited.amount);
+    drawInto(find(".bill-sheet-amount-shown"), amount > 0 ? moneyHtml(amount) : "$0");
+    amountInput.style.width = Math.max(1, edited.amount.length) + "ch";
+    nameInput.size = Math.max(4, edited.name.length);
+    find(".bill-sheet-caption").textContent = refillDays ? `each time, about ${edited.days.length}x a month` : edited.payer === "checking" ? "paid monthly" : "charged monthly";
+    for (const [key, summary] of Object.entries(summaries())) { const place = find(`[data-summary="${key}"]`); if (place) drawInto(place, escapeHtml(summary)); }
+    for (const button of cover.querySelectorAll("[data-choose], [data-pick-charge]")) {
+      const chosen = button.dataset.choose ? isChosen(button.dataset.choose, button.dataset.value) : Boolean(edited.words) && button.dataset.chargeWords === edited.words;
+      button.classList.toggle("is-on", chosen);
+      button.setAttribute("aria-pressed", String(chosen));
+    }
     if (knownInput) {
-      const knownValue = parseFloat(String(knownInput.value).replace(/[$,]/g, ""));
-      if (knownValue > 0) knownAmounts[knownMonth] = Math.round(knownValue * 100) / 100; else delete knownAmounts[knownMonth];
+      const monthName = monthLabel(edited.knownMonth).split(" ")[0];
+      knownInput.placeholder = `Usual ${formatMoney(amount || 0)}`;
+      knownInput.setAttribute("aria-label", `Exact amount for ${monthName}`);
+      find("[data-known-clear]").hidden = !knownAmounts[edited.knownMonth];
+      wordsInput.placeholder = nameWords(edited.name).join(", ") || "words from the charge";
+    }
+    slideThumbs();
+  };
+  const showKnownMonth = () => { if (knownInput) knownInput.value = knownAmounts[edited.knownMonth] ?? ""; };
+  // One part open at a time; tapping the open one closes it.
+  const openPanel = (keyToOpen) => {
+    for (const panel of cover.querySelectorAll(".bill-sheet-panel")) {
+      const key = panel.dataset.panel, isOpen = key === keyToOpen;
+      if (isOpen && key === "bank") { find("[data-nearby-charges]").innerHTML = nearbyChargesHtml(settings, source, edited.days.join(", ")); showEdited(); }
+      panel.classList.toggle("is-open", isOpen);
+      panel.inert = !isOpen;
+      find(`[data-open-panel="${key}"]`).setAttribute("aria-expanded", String(isOpen));
+      if (isOpen) { centerChosen(panel.querySelector(".bill-sheet-track"), "instant"); setTimeout(() => panel.scrollIntoView({ block: "nearest", behavior: "auto" }), 300); }
     }
   };
-  draw();
-  cover.addEventListener("click", (event) => {
-    const payerButton = event.target.closest("[data-edit-payer]");
-    if (payerButton) { readFields(); payer = payerButton.dataset.editPayer; draw(); return; }
-    const startButton = event.target.closest("[data-edit-start]");
-    if (startButton) { readFields(); startMonth = startButton.dataset.editStart; draw(); return; }
-    const tabButton = event.target.closest("[data-edit-tab]");
-    if (tabButton) { readFields(); tab = tabButton.dataset.editTab; draw(); return; }
-    const pickedCharge = event.target.closest("[data-pick-charge]");
-    if (pickedCharge) { readFields(); values.words = autoTellingWords(loadTransactionStore().transactions[pickedCharge.dataset.pickCharge]).join(", "); draw(); showToast("Words filled in. Tap Save."); return; }
-    const knownMonthButton = event.target.closest("[data-known-month]");
-    if (knownMonthButton) { readFields(); knownMonth = knownMonthButton.dataset.knownMonth; draw(); return; }
-    if (event.target.closest("[data-known-clear]")) { readFields(); delete knownAmounts[knownMonth]; draw(); showToast(`${monthLabel(knownMonth).split(" ")[0]} goes back to the usual amount.`); return; }
-    if (event.target.closest("[data-edit-save]")) {
-      readFields();
-      const name = values.name.trim();
-      const amount = parseFloat(String(values.amount).replace(/[$,]/g, ""));
-      const days = String(values.days).split(/[ ,]+/).filter(Boolean).map(Number);
-      const daysOk = days.length > 0 && days.every((day) => Number.isInteger(day) && day >= 1 && day <= 31) && (refillDays ? true : days.length === 1);
-      errorText = !name ? "Give it a name." : !(amount > 0) ? "Amount needs to be more than 0." : !daysOk ? (refillDays ? "Days should be numbers from 1 to 31, like 5, 15, 25." : "Day should be one number from 1 to 31.") : "";
-      if (errorText) { draw(); return; }
-      applyBillEdit(settings, source, index, { name, amount, days, payer, knownAmounts: refillDays ? null : knownAmounts, words: refillDays ? null : wordsFromText(values.words), expenseChoice: tab === startingTab ? undefined : tab === "expenses", firstMonth: refillDays ? undefined : startMonth });
-      saveSettings(settings);
-      cover.remove();
-      showEverything();
-      const knownCount = Object.keys(knownAmounts).length;
-      if (tab !== startingTab) { showToast(`${name} moved to ${tab === "expenses" ? "Expenses" : "Subscriptions"}.`); return; }
-      showToast(knownCount && !refillDays ? `${name} saved, with ${knownCount === 1 ? "a known amount" : knownCount + " known amounts"}.` : `${name} saved.`);
-      return;
+  const choose = (field, value) => {
+    if (field === "day") {
+      const day = Number(value);
+      edited.days = !refillDays ? [day] : edited.days.includes(day) ? edited.days.filter((other) => other !== day) : [...edited.days, day].sort((first, second) => first - second);
+    } else edited[{ payer: "payer", tab: "tab", start: "startMonth", known: "knownMonth" }[field]] = value;
+    if (field === "known") showKnownMonth();
+  };
+  const save = () => {
+    const name = edited.name.trim(), amount = typedAmount(edited.amount), { days, payer, tab } = edited;
+    const daysOk = days.length > 0 && days.every((day) => Number.isInteger(day) && day >= 1 && day <= 31);
+    const errorText = !name ? "Give it a name." : !(amount > 0) ? "Amount needs to be more than 0." : !daysOk ? "Pick a day of the month." : "";
+    find(".bill-sheet-error").textContent = errorText;
+    if (errorText) { if (name && amount > 0) openPanel("when"); return; }
+    applyBillEdit(settings, source, index, { name, amount, days, payer, knownAmounts: refillDays ? null : knownAmounts, words: refillDays ? null : wordsFromText(edited.words), expenseChoice: tab === startingTab ? undefined : tab === "expenses", firstMonth: refillDays ? undefined : edited.startMonth });
+    saveSettings(settings);
+    cover.remove();
+    showEverything();
+    const knownCount = Object.keys(knownAmounts).length;
+    if (tab !== startingTab) { showToast(`${name} moved to ${tab === "expenses" ? "Expenses" : "Subscriptions"}.`); return; }
+    showToast(knownCount && !refillDays ? `${name} saved, with ${knownCount === 1 ? "a known amount" : knownCount + " known amounts"}.` : `${name} saved.`);
+  };
+
+  cover.addEventListener("input", (event) => {
+    if (event.target === nameInput) edited.name = nameInput.value;
+    if (event.target === amountInput) edited.amount = amountInput.value;
+    if (event.target === wordsInput) edited.words = wordsInput.value;
+    if (event.target === knownInput) {
+      const knownValue = typedAmount(knownInput.value);
+      if (knownValue > 0) knownAmounts[edited.knownMonth] = Math.round(knownValue * 100) / 100; else delete knownAmounts[edited.knownMonth];
     }
-    if (event.target.closest("[data-edit-cancel]") || event.target === cover) cover.remove();
+    find(".bill-sheet-error").textContent = "";
+    showEdited();
   });
+  cover.addEventListener("keydown", (event) => { if (event.key === "Enter" && event.target.matches("input")) event.target.blur(); });
+  amountInput.addEventListener("focus", () => amountInput.select());
+  cover.addEventListener("click", (event) => {
+    if (event.target === cover || event.target.closest("[data-edit-cancel]")) { cover.remove(); return; }
+    if (event.target.closest("[data-edit-save]")) { save(); return; }
+    const panelButton = event.target.closest("[data-open-panel]");
+    if (panelButton) { openPanel(panelButton.getAttribute("aria-expanded") === "true" ? null : panelButton.dataset.openPanel); return; }
+    const nudgeButton = event.target.closest("[data-nudge]");
+    const nudgedAmount = nudgeButton && Math.round(((typedAmount(edited.amount) || 0) + Number(nudgeButton.dataset.nudge) * nudgeStep) * 100) / 100;
+    if (nudgedAmount > 0) { edited.amount = String(nudgedAmount); amountInput.value = edited.amount; }
+    const choiceButton = event.target.closest("[data-choose]");
+    if (choiceButton) choose(choiceButton.dataset.choose, choiceButton.dataset.value);
+    const pickedCharge = event.target.closest("[data-pick-charge]");
+    if (pickedCharge) { edited.words = wordsInput.value = pickedCharge.dataset.chargeWords; showToast("Words filled in. Tap Save."); }
+    if (event.target.closest("[data-known-clear]")) {
+      delete knownAmounts[edited.knownMonth];
+      showKnownMonth();
+      showToast(`${monthLabel(edited.knownMonth).split(" ")[0]} goes back to the usual amount.`);
+    }
+    if (!nudgeButton && !choiceButton && !pickedCharge && !event.target.closest("[data-known-clear]")) return;
+    find(".bill-sheet-error").textContent = "";
+    showEdited();
+    if (choiceButton) centerChosen(choiceButton.parentElement, "auto");
+  });
+
+  nameInput.value = edited.name;
+  amountInput.value = edited.amount;
+  if (wordsInput) wordsInput.value = edited.words;
+  showKnownMonth();
   document.body.appendChild(cover);
+  showEdited();
+  cover.offsetWidth; // place the highlights first, then let them glide
+  cover.classList.add("is-ready");
+  new ResizeObserver(slideThumbs).observe(find(".bill-sheet-list")); // turning the phone
 }
 
 // Writes the edit into settings. Keeps the match words so renaming does not break matching, keeps expenses on the Expenses tab,
