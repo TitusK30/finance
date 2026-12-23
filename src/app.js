@@ -655,7 +655,11 @@ function showEverything() {
   const typedPay = expectedPaychecks(loadTransactionStore(), settings, todayText());
   setPaidEarlyDates([...paidEarlyPaydays(loadTransactionStore(), settings, todayText()), ...typedPay.replacedPaydays]);
   const billsUnseenThisMonth = (matchBills(settings, loadTransactionStore(), loadBillMarks(), todayText()).byMonth[todayText().slice(0, 7)] || { unseen: [] }).unseen;
-  setUnpaidBillsDueToday(billsNotYetInBalance(settings, billsUnseenThisMonth.filter((bill) => bill.kind === "bill" && bill.expected <= todayText() && !bill.overdue)));
+  // Bills and closed card statements due today that the bank has not shown as paid: any that checking's drop since yesterday already covers are not taken off again.
+  const cardPaymentsDueToday = Object.values(settings.credit_cards || {}).flatMap((card) => (card.balances_by_statement || []).filter((statement) => !statement.still_accumulating && statement.due_date === todayText() && statement.amount > 0).map((statement) => ({ name: card.display_name + " payment", amount: statement.amount, isCardPayment: true })));
+  const stillOwedToday = billsNotYetInBalance(settings, [...billsUnseenThisMonth.filter((bill) => bill.kind === "bill" && bill.expected <= todayText() && !bill.overdue), ...cardPaymentsDueToday]);
+  setUnpaidBillsDueToday(stillOwedToday.filter((owed) => !owed.isCardPayment));
+  setCardPaymentsAlreadyInBalance(cardPaymentsDueToday.filter((payment) => !stillOwedToday.includes(payment)).map((payment) => payment.name));
   setTypedPaychecks(typedPay.list.filter((entry) => !entry.in_balance)); // one the bank balance already holds must not be added again
   const forecast = buildForecast(settings, MINIMUM_ADVICE_DAYS);
   showStatusLine(settings);

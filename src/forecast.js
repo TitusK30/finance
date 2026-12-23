@@ -77,6 +77,9 @@ function knownAmountFor(item, dateText) {
 
 let unpaidBillsDueToday = [];
 function setUnpaidBillsDueToday(bills) { unpaidBillsDueToday = bills || []; }
+// Card payments due today that checking already paid (its balance fell by that amount, the card has not caught up): labels like "Citi payment".
+let cardPaymentsAlreadyInBalance = [];
+function setCardPaymentsAlreadyInBalance(labels) { cardPaymentsAlreadyInBalance = labels || []; }
 // Paychecks typed in by hand ([{date, amount}]) that are added on their own date.
 let typedPaychecks = [];
 function setTypedPaychecks(paychecks) { typedPaychecks = paychecks || []; }
@@ -139,7 +142,7 @@ function buildForecast(settings, horizonDays, whatIfPurchases = []) {
 
   // Today: a card statement due today that the bank still shows as owed has not left checking yet, so it comes out now.
   const todayBills = unpaidBillsDueToday.map((bill) => ({ label: bill.name, amount: -bill.amount, is_estimate: Boolean(bill.varies), is_on_the_way: true }));
-  const todayEvents = [...todayBills, ...(cardPaymentsByDueDate[startDate] || []).map((cardPayment) => ({ label: cardPayment.label, amount: -cardPayment.amount, card_state: cardPayment.isOpen ? "open" : "closed" }))];
+  const todayEvents = [...todayBills, ...(cardPaymentsByDueDate[startDate] || []).filter((cardPayment) => cardPayment.isOpen || !cardPaymentsAlreadyInBalance.includes(cardPayment.label)).map((cardPayment) => ({ label: cardPayment.label, amount: -cardPayment.amount, card_state: cardPayment.isOpen ? "open" : "closed" }))];
   for (const event of todayEvents) checkingBalance = roundToCents(checkingBalance + event.amount);
   const today = { date: startDate, events: todayEvents, checking_balance: checkingBalance };
 
@@ -213,4 +216,4 @@ function paydaysInMonth(paycheck, yearMonth) {
   return count;
 }
 
-if (typeof module !== "undefined") module.exports = { knownAmountFor, paydaysInMonth, setUnpaidBillsDueToday, setTypedPaychecks, setPaidEarlyDates, buildForecast, cardRoom, balanceOn, dueDateForCharge, isPaydayOn, paychecksPerYear };
+if (typeof module !== "undefined") module.exports = { knownAmountFor, paydaysInMonth, setUnpaidBillsDueToday, setCardPaymentsAlreadyInBalance, setTypedPaychecks, setPaidEarlyDates, buildForecast, cardRoom, balanceOn, dueDateForCharge, isPaydayOn, paychecksPerYear };
