@@ -76,7 +76,7 @@ Classic `<script>` globals, loaded in this order: lock, data-safety, reports, fo
 - **planner-tools.js** (pure math) and **planner-page.js** (tool rows and their sheets, placed by `TOOL_HOMES`; Time off + trip opens from Earnings > Time off).
 - **budget-page.js** (Budget tab and wishlist), **earnings-page.js** (Earnings tab), **calendar-page.js** (Calendar tab).
 - **card-catalog.js** (pure card earning data, the playbook, and `billCardPlan` for the Bills tab's Best card for each bill sheet: bill kinds from names (`billKindsOf`), `billRateOf` with per-card `bill_other` (Apple Card's 1% on bills charged to the card number) and `later` rates that start within 60 days) and **card-playbook-page.js** (the Card playbook tile on Cards).
-- **retirement.js** (pure retirement math) and **retirement-page.js** (Retirement tab).
+- **retirement.js** (pure retirement math) and **retirement-page.js** (Retirement tab, in layers: ring hero, three glance chips that open small sheets (`RETIRE_SHEETS`), then one-at-a-time rows (`retireRowHtml`; icon and color come from `PAGE_BLOCKS.retire.looks`)). What if? works on `retireDraft` in memory; only Keep this plan saves it to `settings.retirement.plan`. Every setting is also a row under Assumptions (`editRetirementDetail`). `retirementPicture(settings)` is always the saved plan. Its CSS is the one marked "Retirement tab" block in style.css.
 - **themes.js** (Dark/Light/Match my phone and Playful/Classic; see Where we left off).
 - **menu-and-pages.js** (side menu editing, `PAGE_BLOCKS` and Customize on every page) and **alerts.js** (pure alert rules) / **alerts-page.js** (bell, inbox, Notification Center).
 - **logos.js**: logo badges (Plaid merchant and bank logos only, letter fallback); see Last built.

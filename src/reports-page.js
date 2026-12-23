@@ -69,26 +69,20 @@ function holdingRowHtml(holding) {
   return `<div class="holding-row"><span class="holding-name">${title}<small>${holding.share}% · ${escapeHtml(holding.account)}</small></span><span class="holding-value">${formatMoney(holding.value)}${gainText}</span></div>`;
 }
 
-// One calm tile: the total first, then what kind of things you own, then the biggest five. Everything else folds away.
+// Inside the What you own row: the total, then what kind of things you own. The list and the accounts fold away.
 function holdingsBlockHtml() {
   const saved = loadHoldings();
   const summary = holdingsSummary(saved.holdings);
-  if (!summary.holdings.length) {
-    return `<div class="tile holdings-tile is-empty"><div class="hero-label">What you own</div><div class="small">${holdingsEmptyReason(saved)}</div></div>`;
-  }
+  if (!summary.holdings.length) return `<p class="retire-plain">${holdingsEmptyReason(saved)}</p>`;
   const bar = summary.kinds.map((kind) => `<i style="flex:${kind.value};background:${kind.color}"></i>`).join("");
   const legend = summary.kinds.map((kind) => `<span><i class="dot" style="background:${kind.color}"></i>${kind.label} ${kind.share}%</span>`).join("");
-  const top = summary.holdings.slice(0, 5).map(holdingRowHtml).join("");
-  const rest = summary.holdings.slice(5);
-  return `<div class="tile holdings-tile">
-    <div class="hero-label">What you own</div>
+  return `<div class="holdings-tile">
     <div class="holdings-total">${moneyHtml(summary.total)}</div>
     <div class="holdings-gain">${monthChangePillHtml(changeThisMonth(loadHoldingsHistory(), todayText()))}${gainPillHtml(summary.gain, summary.gainPercent)}</div>
     ${sparklineHtml(weeklyPoints(loadHoldingsHistory()), "#5aa2ff")}
     <div class="debt-stack holdings-stack">${bar}</div>
     <div class="debt-legend">${legend}</div>
-    <div class="holdings-list">${top}</div>
-    ${rest.length ? `<details class="holdings-more"><summary>All ${summary.holdings.length} holdings</summary>${rest.map(holdingRowHtml).join("")}</details>` : ""}
+    <details class="holdings-more"><summary>Each investment (${summary.holdings.length})</summary>${summary.holdings.map(holdingRowHtml).join("")}</details>
     ${accountsFoldHtml(summary)}
     <div class="small holdings-asof">From your last refresh${saved.as_of ? ` (${saved.as_of})` : ""}. Not financial advice.</div></div>`;
 }
@@ -202,7 +196,7 @@ rothTool.onTap = (event, settings, state, redraw) => typeToolExact(event, state,
   taxLater: { title: "Tax rate in retirement", label: "% tax", min: 0, max: 50 },
 });
 
-// A % of each paycheck when your salary is known (About you on this tab); otherwise a yearly amount to type.
+// A % of each paycheck when your salary is known (Assumptions on this tab); otherwise a yearly amount to type.
 function rothPaycheckAmounts(settings, state) {
   const picture = retirementPicture(settings);
   if (!(picture.salary.amount > 0)) return null;
@@ -212,7 +206,7 @@ function rothPaycheckAmounts(settings, state) {
 function rothContributionControlsHtml(settings, state) {
   if (!rothPaycheckAmounts(settings, state)) {
     return `<div class="tool-section-title">From your paycheck a year</div><div class="add-pay-money roth-yearly"><i>$</i><input type="number" inputmode="decimal" value="${state.yearly}" data-tool-input="yearly"></div>
-      <div class="small tool-note">Add your salary under About you on this tab to use a % of each paycheck instead.</div>`;
+      <div class="small tool-note">Add your salary under Assumptions on this tab to use a % of each paycheck instead.</div>`;
   }
   return `<div class="tool-section-title">Of each paycheck</div>${plannerChips("percent", [[3, "3%"], [6, "6%"], [10, "10%"], [15, "15%"]], state.percent)}${exactToolChipHtml("percent")}
     <div class="mix-slider"><span>1%</span><input type="range" min="1" max="30" step="1" value="${state.percent}" data-tool-input="percent"><span>30%</span></div>`;

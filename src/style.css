@@ -1840,11 +1840,6 @@ html[data-mode="light"] .year-card .year-big { color: hsl(var(--card-hue) 60% 38
 
 .exact-bubble { margin: 0 0 0 6px; padding: 4px 10px; border-radius: 999px; border: 0; background: rgb(var(--ink) / 0.07); color: var(--muted-text); font-size: 12px; font-weight: 600; vertical-align: middle; }
 .tool-chips + .exact-bubble { margin: 8px 0 0; }
-.retire-match { display: flex; align-items: flex-start; gap: 10px; width: 100%; margin: 10px 0 0; padding: 11px 12px; border-radius: 14px; border: 0; text-align: left; background: color-mix(in srgb, #4ade80 9%, transparent); color: var(--main-text); font-size: 13px; line-height: 1.4; }
-.retire-match span { display: grid; gap: 2px; }
-.retire-match em { font-style: normal; font-size: 12px; font-weight: 600; }
-.retire-match.is-empty { background: rgb(var(--ink) / 0.05); color: var(--muted-text); }
-.retire-match.is-empty b { color: var(--accent); }
 
 html[data-style="classic"] { --accent: #3b6fd8; }
 html[data-mode="light"][data-style="classic"] { --accent: #1f4fb8; --page-background: #f4f5f7; }
@@ -1875,70 +1870,173 @@ html[data-style="classic"] #side-menu button.active-tab { box-shadow: inset 3px 
 .theme-note { margin: 12px 4px 0; }
 
 /* ================= Retirement tab ================= */
-#page-retire { --retire-color: #fb923c; padding-top: 6px; }
+/* One answer first (ring), three chips, then rows that open in place. Sheets use .retire-sheet. */
+#page-retire, .retire-sheet { --retire-color: #fb923c; }
+#page-retire { padding-top: 6px; }
 #tab-retire .menu-icon { --menu-color: #fb923c; }
-.retire-setup { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; margin: 0 0 10px; padding: 13px 14px; text-align: left; font-size: 14px; font-weight: 600; color: var(--main-text); background: color-mix(in srgb, var(--retire-color) 14%, var(--tile-background)); border: 1px dashed color-mix(in srgb, var(--retire-color) 55%, transparent); }
-.retire-hero { padding: 18px 16px 14px; display: grid; gap: 6px; background-image: linear-gradient(150deg, color-mix(in srgb, var(--retire-color) 18%, transparent), transparent 62%); border: 1px solid var(--bar-track); box-shadow: none; }
-.retire-eyebrow { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 600; color: var(--muted-text); }
-.retire-badge { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 11px; font-size: 18px; background: color-mix(in srgb, var(--retire-color) 22%, transparent); }
-.retire-live { margin-left: auto; padding: 4px 10px; border-radius: 999px; font-size: 11px; color: var(--muted-text); background: rgb(var(--ink) / 0.06); }
-.retire-live.is-live { color: var(--good); background: color-mix(in srgb, var(--good) 14%, transparent); }
-.retire-hero .huge-number { font-size: 40px; }
-.retire-arrow { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; margin-top: 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted-text); }
-.retire-arrow i { height: 2px; border-radius: 1px; background: linear-gradient(90deg, rgb(var(--ink) / 0.15), var(--retire-color)); position: relative; }
-.retire-arrow i::after { content: ""; position: absolute; right: -2px; top: -4px; border: 5px solid transparent; border-left-color: var(--retire-color); }
-.retire-then { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-.retire-then b { font-size: 28px; color: var(--retire-color); }
-.retire-then em { font-style: normal; font-size: 13px; color: var(--muted-text); text-align: right; }
-.retire-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
-.retire-chart, .retire-plan, .retire-goal, .retire-details { padding: 14px; box-shadow: none; border: 1px solid var(--bar-track); }
-.retire-svg { width: 100%; height: 140px; overflow: visible; }
-.retire-axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted-text); margin: 2px 0 12px; }
-.retire-split { height: 8px; border-radius: 999px; background: color-mix(in srgb, var(--good) 70%, transparent); overflow: hidden; }
-.retire-split i { display: block; height: 100%; background: var(--retire-color); transform-origin: left center; animation: budget-grow 0.6s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
-.retire-legend { display: flex; justify-content: space-between; margin-top: 8px; font-size: 12px; color: var(--muted-text); }
+:is(#page-retire, .retire-sheet) button { font-family: inherit; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+:is(#page-retire, .retire-sheet) :is(button, [role="slider"]):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.retire-icon { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.retire-note { margin-top: 14px; font-size: 12px; line-height: 1.4; color: var(--muted-text); }
+.retire-plain { margin: 0; font-size: 14px; line-height: 1.5; color: var(--muted-text); }
+.retire-plain b { color: var(--main-text); }
+.retire-label { margin: 18px 0 8px; font-size: 13px; color: var(--muted-text); }
+.retire-row-text { flex: 1; display: grid; gap: 3px; min-width: 0; text-align: left; }
+.retire-row-text b { font-size: 16px; font-weight: 600; color: var(--main-text); }
+.retire-row-text em { font-style: normal; font-size: 13px; font-weight: 400; line-height: 1.35; color: var(--muted-text); }
+
+/* The ring: bright = today, soft = your plan, full circle = your target */
+#page-retire .retire-hero { display: grid; justify-items: center; margin: 0 0 10px; padding: 26px 16px 18px; border-radius: 24px; text-align: center; box-shadow: none; background-image: radial-gradient(circle at 50% 0, color-mix(in srgb, var(--retire-color) 13%, transparent), transparent 70%); }
+.retire-ring-box { position: relative; width: min(232px, 72vw); aspect-ratio: 1; }
+.retire-ring { display: block; width: 100%; height: 100%; transform: rotate(-90deg); }
+.retire-ring circle { fill: none; stroke-width: 14; stroke-linecap: round; transition: stroke-dashoffset 1.1s cubic-bezier(0.22, 1, 0.36, 1); }
+.retire-ring .retire-ring-track { stroke: rgb(var(--ink) / 0.07); }
+.retire-ring .retire-ring-plan { stroke: color-mix(in srgb, var(--retire-color) 38%, var(--tile-background)); }
+.retire-ring .retire-ring-today { stroke: var(--retire-color); }
+#page-retire .retire-ring-center { position: absolute; inset: 22px; display: grid; align-content: center; justify-items: center; gap: 4px; margin: 0; padding: 0; border-radius: 50% !important; background: none; color: var(--main-text); font-weight: 400; }
+.retire-ring-label { font-size: 13px; color: var(--muted-text); }
+.retire-balance { font-size: 32px; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.retire-balance.is-long { font-size: 25px; }
+.retire-balance.is-tiny { font-size: 21px; }
+.retire-source { display: inline-flex; align-items: center; gap: 6px; min-height: 22px; font-size: 12px; color: var(--muted-text); }
+.retire-source .retire-icon { width: 13px; height: 13px; }
+.retire-live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--good); }
+.retire-answer { display: grid; justify-items: center; gap: 10px; margin-top: 18px; }
+.retire-answer p { margin: 0; font-size: 17px; line-height: 1.4; text-wrap: balance; }
+.retire-answer p b { font-weight: 700; }
+.retire-pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 13px 6px 10px; border-radius: 999px; font-size: 14px; font-weight: 600; color: var(--main-text); background: color-mix(in srgb, var(--warning) 20%, transparent); }
+.retire-pill.is-good { background: color-mix(in srgb, var(--good) 20%, transparent); }
+.retire-pill .retire-icon { width: 16px; height: 16px; }
+.retire-key { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; font-size: 13px; color: var(--muted-text); }
+.retire-key span { display: inline-flex; align-items: center; gap: 6px; }
+.retire-key i { width: 8px; height: 8px; border-radius: 50%; background: var(--retire-color); }
+.retire-key i.is-goal { background: none; box-shadow: inset 0 0 0 1.5px var(--muted-text); }
+.retire-key i.is-plan { background: color-mix(in srgb, var(--retire-color) 38%, var(--tile-background)); }
+#page-retire .retire-nudge { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 48px; margin: 16px 0 0; padding: 0 14px; border-radius: 14px; background: color-mix(in srgb, var(--retire-color) 14%, transparent); color: var(--main-text); font-size: 14px; font-weight: 600; text-align: left; }
+
+/* First visit */
+.retire-start-art { font-size: 44px; line-height: 1; }
+#page-retire .retire-hero h2 { margin: 10px 0 4px; font-size: 22px; }
+.retire-start-text { margin: 0 0 16px; font-size: 15px; color: var(--muted-text); }
+#page-retire .retire-step { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 62px; margin: 8px 0 0; padding: 8px 14px; border-radius: 16px; background: rgb(var(--ink) / 0.05); color: var(--muted-text); }
+.retire-step-mark { display: grid; place-items: center; flex: none; width: 24px; height: 24px; box-sizing: border-box; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--retire-color) 70%, transparent); }
+.retire-step.is-done .retire-step-mark { border: 0; background: var(--good); color: #0d0e11; }
+.retire-step-mark .retire-icon { width: 15px; height: 15px; }
+
+/* Three numbers worth a glance */
+.retire-glance { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 18px; }
+#page-retire .retire-chip { display: grid; align-content: start; justify-items: start; gap: 3px; min-width: 0; min-height: 84px; margin: 0; padding: 13px 12px; border-radius: 18px; background: var(--tile-background); color: var(--main-text); text-align: left; transition: transform 0.14s ease; }
+.retire-chip span { font-size: 13px; font-weight: 400; color: var(--muted-text); }
+.retire-chip b { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.retire-chip em { font-style: normal; font-size: 12px; font-weight: 400; line-height: 1.25; color: var(--muted-text); }
+#page-retire :is(.retire-chip, .retire-step, .retire-use, .retire-stepper, .retire-keep button):active { transform: scale(0.96); }
+
+/* Rows that open in place */
+.retire-fold { margin-bottom: 8px; border-radius: 20px; background: var(--tile-background); overflow: hidden; overflow: clip; }
+#page-retire .retire-fold-top { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 68px; margin: 0; padding: 12px 14px; border-radius: 20px; background: none; color: var(--muted-text); transition: background 0.2s ease; }
+#page-retire .retire-fold-top:active { background: rgb(var(--ink) / 0.04); }
+.retire-fold-top > .retire-icon { transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1); }
+.retire-fold.is-open .retire-fold-top > .retire-icon { transform: rotate(180deg); }
+.retire-badge { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 13px; font-size: 19px; background: color-mix(in srgb, var(--fold-color) 17%, transparent); }
+.retire-fold-body { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease, visibility 0.32s; }
+.retire-fold.is-open .retire-fold-body { grid-template-rows: 1fr; opacity: 1; visibility: visible; }
+.retire-fold-body > div { min-height: 0; min-width: 0; overflow: hidden; overflow: clip; } /* clip, so the What if? answer can stay in view */
+.retire-fold-inside { padding: 6px 16px 18px; }
+
+/* Choices that belong together share one track */
+.retire-choices { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; padding: 3px; border-radius: 14px; background: rgb(var(--ink) / 0.06); }
+#page-retire .retire-choices button { min-width: 0; min-height: 44px; margin: 0; padding: 4px; border-radius: 11px; background: none; color: var(--muted-text); font-size: 14px; font-weight: 600; line-height: 1.2; }
+#page-retire .retire-choices button.is-on { background: color-mix(in srgb, var(--fold-color) 24%, var(--tile-background)); color: var(--main-text); }
+
+/* Your target */
+#page-retire .retire-target { display: inline-flex; align-items: center; gap: 10px; max-width: 100%; min-height: 48px; margin: 0; padding: 0; background: none; color: var(--muted-text); }
+.retire-target b { font-size: 34px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--main-text); }
+.retire-target b.is-long { font-size: 24px; }
+
+/* Ways to get there, and settings */
+.retire-way { display: flex; align-items: center; gap: 12px; min-height: 62px; padding: 8px 0; box-sizing: border-box; }
+.retire-way + .retire-way { border-top: 1px solid rgb(var(--ink) / 0.07); }
+#page-retire .retire-use { flex: none; min-width: 60px; min-height: 44px; margin: 0; padding: 0 16px; border-radius: 999px; background: color-mix(in srgb, var(--fold-color) 22%, transparent); color: var(--main-text); font-size: 14px; transition: transform 0.14s ease; }
+:is(#page-retire, .retire-sheet) .retire-setting { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 60px; box-sizing: border-box; margin: 0; padding: 8px 0; border-radius: 0; background: none; color: var(--muted-text); font-weight: 400; }
+.retire-setting + .retire-setting { border-top: 1px solid rgb(var(--ink) / 0.07) !important; }
+.retire-setting .retire-icon { width: 16px; height: 16px; }
+.retire-setting.is-fixed { padding-right: 26px !important; }
+.retire-setting-value { flex: none; max-width: 52%; font-size: 15px; font-weight: 600; text-align: right; color: var(--main-text); font-variant-numeric: tabular-nums; }
+
+/* The growth line */
+.retire-scrub-read { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; }
+.retire-scrub-read b { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.retire-scrub-read span { font-size: 14px; color: var(--muted-text); }
+.retire-chart { position: relative; height: 170px; margin: 0 8px; border-radius: 8px; touch-action: pan-y; cursor: ew-resize; -webkit-user-select: none; user-select: none; }
+.retire-chart svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.retire-chart-line { fill: none; stroke: var(--fold-color); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.retire-chart > i { position: absolute; pointer-events: none; }
+.retire-chart-dot { width: 18px; height: 18px; margin: -9px 0 0 -9px; box-sizing: border-box; border-radius: 50%; background: var(--fold-color); border: 3px solid var(--tile-background); box-shadow: 0 0 0 2px var(--fold-color); }
+.retire-chart-stem { bottom: 0; width: 2px; margin-left: -1px; background: color-mix(in srgb, var(--fold-color) 45%, transparent); }
+.retire-chart-goal { left: 0; right: 0; border-top: 1.5px dashed rgb(var(--ink) / 0.3); }
+.retire-chart-goal span { position: absolute; left: 0; bottom: 4px; font-size: 12px; font-style: normal; color: var(--muted-text); }
+.retire-chart-goal.is-high span { bottom: auto; top: 4px; }
+.retire-axis { display: flex; justify-content: space-between; margin: 8px 0 18px; font-size: 12px; color: var(--muted-text); }
+.retire-split { display: flex; height: 10px; border-radius: 999px; background: var(--good); overflow: hidden; }
+.retire-split i { display: block; background: var(--retire-color); box-shadow: 2px 0 0 var(--tile-background); }
+.retire-legend { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-top: 10px; font-size: 13px; color: var(--muted-text); }
+.retire-legend b { color: var(--main-text); }
 .retire-legend i { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; }
-.retire-legend .is-in { background: var(--retire-color); } .retire-legend .is-growth { background: var(--good); }
-.retire-control { padding: 12px 0; border-top: 1px solid rgb(var(--ink) / 0.06); }
-.retire-head + .retire-control { border-top: 0; padding-top: 2px; }
-.retire-control-top { display: flex; justify-content: space-between; align-items: center; font-size: 14px; font-weight: 600; }
-.retire-mode { display: inline-grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 10px; background: rgb(var(--ink) / 0.06); }
-#page-retire .retire-mode button, #page-retire .retire-per button, #page-retire .retire-chips button { margin: 0; padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 600; background: transparent; color: var(--muted-text); border: 0; }
-#page-retire .retire-mode button.is-on { background: var(--tile-background); color: var(--main-text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); }
-#page-retire input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 8px; margin: 16px 0 10px; padding: 0; border: 0; border-radius: 999px; outline: none;
-  background: linear-gradient(90deg, var(--retire-color) var(--fill, 50%), rgb(var(--ink) / 0.1) var(--fill, 50%)); }
-#page-retire input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; border-radius: 50%; background: #fff; border: 4px solid var(--retire-color); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); }
-#page-retire input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 4px solid var(--retire-color); }
-#page-retire input[type="range"]:disabled { opacity: 0.4; }
-.retire-readout { font-size: 13px; color: var(--muted-text); line-height: 1.4; }
-.retire-readout b { color: var(--main-text); }
-.retire-amount { display: flex; align-items: center; gap: 8px; margin: 12px 0 8px; flex-wrap: wrap; }
-.retire-dollar { font-size: 18px; font-weight: 700; color: var(--muted-text); }
-#page-retire .retire-amount input { width: 110px; margin: 0; min-height: 42px; font-size: 18px; font-weight: 700; }
-.retire-per, .retire-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
-#page-retire .retire-per button.is-on, #page-retire .retire-chips button.is-on { background: color-mix(in srgb, var(--retire-color) 20%, transparent); color: var(--main-text); }
-.retire-chips { margin: 10px 0 4px; }
-#page-retire .retire-chips button { border: 1px solid var(--bar-track); }
-.retire-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 8px; }
-.retire-stats > div { display: grid; gap: 2px; padding: 12px 10px; border-radius: 14px; background: var(--tile-background); border: 1px solid var(--bar-track); min-width: 0; }
-.retire-stats span { font-size: 11px; font-weight: 600; color: var(--muted-text); }
-.retire-stats b { font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.retire-stats em { font-style: normal; font-size: 11px; color: var(--muted-text); }
-.retire-goal .retire-head b:last-child { font-size: 20px; color: var(--retire-color); }
-.retire-goal-bar { height: 10px; margin: 12px 0; border-radius: 999px; background: rgb(var(--ink) / 0.08); overflow: hidden; }
-.retire-goal-bar i { display: block; height: 100%; border-radius: inherit; background: var(--warning); transform-origin: left center; animation: budget-grow 0.7s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
-.retire-goal.is-on-track .retire-goal-bar i { background: var(--good); }
-.retire-goal-lines { display: grid; gap: 8px; font-size: 14px; }
-#page-retire .retire-use, #page-retire .retire-link { margin: 0 0 0 6px; padding: 5px 10px; border-radius: 999px; font-size: 12px; background: color-mix(in srgb, var(--retire-color) 22%, transparent); color: var(--main-text); }
-#page-retire .retire-detail { display: grid; grid-template-columns: 1fr auto 14px; align-items: center; gap: 10px; width: 100%; margin: 0; padding: 11px 2px; text-align: left; border-radius: 0; border-top: 1px solid rgb(var(--ink) / 0.06); background: transparent; color: var(--main-text); font-weight: 400; }
-#page-retire .retire-head + .retire-detail { border-top: 0; }
-#page-retire .retire-detail.is-fixed { grid-template-columns: 1fr auto; }
-.retire-detail b { display: block; font-size: 14px; }
-.retire-detail em { font-style: normal; font-size: 11px; color: var(--muted-text); }
-.retire-detail > span:nth-child(2) { font-weight: 600; font-size: 14px; }
-.retire-chevron { color: var(--muted-text); font-size: 20px; }
-.retire-note { margin: 4px 4px 0; }
-html[data-style="classic"] :is(.retire-badge) { width: 10px; height: 10px; border-radius: 50% !important; font-size: 0; background: var(--retire-color); }
+.retire-legend .is-in { background: var(--retire-color); }
+.retire-legend .is-growth { background: var(--good); }
+
+/* What if? */
+.retire-result { position: sticky; top: calc(var(--retire-bar-height, 122px) + 6px); z-index: 2; display: grid; justify-items: center; gap: 4px; padding: 12px; border-radius: 18px; background: color-mix(in srgb, var(--fold-color) 13%, var(--tile-background)); box-shadow: 0 0 0 6px var(--tile-background); text-align: center; transition: top 0.25s ease; }
+body:has(#top-bar.is-tucked) .retire-result { top: calc(env(safe-area-inset-top) + 8px); }
+.retire-result p { margin: 0; font-size: 18px; color: var(--muted-text); }
+.retire-result p b { font-size: 32px; font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--main-text); }
+.retire-result > span { font-size: 14px; color: var(--muted-text); }
+.retire-result > .retire-pill { margin-top: 6px; font-size: 13px; color: var(--main-text); }
+.retire-control { padding: 20px 0 0; }
+.retire-control-top { display: flex; align-items: center; justify-content: space-between; min-height: 44px; font-size: 15px; font-weight: 600; }
+#page-retire .retire-value { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; margin: 0; padding: 0; background: none; color: var(--muted-text); }
+.retire-value b { font-size: 20px; font-weight: 700; color: var(--main-text); font-variant-numeric: tabular-nums; }
+.retire-value .retire-icon { width: 14px; height: 14px; }
+.retire-slide { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 12px; }
+.retire-slide .retire-choices { background: rgb(var(--ink) / 0.06); }
+.retire-slide .retire-choices button { font-size: 12.5px !important; }
+#page-retire .retire-stepper { width: 44px; height: 44px; margin: 0; padding: 0; border-radius: 50% !important; background: rgb(var(--ink) / 0.08); color: var(--main-text); font-size: 22px; font-weight: 400; line-height: 1; transition: transform 0.14s ease; }
+#page-retire :is(.retire-stepper, .retire-value, input):disabled { opacity: 0.4; }
+#page-retire input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; margin: 0; padding: 0; border: 0; outline: none; background: linear-gradient(90deg, var(--fold-color) var(--fill, 50%), rgb(var(--ink) / 0.12) var(--fill, 50%)) center / 100% 8px no-repeat; }
+#page-retire input[type="range"]:focus-visible { outline: 2px solid var(--accent); }
+#page-retire input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; border-radius: 50%; background: #fff; border: 4px solid var(--fold-color); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); }
+#page-retire input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: #fff; border: 4px solid var(--fold-color); }
+.retire-readout { min-height: 18px; margin: 4px 0 0; font-size: 13px; line-height: 1.4; color: var(--muted-text); }
+.retire-readout + .retire-choices { margin-top: 12px; }
+#page-retire .retire-inline { min-height: 44px; margin: 0; padding: 0; background: none; color: var(--accent); font-size: 14px; }
+.retire-keep { position: sticky; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 2; display: grid; grid-template-columns: 1.6fr 1fr; gap: 8px; height: 0; margin-top: 0; border-radius: 18px; background: var(--tile-background); opacity: 0; visibility: hidden; transform: translateY(12px); transition: opacity 0.25s ease, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1); }
+.retire-keep.is-shown { height: 48px; margin-top: 18px; box-shadow: 0 0 0 8px var(--tile-background); opacity: 1; visibility: visible; transform: none; }
+body:has(#page-retire:not([hidden]) .retire-fold.is-open .retire-keep.is-shown) #toast { bottom: calc(76px + env(safe-area-inset-bottom)); } /* never on top of Keep this plan */
+#page-retire .retire-keep button { min-height: 48px; margin: 0; padding: 0 10px; border-radius: 15px; font-size: 15px; transition: transform 0.14s ease; }
+#page-retire .retire-keep-no { background: rgb(var(--ink) / 0.08); color: var(--main-text); }
+
+/* What you own and the tools sit flat inside their row */
+#page-retire .holdings-more summary { display: flex; align-items: center; min-height: 44px; padding: 0; }
+#page-retire .holdings-more + .holdings-more { margin-top: -6px; }
+#page-retire .holdings-gain { flex-wrap: wrap; }
+#page-retire .holding-name :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#page-retire .retire-tools .pto-plan-button { margin: 0; padding: 12px; border: 0; background: rgb(var(--ink) / 0.05); }
+
+/* The small sheets behind the chips */
+.retire-sheet-big { margin-top: 4px; font-size: 38px; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.retire-sheet-big.is-long { font-size: 26px; }
+.retire-sheet-under { margin: 2px 0 18px; font-size: 14px; color: var(--muted-text); }
+.retire-line { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; font-size: 15px; color: var(--muted-text); }
+.retire-line b { flex: none; color: var(--main-text); font-variant-numeric: tabular-nums; }
+.retire-line.is-total { margin-top: 4px; border-top: 1px solid rgb(var(--ink) / 0.09); }
+.retire-legend + .retire-line { margin-top: 16px; }
+
+html[data-style="classic"] #page-retire :is(.retire-hero, .retire-fold, .retire-fold-top, .retire-chip, .retire-result, .retire-choices, .retire-choices button, .retire-use) { border-radius: 6px; }
+html[data-style="classic"] .retire-badge { width: 10px; height: 10px; border-radius: 50%; font-size: 0; background: var(--fold-color); }
+html[data-style="classic"] .retire-start-art { display: none; }
+html[data-mode="light"] .retire-chart-line { stroke: color-mix(in srgb, var(--fold-color) 70%, #000); }
+html[data-mode="light"] .retire-chart-dot { background: color-mix(in srgb, var(--fold-color) 70%, #000); box-shadow: 0 0 0 2px color-mix(in srgb, var(--fold-color) 70%, #000); }
+/* ================= End of Retirement tab ================= */
 #side-menu.is-reordering button { animation: none !important; }
 #transfer-advice .tile { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 /* Every bottom sheet fits under the status bar: padding counts inside the height, so the top is never pushed off screen */
@@ -2707,7 +2805,6 @@ html[data-mode="light"] :is(.bb-warn, .bb-status.is-near) { color: #b7791f; }
 .yd-detail-row > span b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .yd-detail-row .muted { font-size: 12.5px; color: var(--muted-text); }
 .yd-detail-row > b { font-variant-numeric: tabular-nums; }
-[data-retire-block="tools"] { margin-bottom: 10px; }
 
 /* ---- Budget tab round 2 ---- */
 /* One-time budgets (gift, trip) under the regular ones */
@@ -2884,9 +2981,9 @@ html[data-style="classic"] .wl2-badge, html[data-style="classic"] .wl2-add { bor
 #home-blocks > [data-home-block="cards"] { --divider-color: #fb923c; }
 #home-blocks > [data-home-block="calendar"] { --divider-color: #f472b6; }
 
-/* Earnings and Retirement: the same bold section dividers as Home (only between blocks that have content) */
-:is(#earnings-blocks, #page-retire) > [data-page-block]:not(:empty) ~ [data-page-block]:not(:empty) { position: relative; margin-top: 30px; }
-:is(#earnings-blocks, #page-retire) > [data-page-block]:not(:empty) ~ [data-page-block]:not(:empty)::before { content: ""; position: absolute; left: 0; right: 0; top: -16px; height: 2px; border-radius: 2px; background: rgb(var(--ink) / 0.2); }
+/* Earnings: the same bold section dividers as Home (only between blocks that have content) */
+#earnings-blocks > [data-page-block]:not(:empty) ~ [data-page-block]:not(:empty) { position: relative; margin-top: 30px; }
+#earnings-blocks > [data-page-block]:not(:empty) ~ [data-page-block]:not(:empty)::before { content: ""; position: absolute; left: 0; right: 0; top: -16px; height: 2px; border-radius: 2px; background: rgb(var(--ink) / 0.2); }
 
 /* Other tabs: the same bold section dividers (only between sections that have content; the task list stays with its key; Loans uses open space instead) */
 #page-bills > :is(#bills-total, [data-page-block]):not([hidden]):not(:empty) ~ :is(#bills-total, [data-page-block]):not([hidden]):not(:empty),
@@ -2923,36 +3020,6 @@ html[data-style="classic"] .wl2-badge, html[data-style="classic"] .wl2-add { bor
 #page-rewards .add-dashed::before { content: "+"; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font-size: 18px; line-height: 1; color: var(--on-accent); background: var(--accent); }
 #page-rewards .add-dashed:active { transform: scale(0.98); }
 #page-rewards .section-line { margin: 26px 0 8px; }
-
-/* Retirement: roomier, easier to touch and read */
-#page-retire .retire-control { padding: 18px 0; }
-#page-retire .retire-head + .retire-control { padding-top: 4px; }
-#page-retire .retire-control-top { font-size: 15px; }
-#page-retire .exact-bubble { padding: 8px 14px; font-size: 12.5px; }
-#page-retire .retire-mode button, #page-retire .retire-per button, #page-retire .retire-chips button { min-height: 36px; padding: 8px 12px; font-size: 13px; border-radius: 10px; }
-#page-retire .retire-readout { margin-top: 2px; font-size: 13.5px; }
-#page-retire .retire-detail { min-height: 58px; }
-#page-retire .retire-head b { font-size: 16px; }
-#page-retire .retire-match { padding: 13px 14px; border-radius: 16px; }
-#page-retire .retire-match em.is-gain { color: #4ade80; }
-
-/* Retirement target: one big number you tap to type */
-.retire-target { display: grid; gap: 4px; justify-items: start; }
-.retire-target > span:first-child { font-size: 13px; font-weight: 600; color: var(--muted-text); }
-#page-retire .retire-target-number { display: inline-flex; align-items: center; gap: 10px; margin: 0; padding: 4px 0; border: 0; background: none; color: var(--retire-color); font-size: 38px; font-weight: 700; letter-spacing: -0.5px; font-variant-numeric: tabular-nums; }
-#page-retire .retire-target-number i { font-style: normal; font-size: 14px; padding: 6px 9px; border-radius: 999px; color: var(--muted-text); background: rgb(var(--ink) / 0.07); }
-.retire-target-sub { font-size: 13px; color: var(--muted-text); }
-.retire-verdict { font-size: 14px; }
-
-/* How to get there: one row per way */
-.retire-route { padding: 14px; }
-.route-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid rgb(var(--ink) / 0.06); }
-.retire-head + .route-row { border-top: 0; }
-.route-icon { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; font-size: 18px; background: color-mix(in srgb, var(--retire-color) 16%, var(--raised-background)); }
-.route-text { flex: 1; display: grid; gap: 2px; min-width: 0; }
-.route-text b { font-size: 15px; }
-.route-text em { font-style: normal; font-size: 12.5px; color: var(--muted-text); }
-.route-row .retire-use { flex: none; margin: 0; min-height: 34px; padding: 6px 14px; }
 
 /* On-its-way bills on Today and the calmer forecast card */
 .timeline-way { background: rgb(251 191 36 / .14); color: rgb(251 191 36); font-size: 15px; }
