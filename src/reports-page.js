@@ -1,4 +1,4 @@
-// Screens for: investment holdings (Retirement tab), Reports and export (Spending tab), Net worth with your own
+// Screens for: investment holdings (How it's split on the Retirement tab), Reports and export (Spending tab), Net worth with your own
 // assets and debts (tap Net worth on Home), and splitting a charge or giving it a note and tags (hold a charge).
 
 // ---- Holdings, kept on this phone after each refresh ----
@@ -57,159 +57,52 @@ function loadHoldings() {
   try { return JSON.parse(localStorage.getItem(HOLDINGS_KEY)) || { as_of: null, holdings: [] }; } catch (error) { return { as_of: null, holdings: [] }; }
 }
 
-function gainPillHtml(gain, percent) {
-  if (gain === null) return "";
-  const word = gain >= 0 ? "up" : "down";
-  return `<span class="trend-pill ${gain >= 0 ? "is-down" : "is-up"}">${gain >= 0 ? "▲" : "▼"} ${formatMoney(Math.abs(gain))}${percent !== null ? ` (${Math.abs(percent)}%)` : ""} ${word}</span>`;
-}
+// Inside How it's split: the colored bar and up to four kinds. The lists fold away, and show three at a time.
+const SPLIT_KINDS_SHOWN = 4;
+const HOLDINGS_SHOWN_FIRST = 3;
 
-function holdingRowHtml(holding) {
-  const title = holding.ticker ? `<b>${escapeHtml(holding.ticker)}</b> <span>${escapeHtml(holding.name)}</span>` : `<b>${escapeHtml(holding.name)}</b>`;
-  const gainText = holding.gain === null ? "" : `<em class="${holding.gain >= 0 ? "is-gain" : "is-loss"}">${holding.gain >= 0 ? "+" : "−"}${formatMoney(Math.abs(holding.gain))}</em>`;
-  return `<div class="holding-row"><span class="holding-name">${title}<small>${holding.share}% · ${escapeHtml(holding.account)}</small></span><span class="holding-value">${formatMoney(holding.value)}${gainText}</span></div>`;
-}
-
-// Inside the What you own row: the total, then what kind of things you own. The list and the accounts fold away.
 function holdingsBlockHtml() {
   const saved = loadHoldings();
   const summary = holdingsSummary(saved.holdings);
-  if (!summary.holdings.length) return `<p class="retire-plain">${holdingsEmptyReason(saved)}</p>`;
-  const bar = summary.kinds.map((kind) => `<i style="flex:${kind.value};background:${kind.color}"></i>`).join("");
-  const legend = summary.kinds.map((kind) => `<span><i class="dot" style="background:${kind.color}"></i>${kind.label} ${kind.share}%</span>`).join("");
-  return `<div class="holdings-tile">
-    <div class="holdings-total">${moneyHtml(summary.total)}</div>
-    <div class="holdings-gain">${monthChangePillHtml(changeThisMonth(loadHoldingsHistory(), todayText()))}${gainPillHtml(summary.gain, summary.gainPercent)}</div>
-    ${sparklineHtml(weeklyPoints(loadHoldingsHistory()), "#5aa2ff")}
-    <div class="debt-stack holdings-stack">${bar}</div>
-    <div class="debt-legend">${legend}</div>
-    <details class="holdings-more"><summary>Each investment (${summary.holdings.length})</summary>${summary.holdings.map(holdingRowHtml).join("")}</details>
-    ${accountsFoldHtml(summary)}
-    <div class="small holdings-asof">From your last refresh${saved.as_of ? ` (${saved.as_of})` : ""}. Not financial advice.</div></div>`;
+  const title = `<div class="retire-own-title">How it's split</div>`;
+  if (!summary.holdings.length) {
+    const hasReason = saved.relay_is_old || (saved.problems || []).length;
+    return `${title}<p class="retire-plain">${hasReason ? holdingsEmptyReason(saved) : "Link a retirement account to see it here."}</p>${hasReason ? "" : `<button class="retire-link" data-setup-open="linkbank">Link an account</button>`}`;
+  }
+  const kinds = splitKindsShown(summary);
+  const kindShareText = (kind) => { const percent = (kind.value / summary.total) * 100; return percent < 1 ? "under 1%" : `${Math.round(percent)}%`; };
+  const bar = kinds.map((kind) => `<i style="flex:${kind.value / summary.total};background:${kind.color}"></i>`).join("");
+  const legend = kinds.map((kind) => `<span><i style="background:${kind.color}"></i>${kind.label} <b>${kindShareText(kind)}</b></span>`).join("");
+  const accounts = holdingAccountTotals(summary.holdings);
+  return `${title}<div class="debt-stack" aria-hidden="true">${bar}</div><div class="debt-legend">${legend}</div>
+    ${holdingsFoldHtml("Each investment", summary.holdings.map((holding) => [holding.ticker || holding.name, holding.ticker ? holding.name : "", holding.value]))}
+    ${accounts.length > 1 ? holdingsFoldHtml("By account", accounts.map(([name, value]) => [name, "", value])) : ""}`;
 }
 
-// Each linked account (401(k), Roth IRA, brokerage) with its total and share, folded away.
-function accountsFoldHtml(summary) {
-  const byAccount = {};
-  for (const holding of summary.holdings) byAccount[holding.account] = Math.round(((byAccount[holding.account] || 0) + holding.value) * 100) / 100;
-  const accounts = Object.entries(byAccount).sort((first, second) => second[1] - first[1]);
-  if (accounts.length < 2) return "";
-  return `<details class="holdings-more"><summary>By account (${accounts.length})</summary>${accounts.map(([name, value]) => `<div class="holding-row"><span class="holding-name"><b>${escapeHtml(name)}</b><small>${Math.round((value / summary.total) * 100)}% of everything</small></span><span class="holding-value">${formatMoney(value)}</span></div>`).join("")}</details>`;
+// The biggest kinds; the small ones past the limit join into Other.
+function splitKindsShown(summary) {
+  if (summary.kinds.length <= SPLIT_KINDS_SHOWN) return summary.kinds;
+  const biggest = summary.kinds.filter((kind) => kind.label !== "Other").slice(0, SPLIT_KINDS_SHOWN - 1);
+  return [...biggest, { label: "Other", color: "#9ca3af", value: summary.total - biggest.reduce((sum, kind) => sum + kind.value, 0) }];
 }
 
-// ---- Retirement tools: play with your mix, pre-tax or Roth ----
-// A "type it" bubble next to a tool's chips, for an exact number. The tool's onTap passes the tap here.
-function exactToolChipHtml(key) {
-  return `<button class="exact-bubble" data-tool-exact="${key}">&#9998; Type</button>`;
-}
-function typeToolExact(event, state, redraw, rules) {
-  const bubble = event.target.closest("[data-tool-exact]");
-  if (!bubble) return false;
-  const key = bubble.dataset.toolExact;
-  const rule = rules[key];
-  let chosen = null;
-  openSetupItemSheet({
-    title: rule.title, icon: "&#9998;", accent: "#a78bfa", saveLabel: "Use it",
-    fields: [{ id: "value", label: `${rule.label} (${rule.min} to ${rule.max})`, isMoney: true, value: state[key] ?? "" }],
-    save: (values) => {
-      if (!Number.isFinite(values.value) || values.value < rule.min || values.value > rule.max) return `Pick a number from ${rule.min} to ${rule.max}.`;
-      chosen = Math.round(values.value);
-      return "";
-    },
-  }, () => { state[key] = chosen; redraw(); showToast(`${rule.title}: ${chosen}%.`); });
-  return true;
-}
-function retireToolsHtml() {
-  return `<div class="retire-tools">${toolRowHtml(mixTool, loadSettings())}${toolRowHtml(rothTool, loadSettings())}</div>`;
+function holdingAccountTotals(holdings) {
+  const totals = {};
+  for (const holding of holdings) totals[holding.account] = (totals[holding.account] || 0) + holding.value;
+  return Object.entries(totals).sort((first, second) => second[1] - first[1]);
 }
 
+function holdingsFoldHtml(title, rows) {
+  const rowHtml = ([name, detail, value]) => `<div class="holding-row"><span class="holding-name"><b>${escapeHtml(name)}</b>${detail ? `<small>${escapeHtml(detail)}</small>` : ""}</span><span class="holding-value">${retireShort(value)}</span></div>`;
+  const rest = rows.slice(HOLDINGS_SHOWN_FIRST);
+  return `<details class="holdings-more" name="retire-holdings"><summary>${title}</summary>${rows.slice(0, HOLDINGS_SHOWN_FIRST).map(rowHtml).join("")}
+    ${rest.length ? `<details class="holdings-rest"><summary>Show all ${rows.length}</summary>${rest.map(rowHtml).join("")}</details>` : ""}</details>`;
+}
+
+// How much of what you own is stocks (80 until an account is linked). Play with it starts from here.
 function currentStocksPercent() {
   const share = stocksShareOfHoldings(holdingsSummary(loadHoldings().holdings).kinds);
   return share === null ? 80 : share;
-}
-
-const mixTool = {
-  key: "mix", name: "Play with your mix", icon: "&#127898;&#65039;", color: "#a78bfa",
-  blurb: "Slide between growth and safety. See what it could mean by retirement, and what a bad year could cost.",
-  teaser: () => `Now about <b>${currentStocksPercent()}% stocks</b>`,
-  startState: () => ({ stocks: currentStocksPercent(), now: currentStocksPercent() }),
-  controls: (settings, state) => plannerChips("stocks", [[state.now, "Yours now"], [40, "Careful 40"], [60, "Balanced 60"], [80, "Growth 80"], [100, "All in 100"]], state.stocks)
-    + exactToolChipHtml("stocks") + `<div class="mix-slider"><span>Safer</span><input type="range" min="0" max="100" step="5" value="${state.stocks}" data-tool-input="stocks"><span>Growth</span></div>`,
-  result: (settings, state) => {
-    const stocks = Number(state.stocks);
-    const picture = retirementPicture(settings);
-    const chosen = mixOutlook(stocks);
-    const current = mixOutlook(state.now);
-    const project = (returnPercent) => projectRetirement({ balance: picture.balance, yearlyIn: picture.amounts.total, returnPercent, months: picture.months }).final;
-    const chosenFinal = project(chosen.returnPercent);
-    const difference = chosenFinal - project(current.returnPercent);
-    const badYearDrop = Math.round(picture.balance * Math.abs(chosen.badYearPercent) / 100);
-    const summary = holdingsSummary(loadHoldings().holdings);
-    const biggest = summary.holdings[0];
-    const concentration = biggest && biggest.share >= 25 ? `<div class="tool-note">&#9888;&#65039; ${escapeHtml(biggest.ticker || biggest.name)} is ${biggest.share}% of everything. One holding that big moves your whole balance.</div>` : "";
-    return `<div class="tool-hero"><div class="tool-hero-label">${stocks}% growth \u00b7 ${100 - stocks}% safer</div><div class="tool-hero-big">${retireDollars(chosenFinal)} <em>by ${picture.retireAge ? "age " + picture.retireAge : "retirement"}</em></div>
-        ${Math.abs(difference) >= 1 && stocks !== state.now ? `<div class="report-pair"><span>Against your mix now</span><span class="${difference >= 0 ? "is-gain" : "is-loss"}"><b>${difference >= 0 ? "+" : "\u2212"}${retireDollars(Math.abs(difference))}</b></span></div>` : ""}</div>
-      <div class="mix-facts">
-        <div><span>Grows about</span><b>${chosen.returnPercent}% a year</b></div>
-        <div><span>A bad year (like 2008)</span><b class="is-loss">\u2212${chosen.badYearPercent * -1}% \u2248 \u2212${retireDollars(badYearDrop)}</b></div>
-      </div>${concentration}
-      ${picture.amounts.match > 0 ? `<div class="small tool-note">&#127873; Includes the ${retireDollars(picture.amounts.match)} a year work adds.</div>` : ""}
-      <div class="small tool-note">Uses your balance, what you and work put in, and your retirement age from this tab. Stocks are assumed to grow ${MIX_BUCKETS.growth.returnPercent}% a year and bonds and cash ${MIX_BUCKETS.safer.returnPercent}%, from long-run history. Real years swing a lot. Not financial advice.</div>`;
-  },
-};
-
-mixTool.onTap = (event, settings, state, redraw) => typeToolExact(event, state, redraw, { stocks: { title: "Growth share", label: "% in stocks", min: 0, max: 100 } });
-
-const TAX_RATE_CHOICES = [[10, "10%"], [12, "12%"], [22, "22%"], [24, "24%"], [32, "32%"], [35, "35%"]];
-
-const rothTool = {
-  key: "roth", name: "Pre-tax or Roth?", icon: "&#9878;&#65039;", color: "#4ade80",
-  blurb: "The same money out of your paycheck, two ways. Pre-tax skips tax now and pays it later; Roth pays now and is tax-free later.",
-  teaser: () => "Which one leaves you more",
-  startState: (settings) => {
-    const picture = retirementPicture(settings);
-    const startPercent = picture.amounts.percentOfPay || (picture.plan.mode !== "amount" && picture.plan.percent) || 6;
-    return { percent: Math.round(startPercent), yearly: Math.round(picture.amounts.you) || 6000, years: Math.max(1, Math.round(picture.months / 12)) || 30, returnPercent: picture.plan.return_percent || 7, taxNow: 22, taxLater: 12 };
-  },
-  controls: (settings, state) => `<div class="tool-section-title">Your tax rate now</div>${plannerChips("taxNow", TAX_RATE_CHOICES, state.taxNow)}${exactToolChipHtml("taxNow")}
-    <div class="tool-section-title">Your tax rate in retirement (a guess)</div>${plannerChips("taxLater", TAX_RATE_CHOICES, state.taxLater)}${exactToolChipHtml("taxLater")}
-    ${rothContributionControlsHtml(settings, state)}`,
-  result: (settings, state) => {
-    const paycheck = rothPaycheckAmounts(settings, state);
-    const result = pretaxOrRoth({ yearly: paycheck ? paycheck.you : Number(state.yearly) || 0, taxNowPercent: Number(state.taxNow), taxLaterPercent: Number(state.taxLater), years: Number(state.years), returnPercent: Number(state.returnPercent) });
-    const widest = Math.max(result.traditional, result.roth, 1);
-    const bar = (label, amount, color, isWinner) => `<div class="report-row${isWinner ? " is-winner" : ""}"><span>${label}${isWinner ? " <em>more</em>" : ""}</span><b>${retireDollars(amount)}</b><i style="width:${Math.max(3, Math.round((amount / widest) * 100))}%;background:${color}"></i></div>`;
-    const headline = result.winner === "tie" ? "About the same either way" : result.winner === "roth" ? `Roth leaves you about ${retireDollars(result.difference)} more` : `Pre-tax leaves you about ${retireDollars(result.difference)} more`;
-    const paycheckLine = paycheck ? `<div class="report-pair"><span>${state.percent}% \u2248 <b>${retireDollars(paycheck.perCheckYou)}</b> a paycheck</span><span><b>${retireDollars(paycheck.you)}</b> a year</span></div>` : "";
-    const matchLine = paycheck && paycheck.match > 0 ? `<div class="tool-note">&#127873; Your employer adds about <b>${retireDollars(paycheck.match)}</b> a year on top. That always goes in pre-tax, whichever you pick.</div>` : "";
-    return `<div class="tool-hero"><div class="tool-hero-label">After tax, in ${state.years} years</div><div class="tool-hero-big roth-headline">${headline}</div>${paycheckLine}</div>${matchLine}
-      ${bar("Pre-tax (traditional)", result.traditional, "#5aa2ff", result.winner === "traditional")}
-      ${bar("Roth (after-tax)", result.roth, "#4ade80", result.winner === "roth")}
-      ${bar("Half and half", result.half, "#a78bfa", false)}
-      <div class="tool-note">The rule of thumb: <b>lower tax now than later, pick Roth. Higher now, pick pre-tax.</b> Not sure? Half and half spreads the bet. Pre-tax also cuts this year's taxes by about ${retireDollars(result.taxSavedNowEachYear)}.</div>
-      <div class="small tool-note">Grows ${state.returnPercent}% a year for ${state.years} years (from this tab). An employer match always goes in pre-tax. Roth IRAs have income limits; a Roth 401(k) does not. Not tax or financial advice.</div>`;
-  },
-};
-
-rothTool.onTap = (event, settings, state, redraw) => typeToolExact(event, state, redraw, {
-  percent: { title: "Of each paycheck", label: "% of pay", min: 1, max: 100 },
-  taxNow: { title: "Tax rate now", label: "% tax", min: 0, max: 50 },
-  taxLater: { title: "Tax rate in retirement", label: "% tax", min: 0, max: 50 },
-});
-
-// A % of each paycheck when your salary is known (Assumptions on this tab); otherwise a yearly amount to type.
-function rothPaycheckAmounts(settings, state) {
-  const picture = retirementPicture(settings);
-  if (!(picture.salary.amount > 0)) return null;
-  return retirementYearlyAmounts({ salary: picture.salary.amount, checksPerYear: picture.checksPerYear, mode: "percent", percent: Number(state.percent) || 0, matchRate: picture.retirement.match_rate || 0, matchUpTo: picture.retirement.match_up_to || 0 });
-}
-
-function rothContributionControlsHtml(settings, state) {
-  if (!rothPaycheckAmounts(settings, state)) {
-    return `<div class="tool-section-title">From your paycheck a year</div><div class="add-pay-money roth-yearly"><i>$</i><input type="number" inputmode="decimal" value="${state.yearly}" data-tool-input="yearly"></div>
-      <div class="small tool-note">Add your salary under Assumptions on this tab to use a % of each paycheck instead.</div>`;
-  }
-  return `<div class="tool-section-title">Of each paycheck</div>${plannerChips("percent", [[3, "3%"], [6, "6%"], [10, "10%"], [15, "15%"]], state.percent)}${exactToolChipHtml("percent")}
-    <div class="mix-slider"><span>1%</span><input type="range" min="1" max="30" step="1" value="${state.percent}" data-tool-input="percent"><span>30%</span></div>`;
 }
 
 // ---- Year in review: swipe through a few calm cards ----
@@ -454,4 +347,3 @@ document.addEventListener("click", (event) => {
     if (settings) openPlannerToolSheet(netWorthTool, settings);
   }
 });
-TOOLS_OPENED_ELSEWHERE.push(mixTool, rothTool); // opened from rows on the Retirement tab

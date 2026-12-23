@@ -203,8 +203,8 @@ const PAGE_BLOCKS = {
     looks: { goals: ["&#127919;", "#4ade80"], money: ["&#128176;", "#fbbf24"], bydate: ["&#127937;", "#5aa2ff"], setamount: ["&#128184;", "#a78bfa"], canbuy: ["&#128161;", "#5aa2ff"], wishlist: ["&#127873;", "#f472b6"] } },
   hsa: { holder: "page-hsa", names: { balance: "Balance and numbers", projection: "Projected balance", money: "Money coming and going" },
     looks: { balance: ["&#129657;", "#ff6b6b"], projection: ["&#128200;", "#7fe3bb"], money: ["&#128176;", "#fbbf24"] } },
-  retire: { holder: "page-retire", names: { now: "Are you on track?", numbers: "Saving at a glance", goal: "Your target", route: "How to get there", chart: "How it grows", plan: "What if?", holdings: "What you own", tools: "Mix and taxes", details: "Assumptions" },
-    looks: { now: ["&#127749;", "#fb923c"], holdings: ["&#128202;", "#5aa2ff"], tools: ["&#9878;&#65039;", "#f472b6"], chart: ["&#128200;", "#7fe3bb"], plan: ["&#127898;&#65039;", "#a78bfa"], numbers: ["&#128176;", "#4ade80"], goal: ["&#127937;", "#fbbf24"], route: ["&#129517;", "#4ade80"], details: ["&#128100;", "#5aa2ff"] } },
+  retire: { holder: "page-retire", names: { hero: "Saved today", goal: "Your goal", age: "When you retire", split: "How it's split", play: "Play with it", route: "How to get there", chart: "How it grows", settings: "Settings" },
+    looks: { hero: ["&#127749;", "#fb923c"], goal: ["&#127937;", "#fbbf24"], age: ["&#127874;", "#f472b6"], split: ["&#128202;", "#5aa2ff"], play: ["&#127898;&#65039;", "#a78bfa"], route: ["&#129517;", "#4ade80"], chart: ["&#128200;", "#7fe3bb"], settings: ["&#9881;&#65039;", "#94a3b8"] } },
 };
 
 function pageLayoutOf(settings, pageKey) {

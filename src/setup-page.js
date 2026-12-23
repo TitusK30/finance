@@ -775,7 +775,7 @@ document.addEventListener("click", (event) => {
 // (tap-to-pick buttons instead of a box), columns (chips per row), options: [[value, name]] (a picker), showIf(values).
 function openSetupItemSheet(editor, afterSave) {
   const cover = document.createElement("div");
-  cover.className = "date-cover category-picker filter-sheet bill-editor";
+  cover.className = `date-cover category-picker filter-sheet bill-editor ${editor.className || ""}`;
   const typedValues = Object.fromEntries(editor.fields.map((field) => [field.id, field.value ?? ""]));
   let errorText = "";
   const isShown = (field) => !field.showIf || field.showIf(typedValues);

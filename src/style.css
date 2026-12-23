@@ -1665,12 +1665,8 @@ html[data-mode="light"] #toast { box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18), 
 
 /* Classic: a plain business look. Same layout and buttons; system business font, squarer corners, flatter, calmer. */
 /* ---- Holdings (Retirement), Reports and export, Net worth, charge notes and splits ---- */
-.holdings-tile { display: flex; flex-direction: column; gap: 10px; --tile-accent: #5aa2ff; }
-.holdings-tile.is-empty { gap: 6px; }
-.holdings-total { font-size: 30px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .holdings-gain { display: flex; align-items: center; gap: 8px; min-height: 22px; }
-.holdings-stack { height: 10px; margin-top: 2px; }
-.holdings-list, .holdings-more { display: flex; flex-direction: column; }
+.holdings-more { display: flex; flex-direction: column; }
 .holding-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 11px 0; border-top: 1px solid rgb(var(--ink) / 0.06); }
 .holding-name { display: flex; flex-direction: column; min-width: 0; }
 .holding-name b { font-size: 15px; }
@@ -1682,7 +1678,6 @@ html[data-mode="light"] #toast { box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18), 
 .is-loss { color: var(--bad); }
 .holdings-more summary { list-style: none; cursor: pointer; padding: 10px 0 2px; color: var(--accent); font-weight: 600; font-size: 14px; }
 .holdings-more summary::-webkit-details-marker { display: none; }
-.holdings-asof { opacity: 0.8; }
 
 .tool-section-title { margin: 18px 2px 8px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted-text); }
 .tool-section-title .small { text-transform: none; letter-spacing: 0; font-weight: 500; }
@@ -1718,18 +1713,8 @@ html[data-mode="light"] #toast { box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18), 
 @keyframes report-rise { from { transform: scaleY(0); } }
 .sparkline { display: block; width: 100%; height: 34px; margin: 2px 0; opacity: 0.9; }
 .refund-note { padding: 8px 2px 2px; }
-.retire-tools { display: flex; flex-direction: column; gap: 8px; }
-.mix-slider { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 12px; color: var(--muted-text); }
-.mix-slider input { flex: 1; accent-color: var(--tool-color); }
-.mix-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
-.mix-facts div { display: flex; flex-direction: column; gap: 2px; padding: 12px; border-radius: 14px; background: rgb(var(--ink) / 0.04); }
-.mix-facts span { font-size: 12px; color: var(--muted-text); }
-.mix-facts b { font-variant-numeric: tabular-nums; }
 .tool-note { font-size: 13px; }
 .tool-sheet .tool-note { margin-top: 12px; line-height: 1.45; }
-.roth-yearly { max-width: 200px; }
-.roth-headline { font-size: 20px; }
-.report-row.is-winner span em { color: var(--good); font-weight: 600; }
 
 .year-review .date-box { padding-bottom: 16px; }
 .year-cards { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; scrollbar-width: none; margin: 4px -16px 0; overscroll-behavior-x: contain; }
@@ -1792,8 +1777,6 @@ html[data-mode="light"] .year-card .year-big { color: hsl(var(--card-hue) 60% 38
 :is(#page-todo, #home-month-calendar) .todo-done.todo-row { opacity: 0.55; }
 :is(#page-todo, #home-month-calendar) .todo-done-list .todo-tile { opacity: 1; }
 
-.exact-bubble { margin: 0 0 0 6px; padding: 4px 10px; border-radius: 999px; border: 0; background: rgb(var(--ink) / 0.07); color: var(--muted-text); font-size: 12px; font-weight: 600; vertical-align: middle; }
-.tool-chips + .exact-bubble { margin: 8px 0 0; }
 
 html[data-style="classic"] { --accent: #3b6fd8; }
 html[data-mode="light"][data-style="classic"] { --accent: #1f4fb8; --page-background: #f4f5f7; }
@@ -1824,98 +1807,94 @@ html[data-style="classic"] #side-menu button.active-tab { box-shadow: inset 3px 
 .theme-note { margin: 12px 4px 0; }
 
 /* ================= Retirement tab ================= */
-/* One answer first (ring), three chips, then rows that open in place. Sheets use .retire-sheet. */
+/* Five calm cards (goal and age share a line), two rows that open in place, one quiet Settings row. Sheets use .retire-sheet. */
 #page-retire, .retire-sheet { --retire-color: #fb923c; }
-#page-retire { padding-top: 6px; }
+#page-retire:not([hidden]) { display: flex; flex-wrap: wrap; gap: 10px; padding-top: 6px; }
+#page-retire > * { flex: 1 0 100%; min-width: 0; }
+#page-retire > :is([data-page-block="goal"], [data-page-block="age"]) { flex: 1 1 calc(50% - 5px); }
+#page-retire > :is(:empty, [hidden]) { display: none; }
+#page-retire > .page-customize { margin-top: 6px; }
 #tab-retire .menu-icon { --menu-color: #fb923c; }
 :is(#page-retire, .retire-sheet) button { font-family: inherit; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 :is(#page-retire, .retire-sheet) :is(button, [role="slider"]):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .retire-icon { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.retire-note { margin-top: 14px; font-size: 12px; line-height: 1.4; color: var(--muted-text); }
-.retire-plain { margin: 0; font-size: 14px; line-height: 1.5; color: var(--muted-text); }
-.retire-plain b { color: var(--main-text); }
-.retire-label { margin: 18px 0 8px; font-size: 13px; color: var(--muted-text); }
+.retire-note { font-size: 12px; line-height: 1.4; text-align: center; color: var(--muted-text); }
+.retire-plain { margin: 0; font-size: 15px; line-height: 1.45; color: var(--muted-text); }
 .retire-row-text { flex: 1; display: grid; gap: 3px; min-width: 0; text-align: left; }
 .retire-row-text b { font-size: 16px; font-weight: 600; color: var(--main-text); }
 .retire-row-text em { font-style: normal; font-size: 13px; font-weight: 400; line-height: 1.35; color: var(--muted-text); }
+.retire-card { box-sizing: border-box; border-radius: 20px; background: var(--tile-background); color: var(--main-text); }
 
-/* The ring: bright = today, soft = your plan, full circle = your target */
-#page-retire .retire-hero { display: grid; justify-items: center; margin: 0 0 10px; padding: 26px 16px 18px; border-radius: 24px; text-align: center; box-shadow: none; background-image: radial-gradient(circle at 50% 0, color-mix(in srgb, var(--retire-color) 13%, transparent), transparent 70%); }
-.retire-ring-box { position: relative; width: min(232px, 72vw); aspect-ratio: 1; }
+/* The ring fills toward your goal */
+#page-retire .retire-hero { display: grid; justify-items: center; margin: 0; padding: 22px 16px 16px; border-radius: 24px; text-align: center; box-shadow: none; background-image: radial-gradient(circle at 50% 0, color-mix(in srgb, var(--retire-color) 13%, transparent), transparent 70%); }
+.retire-ring-box { position: relative; width: min(220px, 68vw); aspect-ratio: 1; }
 .retire-ring { display: block; width: 100%; height: 100%; transform: rotate(-90deg); }
 .retire-ring circle { fill: none; stroke-width: 14; stroke-linecap: round; transition: stroke-dashoffset 1.1s cubic-bezier(0.22, 1, 0.36, 1); }
 .retire-ring .retire-ring-track { stroke: rgb(var(--ink) / 0.07); }
-.retire-ring .retire-ring-plan { stroke: color-mix(in srgb, var(--retire-color) 38%, var(--tile-background)); }
 .retire-ring .retire-ring-today { stroke: var(--retire-color); }
 #page-retire .retire-ring-center { position: absolute; inset: 22px; display: grid; align-content: center; justify-items: center; gap: 4px; margin: 0; padding: 0; border-radius: 50% !important; background: none; color: var(--main-text); font-weight: 400; }
 .retire-ring-label { font-size: 13px; color: var(--muted-text); }
 .retire-balance { font-size: 32px; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .retire-balance.is-long { font-size: 25px; }
 .retire-balance.is-tiny { font-size: 21px; }
+.retire-balance.is-huge { font-size: 17px; }
 .retire-source { display: inline-flex; align-items: center; gap: 6px; min-height: 22px; font-size: 12px; color: var(--muted-text); }
 .retire-source .retire-icon { width: 13px; height: 13px; }
 .retire-live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--good); }
-.retire-answer { display: grid; justify-items: center; gap: 10px; margin-top: 18px; }
-.retire-answer p { margin: 0; font-size: 17px; line-height: 1.4; text-wrap: balance; }
-.retire-answer p b { font-weight: 700; }
-.retire-pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 13px 6px 10px; border-radius: 999px; font-size: 14px; font-weight: 600; color: var(--main-text); background: color-mix(in srgb, var(--warning) 20%, transparent); }
-.retire-pill.is-good { background: color-mix(in srgb, var(--good) 20%, transparent); }
-.retire-pill .retire-icon { width: 16px; height: 16px; }
-.retire-key { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; font-size: 13px; color: var(--muted-text); }
-.retire-key span { display: inline-flex; align-items: center; gap: 6px; }
-.retire-key i { width: 8px; height: 8px; border-radius: 50%; background: var(--retire-color); }
-.retire-key i.is-goal { background: none; box-shadow: inset 0 0 0 1.5px var(--muted-text); }
-.retire-key i.is-plan { background: color-mix(in srgb, var(--retire-color) 38%, var(--tile-background)); }
-#page-retire .retire-nudge { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 48px; margin: 16px 0 0; padding: 0 14px; border-radius: 14px; background: color-mix(in srgb, var(--retire-color) 14%, transparent); color: var(--main-text); font-size: 14px; font-weight: 600; text-align: left; }
+.retire-answer { margin: 14px 0 4px; font-size: 16px; line-height: 1.4; color: var(--muted-text); text-wrap: balance; }
+.retire-answer span { display: inline-block; }
+.retire-answer b { font-weight: 700; color: var(--main-text); }
 
 /* First visit */
 .retire-start-art { font-size: 44px; line-height: 1; }
-#page-retire .retire-hero h2 { margin: 10px 0 4px; font-size: 22px; }
-.retire-start-text { margin: 0 0 16px; font-size: 15px; color: var(--muted-text); }
+#page-retire .retire-hero h2 { margin: 10px 0 10px; font-size: 22px; }
 #page-retire .retire-step { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 62px; margin: 8px 0 0; padding: 8px 14px; border-radius: 16px; background: rgb(var(--ink) / 0.05); color: var(--muted-text); }
 .retire-step-mark { display: grid; place-items: center; flex: none; width: 24px; height: 24px; box-sizing: border-box; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--retire-color) 70%, transparent); }
 .retire-step.is-done .retire-step-mark { border: 0; background: var(--good); color: #0d0e11; }
 .retire-step-mark .retire-icon { width: 15px; height: 15px; }
 
-/* Three numbers worth a glance */
-.retire-glance { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 18px; }
-#page-retire .retire-chip { display: grid; align-content: start; justify-items: start; gap: 3px; min-width: 0; min-height: 84px; margin: 0; padding: 13px 12px; border-radius: 18px; background: var(--tile-background); color: var(--main-text); text-align: left; transition: transform 0.14s ease; }
-.retire-chip span { font-size: 13px; font-weight: 400; color: var(--muted-text); }
-.retire-chip b { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.retire-chip em { font-style: normal; font-size: 12px; font-weight: 400; line-height: 1.25; color: var(--muted-text); }
-#page-retire :is(.retire-chip, .retire-step, .retire-use, .retire-stepper, .retire-keep button):active { transform: scale(0.96); }
+/* Your goal, and when you retire */
+#page-retire .retire-fact { display: grid; gap: 6px; width: 100%; min-height: 80px; margin: 0; padding: 14px 16px; text-align: left; }
+.retire-fact span { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 400; color: var(--muted-text); }
+.retire-fact .retire-icon { width: 14px; height: 14px; opacity: 0.7; }
+.retire-fact b { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+#page-retire :is(.retire-fact, .retire-step, .retire-use, .retire-play):active { transform: scale(0.98); }
 
-/* Rows that open in place */
-.retire-fold { margin-bottom: 8px; border-radius: 20px; background: var(--tile-background); overflow: hidden; overflow: clip; }
-#page-retire .retire-fold-top { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 68px; margin: 0; padding: 12px 14px; border-radius: 20px; background: none; color: var(--muted-text); transition: background 0.2s ease; }
+/* How it's split */
+.retire-own { padding: 16px 16px 8px; }
+.retire-own-title { margin-bottom: 12px; font-size: 16px; font-weight: 600; }
+.retire-own .debt-stack { height: 12px; margin: 0 0 12px; }
+.retire-own .debt-legend { gap: 8px 16px; margin-bottom: 8px; font-size: 13px; }
+.retire-own .holdings-more summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0; font-size: 14px; font-weight: 500; color: var(--muted-text); }
+.retire-own .holdings-more > summary::after { content: ""; width: 7px; height: 7px; margin: -4px 5px 0 0; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform 0.2s ease; }
+.retire-own .holdings-more[open] > summary::after { margin-top: 4px; transform: rotate(-135deg); }
+.retire-own .holdings-more + .holdings-more { border-top: 1px solid rgb(var(--ink) / 0.07); }
+.retire-own .holding-row { min-height: 52px; box-sizing: border-box; padding: 6px 0; }
+.retire-own .holding-name :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.retire-own .holding-name b { font-weight: 600; }
+.retire-own .holdings-rest > summary { justify-content: center; }
+.retire-own .holdings-rest[open] > summary { display: none; }
+#page-retire .retire-link { min-height: 44px; margin: 0; padding: 0; background: none; color: var(--accent); font-size: 15px; font-weight: 600; }
+
+/* Play with it, and the rows that open in place */
+#page-retire :is(.retire-play, .retire-fold-top) { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 66px; margin: 0; padding: 12px 14px; border-radius: 20px; color: var(--muted-text); }
+#page-retire .retire-play { background: color-mix(in srgb, var(--fold-color) 16%, var(--tile-background)); }
+.retire-fold { overflow: hidden; overflow: clip; }
+#page-retire .retire-fold-top { background: none; }
 #page-retire .retire-fold-top:active { background: rgb(var(--ink) / 0.04); }
 .retire-fold-top > .retire-icon { transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1); }
 .retire-fold.is-open .retire-fold-top > .retire-icon { transform: rotate(180deg); }
 .retire-badge { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 13px; font-size: 19px; background: color-mix(in srgb, var(--fold-color) 17%, transparent); }
 .retire-fold-body { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease, visibility 0.32s; }
 .retire-fold.is-open .retire-fold-body { grid-template-rows: 1fr; opacity: 1; visibility: visible; }
-.retire-fold-body > div { min-height: 0; min-width: 0; overflow: hidden; overflow: clip; } /* clip, so the What if? answer can stay in view */
+.retire-fold-body > div { min-height: 0; min-width: 0; overflow: hidden; }
 .retire-fold-inside { padding: 6px 16px 18px; }
-
-/* Choices that belong together share one track */
-.retire-choices { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; padding: 3px; border-radius: 14px; background: rgb(var(--ink) / 0.06); }
-#page-retire .retire-choices button { min-width: 0; min-height: 44px; margin: 0; padding: 4px; border-radius: 11px; background: none; color: var(--muted-text); font-size: 14px; font-weight: 600; line-height: 1.2; }
-#page-retire .retire-choices button.is-on { background: color-mix(in srgb, var(--fold-color) 24%, var(--tile-background)); color: var(--main-text); }
-
-/* Your target */
-#page-retire .retire-target { display: inline-flex; align-items: center; gap: 10px; max-width: 100%; min-height: 48px; margin: 0; padding: 0; background: none; color: var(--muted-text); }
-.retire-target b { font-size: 34px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--main-text); }
-.retire-target b.is-long { font-size: 24px; }
-
-/* Ways to get there, and settings */
-.retire-way { display: flex; align-items: center; gap: 12px; min-height: 62px; padding: 8px 0; box-sizing: border-box; }
+.retire-way { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 62px; }
+.retire-way b { font-size: 16px; font-weight: 600; }
 .retire-way + .retire-way { border-top: 1px solid rgb(var(--ink) / 0.07); }
 #page-retire .retire-use { flex: none; min-width: 60px; min-height: 44px; margin: 0; padding: 0 16px; border-radius: 999px; background: color-mix(in srgb, var(--fold-color) 22%, transparent); color: var(--main-text); font-size: 14px; transition: transform 0.14s ease; }
-:is(#page-retire, .retire-sheet) .retire-setting { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 60px; box-sizing: border-box; margin: 0; padding: 8px 0; border-radius: 0; background: none; color: var(--muted-text); font-weight: 400; }
-.retire-setting + .retire-setting { border-top: 1px solid rgb(var(--ink) / 0.07) !important; }
-.retire-setting .retire-icon { width: 16px; height: 16px; }
-.retire-setting.is-fixed { padding-right: 26px !important; }
-.retire-setting-value { flex: none; max-width: 52%; font-size: 15px; font-weight: 600; text-align: right; color: var(--main-text); font-variant-numeric: tabular-nums; }
+#page-retire .retire-settings-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; margin: 0; padding: 0 16px; background: none; color: var(--muted-text); font-size: 15px; font-weight: 500; }
+.retire-settings-row span { flex: 1; text-align: left; }
 
 /* The growth line */
 .retire-scrub-read { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; }
@@ -1930,62 +1909,51 @@ html[data-style="classic"] #side-menu button.active-tab { box-shadow: inset 3px 
 .retire-chart-goal { left: 0; right: 0; border-top: 1.5px dashed rgb(var(--ink) / 0.3); }
 .retire-chart-goal span { position: absolute; left: 0; bottom: 4px; font-size: 12px; font-style: normal; color: var(--muted-text); }
 .retire-chart-goal.is-high span { bottom: auto; top: 4px; }
-.retire-axis { display: flex; justify-content: space-between; margin: 8px 0 18px; font-size: 12px; color: var(--muted-text); }
-.retire-split { display: flex; height: 10px; border-radius: 999px; background: var(--good); overflow: hidden; }
-.retire-split i { display: block; background: var(--retire-color); box-shadow: 2px 0 0 var(--tile-background); }
-.retire-legend { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-top: 10px; font-size: 13px; color: var(--muted-text); }
-.retire-legend b { color: var(--main-text); }
-.retire-legend i { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; }
-.retire-legend .is-in { background: var(--retire-color); }
-.retire-legend .is-growth { background: var(--good); }
+.retire-caption { margin: 14px 0 0; font-size: 13px; text-align: center; color: var(--muted-text); }
 
-/* What if? */
-.retire-result { position: sticky; top: calc(var(--retire-bar-height, 122px) + 6px); z-index: 2; display: grid; justify-items: center; gap: 4px; padding: 12px; border-radius: 18px; background: color-mix(in srgb, var(--fold-color) 13%, var(--tile-background)); box-shadow: 0 0 0 6px var(--tile-background); text-align: center; transition: top 0.25s ease; }
-body:has(#top-bar.is-tucked) .retire-result { top: calc(env(safe-area-inset-top) + 8px); }
-.retire-result p { margin: 0; font-size: 18px; color: var(--muted-text); }
-.retire-result p b { font-size: 32px; font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--main-text); }
-.retire-result > span { font-size: 14px; color: var(--muted-text); }
-.retire-result > .retire-pill { margin-top: 6px; font-size: 13px; color: var(--main-text); }
-.retire-control { padding: 20px 0 0; }
-.retire-control-top { display: flex; align-items: center; justify-content: space-between; min-height: 44px; font-size: 15px; font-weight: 600; }
-#page-retire .retire-value { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; margin: 0; padding: 0; background: none; color: var(--muted-text); }
-.retire-value b { font-size: 20px; font-weight: 700; color: var(--main-text); font-variant-numeric: tabular-nums; }
-.retire-value .retire-icon { width: 14px; height: 14px; }
-.retire-slide { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 12px; }
-.retire-slide .retire-choices { background: rgb(var(--ink) / 0.06); }
-.retire-slide .retire-choices button { font-size: 12.5px !important; }
-#page-retire .retire-stepper { width: 44px; height: 44px; margin: 0; padding: 0; border-radius: 50% !important; background: rgb(var(--ink) / 0.08); color: var(--main-text); font-size: 22px; font-weight: 400; line-height: 1; transition: transform 0.14s ease; }
-#page-retire :is(.retire-stepper, .retire-value, input):disabled { opacity: 0.4; }
-#page-retire input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; margin: 0; padding: 0; border: 0; outline: none; background: linear-gradient(90deg, var(--fold-color) var(--fill, 50%), rgb(var(--ink) / 0.12) var(--fill, 50%)) center / 100% 8px no-repeat; }
-#page-retire input[type="range"]:focus-visible { outline: 2px solid var(--accent); }
-#page-retire input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; border-radius: 50%; background: #fff; border: 4px solid var(--fold-color); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); }
-#page-retire input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: #fff; border: 4px solid var(--fold-color); }
-.retire-readout { min-height: 18px; margin: 4px 0 0; font-size: 13px; line-height: 1.4; color: var(--muted-text); }
-.retire-readout + .retire-choices { margin-top: 12px; }
-#page-retire .retire-inline { min-height: 44px; margin: 0; padding: 0; background: none; color: var(--accent); font-size: 14px; }
-.retire-keep { position: sticky; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 2; display: grid; grid-template-columns: 1.6fr 1fr; gap: 8px; height: 0; margin-top: 0; border-radius: 18px; background: var(--tile-background); opacity: 0; visibility: hidden; transform: translateY(12px); transition: opacity 0.25s ease, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1); }
-.retire-keep.is-shown { height: 48px; margin-top: 18px; box-shadow: 0 0 0 8px var(--tile-background); opacity: 1; visibility: visible; transform: none; }
-body:has(#page-retire:not([hidden]) .retire-fold.is-open .retire-keep.is-shown) #toast { bottom: calc(76px + env(safe-area-inset-bottom)); } /* never on top of Keep this plan */
-#page-retire .retire-keep button { min-height: 48px; margin: 0; padding: 0 10px; border-radius: 15px; font-size: 15px; transition: transform 0.14s ease; }
-#page-retire .retire-keep-no { background: rgb(var(--ink) / 0.08); color: var(--main-text); }
+/* The sheets: Play with it and Settings */
+.retire-sheet { --fold-color: #a78bfa; }
+.retire-sheet-title { margin-bottom: 14px; font-size: 19px; font-weight: 700; text-align: center; }
+.retire-result { display: grid; justify-items: center; padding: 8px 0 14px; }
+.retire-result b { font-size: 48px; font-weight: 700; line-height: 1.1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.retire-result span { font-size: 16px; color: var(--muted-text); }
+.retire-result em { display: inline-flex; align-items: center; gap: 6px; min-height: 22px; margin-top: 10px; font-style: normal; font-size: 14px; color: var(--muted-text); }
+.retire-result em .retire-icon { width: 16px; height: 16px; color: var(--good); }
+.retire-control { padding-top: 12px; }
+.retire-control-top { display: flex; align-items: center; justify-content: space-between; min-height: 44px; font-size: 15px; color: var(--muted-text); }
+.retire-sheet .retire-value { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; padding: 0; background: none; color: var(--muted-text); font-size: 16px; }
+.retire-sheet .retire-value.is-link { color: var(--accent); }
+.retire-value b { font-size: 18px; font-weight: 700; color: var(--main-text); font-variant-numeric: tabular-nums; }
+.retire-value .retire-icon { width: 14px; height: 14px; opacity: 0.7; }
+.retire-sheet input[type="range"] { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 44px; margin: 0; padding: 0; border: 0; outline: none; background: none; --track: linear-gradient(90deg, var(--fold-color) var(--fill, 50%), rgb(var(--ink) / 0.12) var(--fill, 50%)); }
+.retire-sheet input[type="range"]:focus-visible { outline: 2px solid var(--accent); }
+.retire-sheet input[type="range"]::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: var(--track); }
+.retire-sheet input[type="range"]::-moz-range-track { height: 8px; border-radius: 4px; background: var(--track); }
+.retire-sheet input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; margin-top: -10px; border-radius: 50%; background: #fff; border: 4px solid var(--fold-color); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); }
+.retire-sheet input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: #fff; border: 4px solid var(--fold-color); }
+.retire-actions { display: flex; gap: 8px; margin: 20px 0 12px; }
+.retire-sheet .retire-actions button:not([hidden]) { flex: 1; min-height: 50px; margin: 0; padding: 0 10px; border-radius: 16px; background: rgb(var(--ink) / 0.08); color: var(--main-text); font-size: 16px; font-weight: 600; }
+.retire-actions button[hidden] { display: none; }
+.retire-sheet .retire-actions button.is-main { flex: 1.5; background: var(--accent); color: #fff; }
+.retire-choices { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; padding: 3px; border-radius: 14px; background: rgb(var(--ink) / 0.06); }
+.retire-sheet .retire-choices button { min-width: 0; min-height: 44px; margin: 0; padding: 4px; border-radius: 11px; background: none; color: var(--muted-text); font-size: 15px; font-weight: 600; }
+.retire-sheet .retire-choices button.is-on { background: rgb(var(--ink) / 0.12); color: var(--main-text); }
+.retire-setting-list { min-height: 180px; margin-top: 10px; }
+.retire-sheet .retire-setting { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 60px; box-sizing: border-box; margin: 0; padding: 0 4px; border-radius: 0; background: none; color: var(--muted-text); font-size: 16px; font-weight: 400; }
+.retire-setting span { flex: 1; text-align: left; color: var(--main-text); }
+.retire-setting b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.retire-setting .retire-icon { width: 16px; height: 16px; }
+.retire-sheet .retire-setting.is-fixed { padding-right: 30px; }
+.retire-setting + .retire-setting { border-top: 1px solid rgb(var(--ink) / 0.07) !important; }
+body:has(> .retire-sheet) #toast { top: calc(12px + env(safe-area-inset-top)); bottom: auto; } /* never on top of Done or Keep this plan */
+.retire-editor button { font-family: inherit; }
+.retire-editor .filter-label { text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: 500; }
+.retire-editor input { min-height: 50px; box-sizing: border-box; font-size: 18px; }
+.retire-editor .sheet-input span { white-space: nowrap; }
+.retire-editor .sheet-quick { gap: 8px; margin-top: 10px; }
+.retire-editor .sheet-quick button { min-height: 44px; padding: 0 15px; font-size: 14px; }
 
-/* What you own and the tools sit flat inside their row */
-#page-retire .holdings-more summary { display: flex; align-items: center; min-height: 44px; padding: 0; }
-#page-retire .holdings-more + .holdings-more { margin-top: -6px; }
-#page-retire .holdings-gain { flex-wrap: wrap; }
-#page-retire .holding-name :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#page-retire .retire-tools .pto-plan-button { margin: 0; padding: 12px; border: 0; background: rgb(var(--ink) / 0.05); }
-
-/* The small sheets behind the chips */
-.retire-sheet-big { margin-top: 4px; font-size: 38px; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.retire-sheet-big.is-long { font-size: 26px; }
-.retire-sheet-under { margin: 2px 0 18px; font-size: 14px; color: var(--muted-text); }
-.retire-line { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; font-size: 15px; color: var(--muted-text); }
-.retire-line b { flex: none; color: var(--main-text); font-variant-numeric: tabular-nums; }
-.retire-line.is-total { margin-top: 4px; border-top: 1px solid rgb(var(--ink) / 0.09); }
-.retire-legend + .retire-line { margin-top: 16px; }
-
-html[data-style="classic"] #page-retire :is(.retire-hero, .retire-fold, .retire-fold-top, .retire-chip, .retire-result, .retire-choices, .retire-choices button, .retire-use) { border-radius: 6px; }
+html[data-style="classic"] #page-retire :is(.retire-hero, .retire-card, .retire-fold-top, .retire-use) { border-radius: 6px; }
 html[data-style="classic"] .retire-badge { width: 10px; height: 10px; border-radius: 50%; font-size: 0; background: var(--fold-color); }
 html[data-style="classic"] .retire-start-art { display: none; }
 html[data-mode="light"] .retire-chart-line { stroke: color-mix(in srgb, var(--fold-color) 70%, #000); }
