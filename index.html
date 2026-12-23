@@ -187,32 +187,25 @@
   <div id="page-spending" hidden></div>
   <div id="page-goals" hidden>
     <div id="goals-list" data-page-block="goals"></div>
-    <div data-page-block="money" id="expected-money-list"></div>
-  <div data-page-block="bydate" class="goal-tool-block">
-  <details id="goal-date-tool" class="tile planner-tool" style="--tool-color:#5aa2ff">
-    <summary class="planner-tool-head"><span class="planner-tool-icon">&#127937;</span><span><b>Finish by a date</b><em>See what to save each week</em></span><span class="planner-tool-chevron">&#8250;</span></summary>
-    <div class="planner-card wi">
-      <div class="wi-label">Goal</div>
-      <select id="goal-plan-goal" aria-label="Goal"></select>
-      <div class="wi-label">Done in</div>
-      <div class="wi-chips"><button data-plan-months="3" data-plan-for="goal-plan-date">3 mo</button><button data-plan-months="6" data-plan-for="goal-plan-date">6 mo</button><button data-plan-months="12" data-plan-for="goal-plan-date">1 year</button><label class="wi-date" data-plan-date-pill><span>Pick a date</span><input id="goal-plan-date" type="date" aria-label="Pick a date"></label></div>
-      <div id="goal-plan-result" aria-live="polite"></div>
+    <div data-page-block="money"><h2>Money coming and going</h2>
+    <div id="expected-money-list"></div></div>
+    <div data-page-block="bydate"><h2>Finish by a date</h2>
+    <div class="tile planner-card">
+      <div class="planner-head"><span class="planner-icon">&#127937;</span><span>Pick a goal and a deadline. I'll tell you the weekly amount.</span></div>
+      <select id="goal-plan-goal"></select>
+      <label class="planner-field"><span class="planner-label">I want it done by</span>
+        <span class="planner-input"><input id="goal-plan-date" type="date"><span class="planner-adorn">&#128197;</span></span></label>
     </div>
-  </details>
-  </div>
-  <div data-page-block="setamount" class="goal-tool-block">
-  <details id="weekly-saving-tool" class="tile planner-tool" style="--tool-color:#a78bfa">
-    <summary class="planner-tool-head"><span class="planner-tool-icon">&#128184;</span><span><b>Save a set amount</b><em>See where savings lands</em></span><span class="planner-tool-chevron">&#8250;</span></summary>
-    <div class="planner-card wi">
-      <div class="wi-label">Each week</div>
-      <div class="wi-amount"><span>$</span><input id="plan-weekly-amount" type="number" inputmode="decimal" placeholder="0" aria-label="Amount to save each week"></div>
-      <div class="wi-chips is-centered"><button data-plan-weekly="25">$25</button><button data-plan-weekly="50">$50</button><button data-plan-weekly="100">$100</button><button data-plan-weekly="200">$200</button></div>
-      <div class="wi-label">For</div>
-      <div class="wi-chips"><button data-plan-months="3" data-plan-for="plan-end-date">3 mo</button><button data-plan-months="6" data-plan-for="plan-end-date">6 mo</button><button data-plan-months="12" data-plan-for="plan-end-date">1 year</button><label class="wi-date" data-plan-date-pill><span>Pick a date</span><input id="plan-end-date" type="date" aria-label="Pick a date"></label></div>
-      <div id="plan-what-if-result" aria-live="polite"></div>
+    <div id="goal-plan-result"></div></div>
+    <div data-page-block="setamount"><h2>Save a set amount</h2>
+    <div class="tile planner-card">
+      <div class="planner-head"><span class="planner-icon">&#128184;</span><span>Pick a weekly amount and an end date. I'll show where savings lands.</span></div>
+      <label class="planner-field"><span class="planner-label">I save this much each week</span>
+        <span class="planner-input"><span class="planner-adorn planner-left">$</span><input id="plan-weekly-amount" type="number" inputmode="decimal" placeholder="0.00" class="has-left"><span class="planner-adorn">/ week</span></span></label>
+      <label class="planner-field"><span class="planner-label">Save until this date</span>
+        <span class="planner-input"><input id="plan-end-date" type="date"><span class="planner-adorn">&#128197;</span></span></label>
     </div>
-  </details>
-  </div>
+    <div id="plan-what-if-result"></div></div>
   <div data-page-block="canbuy" class="budget-tool-block goal-tool-block">
   <details id="what-if-tool" class="tile planner-tool" style="--tool-color:#5aa2ff">
     <summary class="planner-tool-head"><span class="planner-tool-icon">&#128161;</span><span><b>Can I buy it?</b><em>Try a purchase on your forecast</em></span><span class="planner-tool-chevron">&#8250;</span></summary>
@@ -234,14 +227,23 @@
   </div>
   <div id="page-car" hidden>
     <div id="car-summary"></div>
-    <div id="car-extra-card" class="tile planner-card" hidden><div class="planner-head"><span class="planner-icon">&#9889;</span><span><b>Pay it off faster</b><span class="small">Try an extra amount and see the new payoff date</span></span></div>
-      <div id="car-extra-chips" class="debt-chips"></div>
-      <label class="planner-field"><span class="planner-label">One-time extra paid now</span>
-        <span class="planner-input"><span class="planner-adorn planner-left">$</span><input id="car-extra-now" type="number" step="0.01" inputmode="decimal" placeholder="0.00" class="has-left"></span></label>
-      <label class="planner-field"><span class="planner-label">Extra every month</span>
-        <span class="planner-input"><span class="planner-adorn planner-left">$</span><input id="car-extra-monthly" type="number" step="0.01" inputmode="decimal" placeholder="0.00" class="has-left"></span></label>
+    <div id="car-extra-card" class="tile loan-fold loan-extra" hidden>
+      <button class="loan-fold-head" data-loan-fold="extra" aria-expanded="false"><span class="loan-fold-icon" aria-hidden="true">&#9889;</span><span class="loan-fold-text"><b>What if I pay extra?</b><em id="loan-extra-summary"></em></span><i class="loan-chevron" aria-hidden="true"></i></button>
+      <div class="loan-fold-body" data-loan-fold-body="extra"><div><div class="loan-fold-inside">
+        <div id="car-extra-result" class="loan-answer" aria-live="polite"></div>
+        <div class="loan-stepper"><button data-extra-step="monthly:-25" aria-label="25 dollars less a month">&minus;</button>
+          <label><span>+$</span><input id="car-extra-monthly" type="number" min="0" step="any" inputmode="decimal" placeholder="0" value="100" aria-label="Extra each month, in dollars"><em>a month</em></label>
+          <button data-extra-step="monthly:25" aria-label="25 dollars more a month">+</button></div>
+        <input id="loan-extra-slider" class="loan-slider" type="range" min="0" max="500" step="10" value="100" aria-label="Extra each month">
+        <div id="loan-extra-once" class="loan-stepper is-small"><button data-extra-step="now:-500" aria-label="500 dollars less, one time">&minus;</button>
+          <label><span>+$</span><input id="car-extra-now" type="number" min="0" step="any" inputmode="decimal" placeholder="0" aria-label="One-time extra now, in dollars"><em>once, now</em></label>
+          <button data-extra-step="now:500" aria-label="500 dollars more, one time">+</button></div>
+        <div class="loan-methods" role="group" aria-label="Which loan gets the extra first" hidden><button data-debt-method="avalanche"><b>Save the most</b><span>Highest rate first (avalanche)</span></button><button data-debt-method="snowball"><b>Quick wins</b><span>Smallest first (snowball)</span></button></div>
+        <div id="car-extra-chips" class="loan-extra-chips"></div>
+        <button class="loan-see-all" data-loan-fold="extra-details" aria-expanded="false"><span class="when-closed">Show the plan</span><span class="when-open">Hide the plan</span></button>
+        <div class="loan-fold-body" data-loan-fold-body="extra-details"><div id="loan-extra-details"></div></div>
+      </div></div></div>
     </div>
-    <div id="car-extra-result"></div>
   </div>
 
   <nav id="side-menu">
@@ -282,7 +284,6 @@
   <script src="src/spending-more.js?v=20261223e"></script>
   <script src="src/tracking.js?v=20261223e"></script>
   <script src="src/tracking-pages.js?v=20261223e"></script>
-  <script src="src/goals-page.js?v=20261223e"></script>
   <script src="src/extra-pages.js?v=20261223e"></script>
   <script src="src/loans-page.js?v=20261223e"></script>
   <script src="src/planner-page.js?v=20261223e"></script>

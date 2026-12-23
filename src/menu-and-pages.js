@@ -192,7 +192,7 @@ const PAGE_BLOCKS = {
     looks: { credit: ["&#128179;", "#5aa2ff"], rewards: ["&#11088;", "#fbbf24"], playbook: ["&#127919;", "#a78bfa"] } },
   bills: { holder: "page-bills", names: { subscriptions: "Subscriptions", expenses: "Expenses", cutsubs: "Cut subscriptions", bestcard: "Best card for each bill" },
     looks: { subscriptions: ["&#128257;", "#a78bfa"], expenses: ["&#127968;", "#5aa2ff"], cutsubs: ["&#9986;&#65039;", "#f87171"], bestcard: ["&#127919;", "#4ade80"] } },
-  car: { holder: "car-summary", page: "page-car", names: { owed: "Still owed", stats: "Payments, interest, loan-free date", loans: "Loans list", timeline: "Payoff timeline", plan: "Get debt-free sooner", soon: "Coming up" },
+  car: { holder: "car-summary", page: "page-car", names: { owed: "Still owed", stats: "Next, monthly and interest", loans: "Loans list", plan: "What if I pay extra?", soon: "Coming up", timeline: "Payoff timeline" },
     looks: { owed: ["&#127974;", "#5aa2ff"], stats: ["&#128202;", "#4ade80"], loans: ["&#128203;", "#a78bfa"], timeline: ["&#128197;", "#38bdf8"], plan: ["&#127937;", "#7fe3bb"], soon: ["&#9200;", "#fbbf24"] } },
   todo: { holder: "page-todo", names: { calendar: "Calendar", key: "Color key", list: "Tasks" }, looks: { calendar: ["&#128197;", "#5aa2ff"], key: ["&#127912;", "#fbbf24"], list: ["&#9989;", "#4ade80"] } },
   budget: { holder: "budget-blocks", page: "page-budget", names: { left: "Left to spend", budgets: "Budgets", plan: "Plan my budgets" },
