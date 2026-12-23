@@ -30,6 +30,19 @@ function retirementSalary(settings) {
 }
 
 // Everything the tab shows, worked out once from settings. planChanges = numbers being tried in Play with it.
+// Free stock per paycheck: a dollar amount, or a percent of the paycheck's take-home (both stay saved; the mode picks one).
+function freeStockPerCheckOf(settings) {
+  const retirement = settings.retirement || {};
+  if (retirement.free_stock_mode === "percent") return Math.round(((retirement.free_stock_percent || 0) / 100) * paycheckTotalTakeHome(settings.paycheck || {}) * 100) / 100;
+  return retirement.free_stock_per_paycheck || 0;
+}
+
+function freeStockRowText(settings) {
+  const retirement = settings.retirement || {};
+  if (retirement.free_stock_mode === "percent" && retirement.free_stock_percent > 0) return `${retirement.free_stock_percent}% of check`;
+  return retirement.free_stock_mode !== "percent" && retirement.free_stock_per_paycheck > 0 ? formatMoney(retirement.free_stock_per_paycheck) : "None";
+}
+
 function retirementPicture(settings, planChanges = null) {
   const retirement = settings.retirement || {};
   const plan = { ...retirementPlanOf(settings), ...(planChanges || {}) };
@@ -40,7 +53,7 @@ function retirementPicture(settings, planChanges = null) {
   const retireAge = currentAge === null ? null : Math.max(Math.ceil(currentAge), plan.retire_age);
   const months = currentAge === null ? plan.retire_in_years * 12 : Math.max(0, Math.round((retireAge - currentAge) * 12));
   const retireDate = currentAge === null ? addMonthsToDate(today, months) : dateAtAge(retirement.birth_date, retireAge);
-  const freeYearly = (retirement.free_stock_per_paycheck || 0) * checksPerYear;
+  const freeYearly = freeStockPerCheckOf(settings) * checksPerYear;
   const amounts = retirementYearlyAmounts({ salary: salary.amount, freeYearly, checksPerYear, mode: plan.mode, percent: plan.percent, amount: plan.amount, per: plan.per, matchRate: retirement.match_rate || 0, matchUpTo: retirement.match_up_to || 0 });
   const balance = retirement.balance || 0;
   const projection = projectRetirement({ balance, yearlyIn: amounts.total, returnPercent: plan.return_percent, months });
@@ -395,7 +408,7 @@ function drawRetireSettings() {
   const fixedRow = (label, value) => `<div class="retire-setting is-fixed"><span>${label}</span><b>${value}</b></div>`;
   const groups = {
     you: row("birthday", "Birthday", currentAge === null ? "Add" : `Age ${Math.floor(currentAge)}`) + row("salary", "Salary", salary.amount ? retireDollars(salary.amount) : "Add") + row("putin", "You put in", plan.mode === "percent" ? `${plan.percent}% of pay` : retirePutInText(plan)),
-    work: row("match", "Employer match", retirement.match_rate ? `${retirement.match_rate}% up to ${retirement.match_up_to}%` : "None") + row("freestock", "Free stock", retirement.free_stock_per_paycheck > 0 ? formatMoney(retirement.free_stock_per_paycheck) : "None")
+    work: row("match", "Employer match", retirement.match_rate ? `${retirement.match_rate}% up to ${retirement.match_up_to}%` : "None") + row("freestock", "Free stock", freeStockRowText(loadSettings()))
       + fixedRow("Paid", RETIRE_FREQUENCY_NAMES[picture.frequency] || escapeHtml(picture.frequency)),
     savings: (retirement.linked ? fixedRow("Saved today", retireShort(picture.balance)) : row("balance", "Saved today", retirement.balance == null ? "Add" : retireShort(retirement.balance))) + row("growth", "Grows each year", `${plan.return_percent}%`),
   };
@@ -572,8 +585,16 @@ function editRetirementDetail(kind) {
         { id: "rate", label: "Work adds", value: retirement.match_rate || 0, type: "number", suffix: "% of yours" },
         { id: "upto", label: "Up to", value: retirement.match_up_to || 0, type: "number", suffix: "% of pay" }],
       save: (values) => { retirement.match_rate = Math.max(0, Number(values.rate) || 0); retirement.match_up_to = Math.max(0, Number(values.upto) || 0); }, done: "Employer match saved." },
-    freestock: { title: "Free stock", icon: "&#127775;", fields: [{ id: "stock", label: "Work adds each paycheck", prefix: "$", value: retirement.free_stock_per_paycheck || "", isMoney: true }],
-      save: (values) => { retirement.free_stock_per_paycheck = values.stock > 0 ? Math.round(values.stock * 100) / 100 : 0; }, done: "Free stock saved." },
+    freestock: { title: "Free stock", icon: "&#127775;", fields: [
+        { id: "mode", label: "Work adds", value: retirement.free_stock_mode === "percent" ? "percent" : "amount", chips: [["amount", "Dollars", RETIRE_ACCENT], ["percent", "% of my check", RETIRE_ACCENT]] },
+        { id: "stock", label: "Each paycheck", prefix: "$", value: retirement.free_stock_per_paycheck || "", isMoney: true, showIf: (typed) => typed.mode !== "percent" },
+        { id: "stockpercent", label: "Of each paycheck", suffix: "%", value: retirement.free_stock_percent || "", isMoney: true, showIf: (typed) => typed.mode === "percent", hint: "Counted from your take-home pay." }],
+      save: (values) => {
+        if (values.mode === "percent" && values.stockpercent !== "" && !(values.stockpercent >= 0 && values.stockpercent <= 100)) return "Pick a number from 0 to 100.";
+        retirement.free_stock_mode = values.mode === "percent" ? "percent" : "amount";
+        if (values.mode === "percent") retirement.free_stock_percent = values.stockpercent > 0 ? Math.round(values.stockpercent * 100) / 100 : 0;
+        else retirement.free_stock_per_paycheck = values.stock > 0 ? Math.round(values.stock * 100) / 100 : 0;
+      }, done: "Free stock saved." },
     goal: { title: "Your goal", icon: "&#127937;", fields: [{ id: "goal", label: "How much you want saved", prefix: "$", value: retirementPicture(settings).goal, isMoney: true }],
       save: (values) => { if (!(values.goal > 0)) return "Type an amount."; retirement.plan = { ...plan, goal_amount: Math.round(values.goal), goal_source: "amount" }; }, done: "Goal saved." },
   };
