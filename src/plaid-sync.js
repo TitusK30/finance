@@ -1,7 +1,7 @@
 // Turns what the relay returns (balances and card statement details) into this app's settings.
 // Math only. It never talks to the network.
 
-const syncTools = typeof module !== "undefined" ? { ...require("./forecast.js"), ...require("./summaries.js") } : { dueDateForCharge, nextStatementCloseDate };
+const syncTools = typeof module !== "undefined" ? require("./bank-timing.js") : { statementsFromBank };
 
 const BANK_WORDS = ["bank", "of", "america", "wells", "fargo", "capital", "one", "chase", "citi", "citibank", "american", "express", "amex", "discover", "usaa", "barclays", "card", "credit", "visa", "mastercard"];
 
@@ -44,28 +44,6 @@ function pendingAmountFor(account, listedPendingTotal) {
   const hasAvailableCredit = account.limit != null && account.available != null;
   if (hasAvailableCredit) return Math.max(0, cents(account.limit - account.current - account.available));
   return Math.max(0, cents(listedPendingTotal || 0));
-}
-
-// Closed = last statement still owed. Open = everything charged since, with pending charges included.
-// The open entry's amount includes pending so the forecast and utilization see it; pending_amount says how much of it is pending.
-function statementsFromBank(card, account, todayText, pendingAmount = 0) {
-  const paidSinceStatement = account.last_payment_date && account.last_payment_date >= account.statement_issue_date ? account.last_payment_amount || 0 : 0;
-  const closedOwed = cents(Math.max(0, account.statement_balance - paidSinceStatement));
-  const closedIsStillDue = closedOwed > 0.005 && Boolean(account.next_due_date) && account.next_due_date >= todayText;
-  const statements = [];
-  if (closedIsStillDue) statements.push({ amount: closedOwed, statement_closed_on: account.statement_issue_date, due_date: account.next_due_date });
-  const postedOpen = cents(Math.max(0, account.current - (closedIsStillDue ? closedOwed : 0)));
-  if (postedOpen + pendingAmount > 0.005) {
-    // A statement that closes today is still the open one (the search starts the day after its start date, so start from yesterday);
-    // once the bank shows it issued, the open cycle moves to the following month.
-    const dayBefore = (dateText, days) => new Date(Date.parse(dateText + "T00:00:00Z") + days * 86400000).toISOString().slice(0, 10);
-    let closeDate = syncTools.nextStatementCloseDate(card, dayBefore(todayText, -1));
-    if (account.statement_issue_date && account.statement_issue_date >= closeDate) closeDate = syncTools.nextStatementCloseDate(card, closeDate);
-    const openEntry = { amount: cents(postedOpen + pendingAmount), statement_closes_on: closeDate, due_date: syncTools.dueDateForCharge(card, closeDate), still_accumulating: true };
-    if (pendingAmount > 0.005) openEntry.pending_amount = pendingAmount;
-    statements.push(openEntry);
-  }
-  return statements;
 }
 
 // Returns the updated settings, plus questions for anything the app could not match on its own.
@@ -137,7 +115,7 @@ function applyRefresh(settings, refresh, todayText, pendingTotalsByAccount = {},
     updated.card_masks[cardKey] = account.mask;
     card.current_balance = account.current;
     if (account.limit) card.credit_limit = account.limit;
-    card.balances_by_statement = statementsFromBank(card, statementAccount, todayText, pendingAmountFor(account, pendingTotalsByAccount[account.account_id]));
+    card.balances_by_statement = syncTools.statementsFromBank(card, statementAccount, todayText, pendingAmountFor(account, pendingTotalsByAccount[account.account_id]));
     result.changed.push(card.display_name);
   }
   const leftoverCredits = credits.filter((account) => !claimedMasks.includes(account.mask));

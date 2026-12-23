@@ -90,51 +90,28 @@ const CHECKING_BANK_DAYS_KEY = "finance_checking_bank_days";
 const LEFT_CARD_PAYMENTS_KEY = "finance_card_payments_left_checking";
 function cardPaymentsStillHeld(store, settings, bankAccounts) {
   const checkingMask = (settings.account_masks || {}).checking;
-  const { items } = unclearedCardPaymentsFromChecking(store, checkingMask, todayText());
   const checkingAccount = (bankAccounts || []).find((account) => account.type === "depository" && account.mask === checkingMask);
   const rawNow = checkingAccount ? checkingAccount.available ?? checkingAccount.current : null;
-  const readJson = (key) => { try { return JSON.parse(localStorage.getItem(key)) || {}; } catch (error) { return {}; } };
-  const bankDays = readJson(CHECKING_BANK_DAYS_KEY);
-  const leftBefore = readJson(LEFT_CARD_PAYMENTS_KEY);
-  let beforeDate = Object.keys(bankDays).filter((date) => date < todayText()).sort().pop() || null;
-  let rawBefore = beforeDate ? bankDays[beforeDate] : null;
-  if (rawBefore === null) {
-    // No bank balance kept yet: the last day's Home balance had the payments dated by then already taken off.
-    const snapshots = readJson(BALANCE_SNAPSHOTS_KEY);
-    beforeDate = Object.keys(snapshots).filter((date) => date < todayText()).sort().pop() || null;
-    const before = beforeDate ? snapshots[beforeDate] : null;
-    rawBefore = before && typeof before.checking === "number" ? before.checking - items.filter((payment) => payment.date <= beforeDate).reduce((sum, payment) => sum + payment.amount, 0) : null;
-  }
-  const leftNow = paymentsAlreadyLeftChecking(store, checkingMask, items.filter((payment) => !leftBefore[payment.transaction_id]), rawNow, rawBefore, beforeDate);
-  const stillHeld = items.filter((payment) => !leftBefore[payment.transaction_id] && !leftNow.includes(payment.transaction_id));
-  localStorage.setItem(LEFT_CARD_PAYMENTS_KEY, JSON.stringify(Object.fromEntries(items.filter((payment) => !stillHeld.includes(payment)).map((payment) => [payment.transaction_id, payment.date]))));
+  const bankDays = readJsonFromStorage(CHECKING_BANK_DAYS_KEY, {});
+  const { heldTotal, leftChecking } = heldCardPayments({
+    store, checkingMask, today: todayText(), rawNow, rawBalancesByDay: bankDays,
+    homeSnapshotsByDay: readJsonFromStorage(BALANCE_SNAPSHOTS_KEY, {}), leftBefore: readJsonFromStorage(LEFT_CARD_PAYMENTS_KEY, {}),
+  });
+  localStorage.setItem(LEFT_CARD_PAYMENTS_KEY, JSON.stringify(leftChecking));
   if (typeof rawNow === "number") {
     bankDays[todayText()] = rawNow;
     const keptDates = Object.keys(bankDays).sort().slice(-14);
     localStorage.setItem(CHECKING_BANK_DAYS_KEY, JSON.stringify(Object.fromEntries(keptDates.map((date) => [date, bankDays[date]]))));
   }
-  return Math.round(stillHeld.reduce((sum, payment) => sum - payment.amount, 0) * 100) / 100;
+  return heldTotal;
 }
 
-// Checking bills that came due today or in the last few days and that the bank has not shown as a charge yet.
-// The live checking balance often drops before the charge itself comes through, so any combination of these bills whose
-// total equals how far checking fell since the last day this phone saw is treated as already paid; the rest are still owed.
+// Checking bills and card payments that came due and that the bank has not shown as a charge yet, less the ones that how far
+// checking fell since the last day this phone saw already covers (stillOwedAfterCheckingDrop in bank-timing.js).
 function billsNotYetInBalance(settings, billsStillOwed) {
-  if (billsStillOwed.length === 0) return billsStillOwed;
-  let snapshots = {};
-  try { snapshots = JSON.parse(localStorage.getItem(BALANCE_SNAPSHOTS_KEY)) || {}; } catch (error) { snapshots = {}; }
-  const earlierDates = Object.keys(snapshots).filter((date) => date < todayText()).sort();
-  const before = earlierDates.length ? snapshots[earlierDates[earlierDates.length - 1]] : null;
-  if (!before || typeof before.checking !== "number") return billsStillOwed;
-  const checkingDrop = Math.round((before.checking - settings.starting_balances.checking_balance) * 100) / 100;
-  if (checkingDrop <= 0 || billsStillOwed.length > 12) return billsStillOwed;
-  // Try every combination of the bills (a handful at most) and take the first one that adds up to the drop.
-  for (let combination = 1; combination < (1 << billsStillOwed.length); combination += 1) {
-    const paidOnes = billsStillOwed.filter((bill, position) => combination & (1 << position));
-    const paidTotal = paidOnes.reduce((sum, bill) => sum + bill.amount, 0);
-    if (Math.abs(paidTotal - checkingDrop) < 0.01) return billsStillOwed.filter((bill) => !paidOnes.includes(bill));
-  }
-  return billsStillOwed;
+  const snapshots = readJsonFromStorage(BALANCE_SNAPSHOTS_KEY, {});
+  const before = snapshots[lastDayBefore(snapshots, todayText())] || {};
+  return stillOwedAfterCheckingDrop(billsStillOwed, before.checking, settings.starting_balances.checking_balance);
 }
 
 function changeLineHtml(now, before, sinceText) {
@@ -351,14 +328,8 @@ function dateRow(label, dateText, today, redWithinDays, amberWithinDays) {
 function showCards(settings) {
   const today = todayText();
   // Farthest statement close date first, closest last.
-  // The statement stays open until its close day. Once the bank shows that statement as issued (even on the close day itself),
-  // nothing more can be added to it, so the open cycle's close date moves to the following month.
-  const closeDateOf = (card) => {
-    const closeDate = nextStatementCloseDate(card, addDaysToDateText(today, -1));
-    // Issued = the bank's closed statement closed on/after this date, or is due on the date that close date's statement is due.
-    const bankAlreadyIssued = card.balances_by_statement.some((statement) => !statement.still_accumulating && (statement.statement_closed_on >= closeDate || statement.due_date === dueDateForCharge(card, closeDate)));
-    return bankAlreadyIssued ? nextStatementCloseDate(card, addDaysToDateText(closeDate, 1)) : closeDate;
-  };
+  // The statement stays open until its close day; once the bank shows it issued, the date moves to the following month.
+  const closeDateOf = (card) => openCycleCloseDate(card, today);
   const cardsByCloseDate = Object.entries(settings.credit_cards).sort(([, first], [, second]) => closeDateOf(second).localeCompare(closeDateOf(first)));
   const html = cardsByCloseDate.map(([cardKey, card]) => {
     const closeDate = closeDateOf(card);
@@ -395,9 +366,15 @@ function timelineEventHtml(event) {
   const isIncome = event.amount >= 0;
   const estimateTag = event.is_estimate ? " (est.)" : "";
   const icon = event.is_on_the_way ? `<span class="timeline-icon timeline-way" aria-label="On its way, not at the bank yet" title="On its way">&#9719;</span>` : `<span class="timeline-icon ${isIncome ? "timeline-in" : "timeline-out"}">${isIncome ? "&#8593;" : "&#8595;"}</span>`;
-  return `<div class="timeline-event${event.is_on_the_way ? " is-on-the-way" : ""}">${icon}
-    <span class="timeline-label">${event.label}${estimateTag}${event.card_state ? `<span class="pay-chip">${event.card_state}${event.days_until_close !== undefined ? ` \u00b7 ${event.days_until_close}d` : ""}</span>` : ""}</span><b class="${isIncome ? "positive" : "negative"}">${formatMoney(event.amount)}</b></div>`;
+  const whyTap = event.why ? ` data-why-tap role="button" aria-expanded="false"` : "";
+  return `<div class="timeline-event${event.is_on_the_way ? " is-on-the-way" : ""}"${whyTap}>${icon}
+    <span class="timeline-label">${event.label}${estimateTag}${event.card_state ? `<span class="pay-chip">${event.card_state}${event.days_until_close !== undefined ? ` \u00b7 ${event.days_until_close}d` : ""}</span>` : ""}</span><b class="${isIncome ? "positive" : "negative"}">${formatMoney(event.amount)}</b>${event.why ? `<span class="timeline-why">${escapeHtml(event.why)}</span>` : ""}</div>`;
 }
+// A card payment's reason (event.why) stays hidden until its row is tapped; Today does the same for a payment it skipped.
+document.addEventListener("click", (event) => {
+  const row = event.target.closest("[data-why-tap]");
+  if (row) row.setAttribute("aria-expanded", String(row.getAttribute("aria-expanded") !== "true"));
+});
 
 // A timeline: one row per day that has something happening, with the date on a rail, the events as lines and the day's ending balance.
 function showCalendar(forecast, settings) {
@@ -418,11 +395,13 @@ function showCalendar(forecast, settings) {
     .map((deposit) => `<div class="timeline-event"><span class="timeline-icon timeline-in">&#8593;</span><span class="timeline-label">Paycheck${deposit.pending ? " (pending)" : ""} \u00b7 already in your balance</span><b class="positive">${formatMoney(-deposit.amount)}</b></div>`).join("");
   const alreadyInBalance = depositsToday + expectedPaychecks(loadTransactionStore(), settings, todayText()).list.filter((entry) => entry.in_balance)
     .map((entry) => `<div class="timeline-event"><span class="timeline-icon timeline-in">&#8593;</span><span class="timeline-label">Paycheck (already in your balance)</span><b class="positive">${formatMoney(entry.amount)}</b></div>`).join("");
+  const skippedPayments = forecast.skipped_card_payments.map((payment) => `<span class="timeline-why">${escapeHtml(payment.label)} ${formatMoney(-payment.amount)}: ${escapeHtml(payment.why)}</span>`).join("");
+  const todayTap = skippedPayments ? ` data-why-tap role="button" aria-expanded="false"` : "";
   const todayIsQuiet = !alreadyInBalance && forecast.today.events.length === 0;
   dayBlocks.unshift(`<div class="timeline-day"><div class="timeline-date"><span class="small">${todayParts.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" })}</span><b>${todayParts.getUTCDate()}</b><span class="small">${todayParts.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" })}</span></div>
       <div class="timeline-dot"></div>
-      ${todayIsQuiet ? `<div class="tile today-hero"><div class="today-eyebrow">Today \u00b7 Checking</div><div class="today-number">${formatMoney(forecast.today.checking_balance)}</div><div class="small">Nothing scheduled today</div></div>`
-        : `<div class="tile timeline-card"><div class="timeline-event"><span class="timeline-label">Today</span></div>${alreadyInBalance}${forecast.today.events.map(timelineEventHtml).join("")}${todayBalanceHtml(settings, forecast)}</div>`}</div>`);
+      ${todayIsQuiet ? `<div class="tile today-hero"${todayTap}><div class="today-eyebrow">Today \u00b7 Checking</div><div class="today-number">${formatMoney(forecast.today.checking_balance)}</div><div class="small">Nothing scheduled today</div>${skippedPayments}</div>`
+        : `<div class="tile timeline-card"${todayTap}><div class="timeline-event"><span class="timeline-label">Today</span></div>${alreadyInBalance}${forecast.today.events.map(timelineEventHtml).join("")}${skippedPayments}${todayBalanceHtml(settings, forecast)}</div>`}</div>`);
   document.getElementById("calendar-list").innerHTML = `<div class="timeline">${dayBlocks.join("")}</div>`;
 }
 
@@ -656,7 +635,7 @@ function showEverything() {
   setPaidEarlyDates([...paidEarlyPaydays(loadTransactionStore(), settings, todayText()), ...typedPay.replacedPaydays]);
   const billsUnseenThisMonth = (matchBills(settings, loadTransactionStore(), loadBillMarks(), todayText()).byMonth[todayText().slice(0, 7)] || { unseen: [] }).unseen;
   // Bills and closed card statements due today that the bank has not shown as paid: any that checking's drop since yesterday already covers are not taken off again.
-  const cardPaymentsDueToday = Object.values(settings.credit_cards || {}).flatMap((card) => (card.balances_by_statement || []).filter((statement) => !statement.still_accumulating && statement.due_date === todayText() && statement.amount > 0).map((statement) => ({ name: card.display_name + " payment", amount: statement.amount, isCardPayment: true })));
+  const cardPaymentsDueToday = closedCardPaymentsDueOn(settings.credit_cards, todayText());
   const stillOwedToday = billsNotYetInBalance(settings, [...billsUnseenThisMonth.filter((bill) => bill.kind === "bill" && bill.expected <= todayText() && !bill.overdue), ...cardPaymentsDueToday]);
   setUnpaidBillsDueToday(stillOwedToday.filter((owed) => !owed.isCardPayment));
   setCardPaymentsAlreadyInBalance(cardPaymentsDueToday.filter((payment) => !stillOwedToday.includes(payment)).map((payment) => payment.name));

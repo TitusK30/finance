@@ -3060,6 +3060,9 @@ html[data-style="classic"] .wl2-badge, html[data-style="classic"] .wl2-add { bor
 /* On-its-way bills on Today and the calmer forecast card */
 .timeline-way { background: rgb(251 191 36 / .14); color: rgb(251 191 36); font-size: 15px; }
 .timeline-event.is-on-the-way .timeline-label, .timeline-event.is-on-the-way b { opacity: .78; }
+/* Why a card payment is there: one quiet line, only after tapping its row (or Today, for a skipped one) */
+.timeline-why { display: none; grid-column: 2 / -1; font-size: 12px; color: var(--muted-text); }
+[data-why-tap][aria-expanded="true"] > .timeline-why { display: block; }
 .lands-pill { float: left; font-size: 11px; padding: 2px 8px; border-radius: 999px; color: rgb(251 191 36); background: rgb(251 191 36 / .1); }
 .status-good { --fc: 74 222 128; }
 .status-bad { --fc: 248 113 113; }

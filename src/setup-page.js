@@ -106,24 +106,6 @@ function openAmountOf(card) {
   return open ? open.amount : "";
 }
 
-// The most recent statement close on or before today.
-function lastStatementCloseDate(card, todayDateText) {
-  for (let date = todayDateText; ; date = addDays(date, -1)) if (dayOfMonthOn(date, card.statement_close_day)) return date;
-}
-
-// What you owe on a card, typed in: a closed statement (due on its date) and the open one that is still building.
-function statementsFromTypedAmounts(card, closedAmount, openAmount, todayDateText) {
-  const statements = [];
-  const lastClose = lastStatementCloseDate(card, todayDateText);
-  const closedDue = dueDateForCharge(card, lastClose);
-  if (closedAmount > 0 && closedDue >= todayDateText) statements.push({ amount: closedAmount, statement_closed_on: lastClose, due_date: closedDue });
-  if (openAmount > 0) {
-    const closeDate = nextStatementCloseDate(card, addDays(todayDateText, -1)); // a statement closing today is still open
-    statements.push({ amount: openAmount, statement_closes_on: closeDate, due_date: dueDateForCharge(card, closeDate), still_accumulating: true });
-  }
-  return statements;
-}
-
 // ---- Menu tabs you can hide. Home, Settings and Set up always stay. ----
 
 const ALWAYS_SHOWN_TABS = ["home", "settings", "setup"];

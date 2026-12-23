@@ -303,10 +303,12 @@ relay/worker.mjs         the Cloudflare relay (Plaid keys, bank links, sync, bac
 relay/wrangler.toml      config for the automatic relay deploy (filled in from GitHub secrets)
 .github/workflows/check.yml  checks on every push and pull request, with the browser smoke test
 test-smoke/              opens every page in headless Chrome with made-up data and runs a pretend refresh
+test-public/             unit tests with made-up data (`node --test test-public/*.test.js`)
 .github/workflows/deploy-relay.yml  deploys the relay on every push once its secrets exist
 src/forecast.js          day-by-day cash forecast
 src/summaries.js         statements, utilization, net worth
 src/spending.js          transactions: merge, categories, pending math
+src/bank-timing.js       open or closed statements, and what checking already paid while the bank, card and checking catch up (math)
 src/bills.js             matches charges to your bills and subscriptions
 src/logos.js             logo badges (Plaid logos only)
 src/spending-page.js     Spending page

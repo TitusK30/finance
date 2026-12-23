@@ -93,16 +93,17 @@ function buildForecast(settings, horizonDays, whatIfPurchases = []) {
   // Card payments coming out of checking, keyed by due date.
   const cardPaymentsByDueDate = {};
   // isOpen: the amount comes from a statement still accumulating (it can grow); otherwise the statement is closed and final.
-  function scheduleCardPayment(dueDate, amount, label, isOpen = true, card = null) {
+  // bankStatement: the statement the bank (or you) reported; without one the payment is only charges still to come.
+  function scheduleCardPayment(dueDate, amount, label, isOpen = true, card = null, bankStatement = null) {
     cardPaymentsByDueDate[dueDate] = cardPaymentsByDueDate[dueDate] || [];
     const existingPayment = cardPaymentsByDueDate[dueDate].find((payment) => payment.label === label);
     if (existingPayment) { existingPayment.amount = roundToCents(existingPayment.amount + amount); existingPayment.isOpen = existingPayment.isOpen || isOpen; }
-    else cardPaymentsByDueDate[dueDate].push({ label, amount, isOpen, card });
+    else cardPaymentsByDueDate[dueDate].push({ label, amount, isOpen, card, hasBankStatement: Boolean(bankStatement), closesOn: bankStatement && bankStatement.statement_closes_on });
   }
 
   for (const card of Object.values(settings.credit_cards)) {
     for (const statement of card.balances_by_statement) {
-      scheduleCardPayment(statement.due_date, statement.amount, card.display_name + " payment", Boolean(statement.still_accumulating), card);
+      scheduleCardPayment(statement.due_date, statement.amount, card.display_name + " payment", Boolean(statement.still_accumulating), card, statement);
     }
   }
 
@@ -137,12 +138,18 @@ function buildForecast(settings, horizonDays, whatIfPurchases = []) {
     }
   }
 
+  // bank-timing.js loads after this file, so it is looked up when a forecast is built.
+  const whyOf = typeof cardPaymentWhy === "function" ? cardPaymentWhy : require("./bank-timing.js").cardPaymentWhy;
   const days = [];
   let checkingBalance = settings.starting_balances.checking_balance;
 
   // Today: a card statement due today that the bank still shows as owed has not left checking yet, so it comes out now.
   const todayBills = unpaidBillsDueToday.map((bill) => ({ label: bill.name, amount: -bill.amount, is_estimate: Boolean(bill.varies), is_on_the_way: true }));
-  const todayEvents = [...todayBills, ...(cardPaymentsByDueDate[startDate] || []).filter((cardPayment) => cardPayment.isOpen || !cardPaymentsAlreadyInBalance.includes(cardPayment.label)).map((cardPayment) => ({ label: cardPayment.label, amount: -cardPayment.amount, card_state: cardPayment.isOpen ? "open" : "closed" }))];
+  const cardPaymentsToday = cardPaymentsByDueDate[startDate] || [];
+  const alreadyLeftChecking = (cardPayment) => !cardPayment.isOpen && cardPaymentsAlreadyInBalance.includes(cardPayment.label);
+  const todayEvents = [...todayBills, ...cardPaymentsToday.filter((cardPayment) => !alreadyLeftChecking(cardPayment)).map((cardPayment) => ({ label: cardPayment.label, amount: -cardPayment.amount, card_state: cardPayment.isOpen ? "open" : "closed", why: whyOf(cardPayment, startDate) }))];
+  // Left out of the math on purpose; kept so Today can say why.
+  const skippedCardPayments = cardPaymentsToday.filter(alreadyLeftChecking).map((cardPayment) => ({ label: cardPayment.label, amount: -cardPayment.amount, why: whyOf(cardPayment, startDate, true) }));
   for (const event of todayEvents) checkingBalance = roundToCents(checkingBalance + event.amount);
   const today = { date: startDate, events: todayEvents, checking_balance: checkingBalance };
 
@@ -170,7 +177,7 @@ function buildForecast(settings, horizonDays, whatIfPurchases = []) {
     }
 
     for (const cardPayment of cardPaymentsByDueDate[date] || []) {
-      const cardEvent = { label: cardPayment.label, amount: -cardPayment.amount, card_state: cardPayment.isOpen ? "open" : "closed" };
+      const cardEvent = { label: cardPayment.label, amount: -cardPayment.amount, card_state: cardPayment.isOpen ? "open" : "closed", why: whyOf(cardPayment, date) };
       if (cardPayment.isOpen && cardPayment.card) cardEvent.days_until_close = daysUntilStatementCloses(cardPayment.card, date, startDate);
       events.push(cardEvent);
     }
@@ -186,6 +193,7 @@ function buildForecast(settings, horizonDays, whatIfPurchases = []) {
   return {
     today,
     days,
+    skipped_card_payments: skippedCardPayments,
     lowest_balance: lowestDay.checking_balance,
     lowest_balance_date: lowestDay.date,
     first_day_below_floor: firstDayBelowFloor ? firstDayBelowFloor.date : null,

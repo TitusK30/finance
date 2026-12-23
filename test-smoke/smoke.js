@@ -143,6 +143,13 @@ async function runOneDay(browser, appAddress, today) {
   expect(await page.evaluate(() => Object.values(loadSettings().credit_cards).some((card) => card.balances_by_statement.length > 0)), "no card statement was filled in");
   await openEveryPage("after a refresh");
 
+  step = "tapping a card payment in the forecast";
+  await page.evaluate(() => showPage("home"));
+  const paymentRow = page.locator("#calendar-list .timeline-event[data-why-tap]").first();
+  expect(!await paymentRow.locator(".timeline-why").isVisible(), "the reason shows before a tap");
+  await paymentRow.click();
+  expect(/closed statement|open statement|expected charges/.test(await paymentRow.locator(".timeline-why").innerText()), "the reason did not open");
+
   step = "first refresh that reads the bank";
   await connectRelay(false);
   await refreshNow();
