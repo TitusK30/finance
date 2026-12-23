@@ -12,11 +12,31 @@ permissions:
   contents: read
 
 jobs:
+  # Opens the app in headless Chrome with made-up data (test-smoke/). Catches what only breaks in a browser.
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Every browser fallback list is complete
+        run: node test-smoke/check-names.js
+      - name: Every page and a pretend bank refresh run without errors
+        run: |
+          npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.63.0
+          node test-smoke/smoke.js
+
   check:
+    needs: smoke
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     env:
       PRIVATE_WORD_REGEX: ${{ secrets.PRIVATE_WORD_REGEX }}
     steps:
+      # "check" is the required job; a skipped one would count as passed, so it always runs and fails here instead.
+      - name: The browser smoke test passed
+        run: test "${{ needs.smoke.result }}" = "success" || { echo "::error::The smoke job failed. Open it to see which page or refresh broke."; exit 1; }
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0

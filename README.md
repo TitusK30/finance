@@ -181,7 +181,7 @@ Only share the app key with someone you would hand your bank statements to.
 One repo is the source of truth. Everyone who builds is added under **Settings → Collaborators** and works like this:
 
 1. Pull the newest code, then make a short branch for one small change.
-2. Open a pull request the same day. The **Check** workflow runs by itself (syntax, one version tag, version bumped, relay settings documented, personal-data scan) and **Auto-merge** merges it the moment the check is green.
+2. Open a pull request the same day. The **Check** workflow runs by itself (syntax, one version tag, version bumped, relay settings documented, personal-data scan, and a headless browser that opens every page) and **Auto-merge** merges it the moment the check is green.
 3. When `main` moves, **Update pull request branches** brings every open pull request up to date by itself (a real clash gets a comment instead), so nothing waits. The owner may push straight to `main` (bypass); everyone else uses pull requests.
 4. Never edit `main` directly (unless you are the owner). A copy with its own relay is a mirror: **Sync from upstream** copies `main` into it every 15 minutes and **Deploy relay** then redeploys that copy's relay.
 
@@ -301,6 +301,8 @@ guide.html               the step-by-step set-up guide
 preview.html             animated preview with sample data
 relay/worker.mjs         the Cloudflare relay (Plaid keys, bank links, sync, backups)
 relay/wrangler.toml      config for the automatic relay deploy (filled in from GitHub secrets)
+.github/workflows/check.yml  checks on every push and pull request, with the browser smoke test
+test-smoke/              opens every page in headless Chrome with made-up data and runs a pretend refresh
 .github/workflows/deploy-relay.yml  deploys the relay on every push once its secrets exist
 src/forecast.js          day-by-day cash forecast
 src/summaries.js         statements, utilization, net worth

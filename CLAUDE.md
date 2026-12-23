@@ -49,6 +49,7 @@ A private cash-flow forecaster, a "weather forecast for a bank account". Plain H
 ## Publishing every change
 1. Edit the files, then `node --check src/*.js`.
 2. Run the tests (see below), all must pass before pushing.
+2b. Browser smoke test: `node test-smoke/check-names.js && node test-smoke/smoke.js` (needs the `playwright` package and Chrome, made-up data only). It opens every page and runs a pretend bank refresh; any page or console error fails. The `smoke` job in check.yml runs it too, and `check` fails when it does. A new page in `PAGE_NAMES` is covered by itself.
 3. Personal-data scan (must print nothing; the repo handle `titusk30` and `currentTarget` are fine): `grep -rniE "<private word list kept in the project instructions>" index.html README.md src relay guide.html preview.html finance_settings.example.json`
 4. Bump the version tag in `index.html` (scripts and CSS load as `src/x.js?v=TAG`). Without a new tag the phone keeps old files. Check with `grep -o "v=20[0-9a-z]*" index.html | sort | uniq -c` that every line shows the new tag.
 4b. If `relay/worker.mjs` changed: bump `RELAY_VERSION` (and `RELAY_VERSION_WANTED` in app.js) only when the app needs the new behavior; update the README (Cloudflare relay values, routes, Updating your copy) and guide.html in the same commit; check every `env.NAME` the worker reads is in the README: `for n in $(grep -o "env\.[A-Z_]*" relay/worker.mjs | sed 's/env\.//' | sort -u); do grep -q "\`$n\`" README.md || echo "missing: $n"; done` (must print nothing).
