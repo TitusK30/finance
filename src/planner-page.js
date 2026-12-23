@@ -1,4 +1,4 @@
-// Planner tools, each a row on the tab it belongs to: Best day to buy (Cards), Price in work hours (Earnings), Save up for it (Budget),
+// Planner tools, each a row on the tab it belongs to: Best day to buy (Cards), Price in work hours (Earnings),
 // Cut subscriptions (Bills), Time off + trip (Earnings > Time off). Each row shows one live line from your data; tap it to open
 // the tool in a bottom sheet. The math is in planner-tools.js.
 
@@ -92,12 +92,10 @@ const workHoursTool = {
   },
 };
 
-// ---- Save up for it ----
+// ---- Plan saving for it: opened from a wish on the Wishlist (budget-page.js), not a row of its own ----
 const saveUpTool = {
-  key: "saveup", name: "Save up for it", icon: "&#128055;", color: "#2dd4bf",
+  name: "Plan saving for it", icon: "&#127919;", color: "#2dd4bf",
   blurb: "Plan a purchase from your paychecks instead of savings.",
-  teaser: (settings) => { const next = upcomingPaydays(settings, 1)[0]; return next ? `Next payday <b>${plannerDay(next)}</b>` : "Plan a purchase"; },
-  startState: (settings) => ({ name: "", cost: 1200, saved: 0, mode: "check", perCheck: 150, byDate: addDays(todayText(), 90) }),
   controls: (settings, state) => `${plannerTextBox("name", "What is it?", state.name, "for example: Couch")}
     <div class="tool-two">${plannerMoneyBox("cost", "Price", state.cost)}${plannerMoneyBox("saved", "Already saved", state.saved)}</div>
     ${plannerSegment("mode", [["check", "Set per check"], ["date", "Done by a date"]], state.mode)}
@@ -299,11 +297,11 @@ const timeOffTool = {
   },
 };
 
-const PLANNER_TOOLS = [workHoursTool, saveUpTool, cutSubscriptionsTool, bestCardTool];
+const PLANNER_TOOLS = [workHoursTool, cutSubscriptionsTool, bestCardTool];
 const TOOLS_OPENED_ELSEWHERE = [timeOffTool]; // Time off + trip lives in the Time off section of Earnings
 
-// The Planner tab is gone: each tool is a row on the tab it belongs to (Cards, Earnings, Budget, Bills).
-const TOOL_HOMES = { workhours: "earnings-workhours", saveup: "goals-saveup", cutsubs: "page-cutsubs", bestcard: "page-bestcard" };
+// The Planner tab is gone: each tool is a row on the tab it belongs to (Cards, Earnings, Bills).
+const TOOL_HOMES = { workhours: "earnings-workhours", cutsubs: "page-cutsubs", bestcard: "page-bestcard" };
 
 // One tappable row: icon, name, a live line from your data, and a chevron. Tap it to open the tool's sheet.
 function toolRowHtml(tool, settings) {

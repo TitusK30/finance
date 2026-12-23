@@ -1,6 +1,6 @@
-// Goals tab: one ring for all goals together, a small card per goal (tap to open it in place), money coming and going,
+// Goals tab: the goal total with one bar for all goals together, a small card per goal (tap to open it in place), money coming and going,
 // and two planners (Finish by a date, Save a set amount). The math is in tracking.js, the wishlist in budget-page.js,
-// Can I buy it? in app.js and Save up for it in planner-page.js.
+// Can I buy it? in app.js.
 // Blocks can be moved or hidden with Customize Goals (PAGE_BLOCKS.goals in menu-and-pages.js).
 
 // Remembered only while the app is open.
@@ -10,6 +10,8 @@ let goalsShowAll = false;
 let expectedShowsAll = false;
 let savingsSplitOpen = false;
 let goalJustFinished = null; // a goal that just reached 100% stays on the Active list until its little party is over
+let goalsHeroShown = null; // the totals the hero last showed on screen, so its bar moves from there
+let goalsHeroDrawn = null; // the totals it was last drawn with, on screen or not
 const goalRingShown = {}; // the percent each ring last showed on screen, so it moves from there and not from zero
 
 const GOALS_BEFORE_SEE_ALL = 5;
@@ -79,35 +81,103 @@ function showSavingsGoals(settings) {
       <button id="add-goal-button" class="add-dashed">+ Add goal</button>`
     : `<div class="tile goals-hero goals-empty">${goalRingHtml("all", 0, `<span class="goal-emoji" data-letter="+">&#127919;</span>`, "is-large")}
       <b>What are you saving for?</b><span>A trip, a cushion, a new couch. Pick one and watch it fill up.</span>
-      <button id="add-goal-button" class="goal-main-button">Add your first goal</button>${savingsSplitHtml(settings, goals)}</div>`;
+      <button id="add-goal-button" class="goal-main-button">Add your first goal</button>${inSavingsLineHtml(settings)}</div>`;
 }
 
+// The totals in the hero. Only goals in progress with an amount count; once every goal is done, the done ones do.
+// Goals that follow savings share one balance, so it is counted once however many follow it.
+function goalTotalsOf(settings, goals) {
+  const isInProgress = (goal) => !goal.isDone || goal.position === goalJustFinished;
+  const isAllDone = !goals.some(isInProgress);
+  const countedGoals = goals.filter((goal) => goal.target > 0 && (isAllDone || isInProgress(goal)));
+  const addUp = (list, amountOf) => list.reduce((sum, goal) => sum + amountOf(goal), 0);
+  const followers = countedGoals.filter((goal) => goal.followsSavings);
+  const ownTallies = countedGoals.filter((goal) => !goal.followsSavings);
+  const savingsBalance = Math.max(0, Number(settings.starting_balances.savings_balance) || 0);
+  const total = roundTrackedMoney(addUp(countedGoals, (goal) => goal.target));
+  const fromOwnTallies = addUp(ownTallies, (goal) => Math.max(0, isAllDone ? goal.saved : Math.min(goal.saved, goal.target)));
+  const fromSavings = !followers.length ? 0 : isAllDone ? savingsBalance : Math.min(savingsBalance, addUp(followers, (goal) => goal.target));
+  const have = roundTrackedMoney(fromOwnTallies + fromSavings);
+  const left = Math.max(0, roundTrackedMoney(total - have));
+  const exactPercent = total > 0 ? Math.round((have / total) * 100) : 0;
+  return { isAllDone, countedGoals, followerCount: followers.length, fromSavings, fromOwnTallies, total, have, left, percent: left > 0 ? Math.min(99, exactPercent) : exactPercent };
+}
+
+// The top of the tab: the goal total, one bar with the percent on it, then what you have and what is left.
 function goalsHeroHtml(settings, goals) {
-  const openGoals = goals.filter((goal) => !goal.isDone);
-  const totalTarget = goals.reduce((sum, goal) => sum + goal.target, 0);
-  const totalReached = goals.reduce((sum, goal) => sum + Math.max(0, Math.min(goal.saved, goal.target)), 0);
-  const percent = !openGoals.length ? 100 : totalTarget > 0 ? Math.min(99, Math.round((totalReached / totalTarget) * 100)) : 0;
-  const totalLeft = openGoals.reduce((sum, goal) => sum + goal.remaining, 0);
-  const nextWin = openGoals.filter((goal) => goal.target > 0).sort((first, second) => first.remaining - second.remaining)[0];
-  const words = !openGoals.length ? `<b class="goals-hero-lead">All done</b><span>${goals.length === 1 ? "You reached your goal." : `You reached all ${goals.length} goals.`} What's next?</span>`
-    : `<b class="goals-hero-lead">${goalDollars(totalLeft)}<em> to go</em></b>${nextWin && openGoals.length > 1 ? `<span>Next win: <b>${escapeHtml(nextWin.name)}</b><br>${goalDollars(nextWin.remaining)} left</span>` : `<span class="goals-hero-name">for ${escapeHtml(openGoals[0].name)}</span>`}`;
-  return `<div class="tile goals-hero"><div class="goals-hero-top">${goalRingHtml("all", percent, `<b data-goals-percent="${percent}">${percent}%</b><small>there</small>`, "is-large")}
-    <div class="goals-hero-words">${words}</div></div>${savingsSplitHtml(settings, goals)}</div>`;
+  const totals = goalTotalsOf(settings, goals);
+  if (!totals.countedGoals.length) {
+    const goalWithoutAmount = goals.find((goal) => !goal.isDone);
+    return `<div class="tile goals-hero goals-empty"><b>How much do you need?</b><span>Give ${escapeHtml(goalWithoutAmount.name)} an amount and watch it fill up.</span>
+      <button class="goal-main-button" data-goal-edit="${goalWithoutAmount.position}">Set an amount</button>${inSavingsLineHtml(settings)}</div>`;
+  }
+  // The first time, the bar fills from nothing; after that it moves on from what it last showed.
+  const shownBefore = goalsHeroShown || { have: 0, left: totals.total, percent: 0 };
+  goalsHeroDrawn = totals;
+  if (!document.getElementById("page-goals").hidden) goalsHeroShown = totals;
+  const countingNumber = (key, text) => `<b data-count-from="${shownBefore[key]}" data-count-to="${totals[key]}" data-count-as="${key === "percent" ? "percent" : "dollars"}">${text}</b>`;
+  const barWidth = Math.min(100, totals.percent);
+  const percentLabel = `<span class="goals-bar-percent">${countingNumber("percent", totals.have > 0 && !totals.percent ? "&lt;1%" : `${totals.percent}%`)}</span>`;
+  const isLabelInside = barWidth >= 22;
+  const [nextWin] = totals.countedGoals.filter((goal) => !goal.isDone).sort((first, second) => first.remaining - second.remaining);
+  const friendlyLine = totals.isAllDone ? `${goals.length === 1 ? "You reached your goal." : `You reached all ${goals.length} goals.`} What's next?`
+    : !nextWin ? "Goal reached!" : totals.countedGoals.length > 1 ? `Next win: <b>${escapeHtml(nextWin.name)}</b>, ${goalDollars(nextWin.remaining)} left` : `Saving for <b>${escapeHtml(nextWin.name)}</b>`;
+  const doneCount = goals.filter((goal) => goal.isDone).length;
+  return `<div class="tile goals-hero${savingsSplitOpen ? " is-open" : ""}">
+    <div class="goals-total"><span>Goal total</span><b>${goalDollars(totals.total)}</b></div>
+    <div class="goals-bar" role="progressbar" aria-label="All goals together" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${barWidth}" aria-valuetext="${totals.percent}%">
+      <i class="goals-bar-fill" style="--fill-from:${Math.min(100, shownBefore.percent)}%;width:${barWidth}%">${isLabelInside ? percentLabel : ""}</i>${isLabelInside ? "" : percentLabel}</div>
+    <div class="goals-figures"><button class="goals-figure" data-savings-split aria-expanded="${savingsSplitOpen}" aria-controls="goals-savings-split"><span>You have<i class="goal-chevron" aria-hidden="true"></i></span>${countingNumber("have", goalDollars(totals.have))}</button>
+      <div class="goals-figure is-left"><span>Left</span>${countingNumber("left", goalDollars(totals.left))}</div></div>
+    ${savingsSplitHtml(settings, goals, totals)}
+    <div class="goals-next"><span>${friendlyLine}</span>${doneCount ? `<button data-goals-shown="done">${doneCount} done</button>` : ""}</div></div>`;
 }
 
-// One quiet line under the hero: what is in savings. Tap it for the part set aside for goals and the part that is not.
-function savingsSplitHtml(settings, goals) {
+// Counts the hero's numbers up (and what is left down) while the bar fills. Starts with the bar's own animation, so it
+// runs when the tab is really on screen, and never when the phone asks for less motion.
+function countHeroNumbers(hero) {
+  const numbers = [...hero.querySelectorAll("[data-count-to]")].filter((number) => number.dataset.countFrom !== number.dataset.countTo)
+    .map((number) => ({ number, finalText: number.textContent, from: Number(number.dataset.countFrom), to: Number(number.dataset.countTo) }));
+  const startedAt = performance.now();
+  const step = (now) => {
+    const share = Math.max(0, Math.min(1, (now - startedAt) / 900));
+    for (const { number, finalText, from, to } of numbers) {
+      const current = Math.round(from + (to - from) * (1 - (1 - share) ** 3));
+      number.textContent = share === 1 ? finalText : number.dataset.countAs === "percent" ? `${current}%` : goalDollars(current);
+    }
+    if (share < 1 && numbers.length) requestAnimationFrame(step);
+  };
+  step(startedAt);
+}
+
+document.getElementById("page-goals").addEventListener("animationstart", (event) => {
+  if (event.animationName === "goals-bar-grow") countHeroNumbers(event.target.closest(".goals-hero"));
+});
+
+// Once shown, coming back to the tab does not play it again.
+document.getElementById("page-goals").addEventListener("animationend", (event) => {
+  if (event.animationName !== "goals-bar-grow") return;
+  goalsHeroShown = goalsHeroDrawn;
+  event.target.style.setProperty("--fill-from", event.target.style.width);
+  for (const number of event.target.closest(".goals-hero").querySelectorAll("[data-count-to]")) number.dataset.countFrom = number.dataset.countTo;
+});
+
+const inSavingsLineHtml = (settings) => `<div class="goal-line goals-in-savings"><span>In savings</span><b>${formatMoney(Number(settings.starting_balances.savings_balance) || 0)}</b></div>`;
+
+// Behind a tap on You have: what is in savings, then the part set aside for goals and the part that is not. When a goal
+// follows savings nothing is left to assign, so it shows where the total comes from instead.
+function savingsSplitHtml(settings, goals, totals) {
   const savingsBalance = Number(settings.starting_balances.savings_balance) || 0;
-  const followsSavings = goals.some((goal) => goal.followsSavings);
+  const hasFollower = goals.some((goal) => goal.followsSavings);
   // A goal that follows savings holds the whole balance, so nothing is left unassigned.
-  const setAside = followsSavings ? savingsBalance : goals.reduce((sum, goal) => sum + goal.saved, 0);
-  const notAssigned = followsSavings ? 0 : Math.round((savingsBalance - setAside) * 100) / 100;
-  const setAsideShare = savingsBalance > 0 ? Math.max(0, Math.min(100, Math.round((setAside / savingsBalance) * 100))) : 0;
-  return `<div class="goals-savings${savingsSplitOpen ? " is-open" : ""}"><button data-savings-split aria-expanded="${savingsSplitOpen}"><span>In savings</span><b>${formatMoney(savingsBalance)}</b><i class="goal-chevron" aria-hidden="true"></i></button>
-    <div class="goal-fold"><div><div class="goals-savings-bar"><i style="width:${setAsideShare}%"></i></div>
-      <div class="goal-line"><span>Set aside for goals</span><b>${formatMoney(setAside)}</b></div>
-      <div class="goal-line"><span>Not assigned to a goal</span><b class="${notAssigned < 0 ? "negative" : ""}">${formatMoney(notAssigned)}</b></div></div></div>
-    ${notAssigned < 0 ? `<div class="goals-savings-note">Your goals add up to more than what is in savings.</div>` : ""}</div>`;
+  const setAside = hasFollower ? savingsBalance : goals.reduce((sum, goal) => sum + goal.saved, 0);
+  const notAssigned = hasFollower ? 0 : Math.round((savingsBalance - setAside) * 100) / 100;
+  const lineHtml = (label, amount) => `<div class="goal-line"><span>${label}</span><b class="${amount < 0 ? "negative" : ""}">${formatMoney(amount)}</b></div>`;
+  const splitLines = totals.followerCount ? lineHtml("Counted from savings", totals.fromSavings) + lineHtml("Goals with their own tally", totals.fromOwnTallies)
+    : lineHtml("Set aside for goals", setAside) + lineHtml("Not assigned to a goal", notAssigned);
+  return `<div class="goal-fold" id="goals-savings-split"><div>${inSavingsLineHtml(settings)}${splitLines}
+      ${totals.followerCount > 1 ? `<div class="goals-savings-note is-quiet">${totals.followerCount} goals follow the same savings, so it counts once here.</div>` : ""}</div></div>
+    ${notAssigned < 0 ? `<div class="goals-savings-note">Your goals add up to more than what is in savings.</div>` : ""}`;
 }
 
 // Active | Done, with a pill that glides between them. Shown once a goal is done.
@@ -151,29 +221,13 @@ function goalCardHtml(goal) {
 // Saves a changed goal. When the change finishes it, the card fills up and celebrates before it moves to Done.
 function saveGoalChange(settings, position, wasDone, message) {
   const goal = goalsForScreen(settings)[position];
-  const percentBefore = Number((document.querySelector("[data-goals-percent]") || { dataset: {} }).dataset.goalsPercent) || 0;
   const isFinishedNow = goal.isDone && !wasDone;
   if (isFinishedNow) { goalJustFinished = position; openGoalPosition = null; }
   saveAndRefresh(settings, isFinishedNow ? `${goal.name} reached. Well done!` : message);
-  countUpGoalsPercent(percentBefore);
   if (!isFinishedNow) return;
   const card = document.querySelector(`#page-goals [data-goal-position="${position}"]`);
   if (card) { card.classList.add("is-celebrating"); throwGoalConfetti(card.querySelector(".goal-ring")); }
   setTimeout(() => { goalJustFinished = null; const latest = loadSettings(); if (latest) showSavingsGoals(latest); }, GOAL_PARTY_MS);
-}
-
-function countUpGoalsPercent(fromPercent) {
-  const label = document.querySelector("[data-goals-percent]");
-  if (!label || goalsMotionIsReduced()) return;
-  const toPercent = Number(label.dataset.goalsPercent);
-  if (toPercent === fromPercent) return;
-  const startedAt = performance.now();
-  const step = (now) => {
-    const share = Math.min(1, (now - startedAt) / 800);
-    label.textContent = `${Math.round(fromPercent + (toPercent - fromPercent) * (1 - (1 - share) ** 3))}%`;
-    if (share < 1) requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
 }
 
 // A small burst of paper bits from the goal's ring. Nothing is drawn when the phone asks for less motion.
@@ -464,8 +518,9 @@ document.getElementById("page-goals").addEventListener("click", async (event) =>
     goalsShown = button.dataset.goalsShown;
     openGoalPosition = null;
     goalsShowAll = false;
-    button.parentElement.dataset.on = goalsShown;
-    for (const choice of button.parentElement.children) choice.setAttribute("aria-pressed", choice === button);
+    const goalsSwitch = document.querySelector("#page-goals .goals-switch"); // the hero's "2 done" link lands here too
+    goalsSwitch.dataset.on = goalsShown;
+    for (const choice of goalsSwitch.children) choice.setAttribute("aria-pressed", choice.dataset.goalsShown === goalsShown);
     document.getElementById("goal-cards").innerHTML = goalCardsHtml(goalsForScreen(settings));
   } else if ((button = tapped("goals-see-all"))) {
     if (button.dataset.goalsSeeAll === "goals") { goalsShowAll = !goalsShowAll; document.getElementById("goal-cards").innerHTML = goalCardsHtml(goalsForScreen(settings)); }
@@ -473,7 +528,7 @@ document.getElementById("page-goals").addEventListener("click", async (event) =>
   } else if ((button = tapped("savings-split"))) {
     savingsSplitOpen = !savingsSplitOpen;
     button.setAttribute("aria-expanded", savingsSplitOpen);
-    button.parentElement.classList.toggle("is-open", savingsSplitOpen);
+    button.closest(".goals-hero").classList.toggle("is-open", savingsSplitOpen);
   } else if (tapped("add-expected")) editExpectedMoney(null);
   else if ((button = tapped("expected-open"))) {
     if (button.closest(".swiped")) return;

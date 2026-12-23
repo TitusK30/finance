@@ -1,5 +1,5 @@
-// The Budget tab: Left to spend (this month), your budgets for the month on screen, Plan my budgets, Can I buy it?,
-// Save up for it, and a wishlist. Its colors follow Spending's categories so the two tabs read side by side.
+// The Budget tab: Left to spend (this month), your budgets for the month on screen, Plan my budgets, Can I buy it?
+// and a wishlist. Its colors follow Spending's categories so the two tabs read side by side.
 // Blocks can be moved or hidden with Customize Budget (PAGE_BLOCKS.budget in menu-and-pages.js).
 
 let budgetMonthShown = null; // "YYYY-MM" picked with the month switch; null = this month
