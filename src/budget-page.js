@@ -87,6 +87,9 @@ document.addEventListener("click", (event) => {
 // settings.wishlist = [{ name, low, high, when: "soon"|"year"|"someday", note, got }]. Hold to edit, swipe to delete, tap for ideas.
 const WISH_WHEN = [["soon", "Soon", "#f472b6"], ["year", "This year", "#a78bfa"], ["someday", "Someday", "#5aa2ff"]];
 
+const WISHES_BEFORE_SEE_ALL = 3;
+let wishlistShowsAll = false; // remembered only while the app is open
+
 function wishPriceText(wish) {
   const dollars = (amount) => "$" + Math.round(amount).toLocaleString("en-US");
   return wish.high > wish.low ? `${dollars(wish.low)}&ndash;${dollars(wish.high)}` : dollars(wish.low || 0);
@@ -104,28 +107,27 @@ function wishlistHtml(settings) {
   const high = open.reduce((sum, wish) => sum + Math.max(wish.high || 0, wish.low || 0), 0);
   let rates = null;
   try { rates = plannerPayRates(settings); } catch (error) { rates = null; }
-  // Grouped by when you'd like it (Soon, This year, Someday). Each wish is a soft card: a color tile with its first letter,
-  // the name, one quiet line (your note, or the hours of work it costs) and the price.
-  const groups = WISH_WHEN.map(([key, label, color]) => {
-    const inGroup = open.filter((wish) => (wish.when || "someday") === key).sort((first, second) => wishMiddle(first) - wishMiddle(second));
-    if (!inGroup.length) return "";
-    const cards = inGroup.map((wish) => {
-      const hours = rates ? workCost(wishMiddle(wish), rates).hours : null;
-      const detail = wish.note ? escapeHtml(wish.note) : hours ? `${hours} hrs of work` : "";
-      return `<div class="wish-row wl2-card swipe-item" data-wish="${wish.position}" data-item-hold="wish:${wish.position}" style="--wish-color:${color}">
-        <span class="wl2-badge" aria-hidden="true">${escapeHtml((wish.name || "?").trim().charAt(0).toUpperCase())}</span>
-        <div class="wish-main"><b>${escapeHtml(wish.name)}</b>${detail ? `<span>${detail}</span>` : ""}</div>
-        <b class="wish-price">${wishPriceText(wish)}</b><button class="remove-link" data-remove-wish="${wish.position}">remove</button></div>`;
-    }).join("");
-    return `<div class="wl2-group" style="--wish-color:${color}"><div class="wl2-group-label"><i></i>${label}<em>${inGroup.length}</em></div>${cards}</div>`;
-  }).join("");
+  // Soon first, then This year, then Someday. Each wish is one row: a badge in the color of its "when", the name, one quiet
+  // line (when, and your note or the hours of work it costs) and the price. Only the first few show until See all is tapped.
+  const wishRowHtml = (wish, [, whenLabel, color]) => {
+    const hours = rates ? workCost(wishMiddle(wish), rates).hours : null;
+    const detail = wish.note ? escapeHtml(wish.note) : hours ? `${hours} hrs of work` : "";
+    return `<div class="wish-row wl2-card swipe-item" data-wish="${wish.position}" data-item-hold="wish:${wish.position}" style="--wish-color:${color}">
+      <span class="wl2-badge" aria-hidden="true">${escapeHtml((wish.name || "?").trim().charAt(0).toUpperCase())}</span>
+      <div class="wish-main"><b>${escapeHtml(wish.name)}</b><span>${whenLabel}${detail ? ` &middot; ${detail}` : ""}</span></div>
+      <b class="wish-price">${wishPriceText(wish)}</b><button class="remove-link" data-remove-wish="${wish.position}">remove</button></div>`;
+  };
+  const rows = WISH_WHEN.flatMap((whenChoice) => open.filter((wish) => (wish.when || "someday") === whenChoice[0])
+    .sort((first, second) => wishMiddle(first) - wishMiddle(second)).map((wish) => wishRowHtml(wish, whenChoice)));
+  const shownRows = (wishlistShowsAll ? rows : rows.slice(0, WISHES_BEFORE_SEE_ALL)).join("");
   const dollars = (amount) => "$" + Math.round(amount).toLocaleString("en-US");
   const totalText = high > low ? `${dollars(low)}&ndash;${dollars(high)}` : dollars(low);
   const header = `<div class="wl2-head"><div><div class="hero-label">Wishlist</div><div class="wl2-total">${open.length ? totalText : "Nothing yet"}</div>${open.length ? `<div class="wl2-sub">${open.length} thing${open.length === 1 ? "" : "s"} you want</div>` : ""}</div>
     <button class="wl2-add" data-add-wish aria-label="Add a wish">+</button></div>`;
   const empty = open.length ? "" : `<div class="wish-empty"><span>Jot down what you want, a rough price and when. Tap one later to plan saving for it.</span></div>`;
+  const seeAll = open.length > WISHES_BEFORE_SEE_ALL ? `<button class="goals-see-all" data-wishes-see-all>${wishlistShowsAll ? "Show fewer" : `See all ${open.length}`}</button>` : "";
   const gotList = got.length ? `<details class="wish-got"><summary>Got it <b>${got.length}</b></summary>${got.map((wish) => `<div class="wish-row wl2-card swipe-item is-got" data-item-hold="wish:${wish.position}"><span class="wl2-badge" aria-hidden="true">&#10003;</span><div class="wish-main"><b>${escapeHtml(wish.name)}</b></div><b class="wish-price">${wishPriceText(wish)}</b><button class="remove-link" data-remove-wish="${wish.position}">remove</button></div>`).join("")}</details>` : "";
-  return `<div class="tile wish-tile wl2 no-swipe-parent">${header}${empty}${groups}${gotList}</div>`;
+  return `<div class="tile wish-tile wl2 no-swipe-parent">${header}${empty}${shownRows}${seeAll}${gotList}</div>`;
 }
 
 function editWish(position) {
@@ -157,6 +159,7 @@ function editWish(position) {
 
 // Tap a wish: plan saving for it, try it in Can I buy it?, mark it as got, or edit it.
 document.addEventListener("click", async (event) => {
+  if (event.target.closest("[data-wishes-see-all]")) { wishlistShowsAll = !wishlistShowsAll; showWishlist(loadSettings()); return; }
   if (event.target.closest("[data-add-wish]")) { editWish(null); return; }
   const removeButton = event.target.closest("[data-remove-wish]");
   if (removeButton) {
