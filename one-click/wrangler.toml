@@ -1,0 +1,32 @@
+# What the "Deploy to Cloudflare" button reads (guide.html). Cloudflare makes the storage and the database by itself.
+# The owner's own relay does not use this file: it deploys from relay/wrangler.toml.
+name = "finance"
+main = "worker.mjs"
+compatibility_date = "2026-11-01"
+keep_vars = true # a value changed later in Cloudflare stays as you changed it
+
+[vars]
+PLAID_ENV = "production"
+
+# Bank links and backups
+[[kv_namespaces]]
+binding = "TOKENS"
+id = "finance-tokens"
+
+# The first phone's lock, and phone notifications
+[[d1_databases]]
+binding = "PUSH_DB"
+database_name = "finance-push"
+database_id = "finance-push"
+
+# The app itself, served from the same address as the relay
+[assets]
+directory = "./site"
+
+[[ratelimits]]
+name = "RELAY_LIMITER"
+namespace_id = "1001"
+simple = { limit = 120, period = 60 }
+
+[triggers]
+crons = ["*/5 * * * *"]

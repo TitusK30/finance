@@ -3,393 +3,94 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Finance OS – Set-up guide</title>
+<title>Finance OS: set-up guide</title>
 <style>
-:root { --page: #0d0e11; --tile: #1a1c21; --tile2: #22252c; --text: #ececf0; --muted: #8c909b; --accent: #5aa2ff; --track: #2c2f37; --good: #4ade80; --warn: #fbbf24; --line: #2a2d35; }
+:root { --page: #0d0e11; --tile: #1a1c21; --tile2: #22252c; --text: #ececf0; --muted: #9a9eaa; --accent: #5aa2ff; --on-accent: #06121f; --track: #2c2f37; --good: #4ade80; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; background: #08090b; color: var(--text); font-family: -apple-system, "SF Pro Text", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
-body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: radial-gradient(90% 50% at 50% 0%, color-mix(in srgb, var(--glow, #5aa2ff) 20%, transparent), transparent 70%); transition: background 0.8s ease; }
-main { max-width: 520px; margin: 0 auto; padding: 20px 16px 90px; }
-h1 { font-size: 26px; margin: 4px 0 4px; letter-spacing: -0.4px; }
-.sub { color: var(--muted); margin: 0 0 18px; font-size: 15px; }
-button { font: inherit; color: inherit; cursor: pointer; border: 0; }
-
-/* progress */
-.hero { background: var(--tile); border-radius: 20px; padding: 16px; margin-bottom: 14px; }
-.hero-top { display: flex; align-items: center; gap: 14px; }
-.ring { --p: 0; width: 68px; height: 68px; border-radius: 50%; display: grid; place-items: center; flex: none;
-  background: conic-gradient(var(--good) calc(var(--p) * 1%), var(--track) 0); transition: background 0.4s; }
-.ring span { width: 54px; height: 54px; border-radius: 50%; background: var(--tile); display: grid; place-items: center; font-weight: 700; font-size: 16px; }
-.hero-title { font-weight: 700; font-size: 17px; }
-.hero-note { color: var(--muted); font-size: 14px; margin-top: 2px; }
-.badges { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 14px; }
-.badge { background: var(--tile2); border-radius: 14px; padding: 10px 4px; text-align: center; font-size: 11.5px; color: var(--muted); transition: all 0.4s; }
-.badge .emoji { display: block; font-size: 22px; filter: grayscale(1) opacity(0.45); transition: all 0.4s; margin-bottom: 3px; }
-.badge.on { color: var(--text); background: color-mix(in srgb, var(--good) 16%, var(--tile2)); transform: translateY(-2px); }
-.badge.on .emoji { filter: none; }
-
-/* your details */
-.details { background: var(--tile); border-radius: 20px; padding: 16px; margin-bottom: 14px; }
-.details h2 { font-size: 16px; margin: 0 0 2px; }
-.details p { margin: 0 0 10px; color: var(--muted); font-size: 13.5px; }
-.field { display: block; margin-bottom: 10px; }
-.field span { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 4px; }
-.field input { width: 100%; background: var(--page); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 12px; font-size: 16px; }
-.field input:focus { outline: 2px solid var(--accent); border-color: transparent; }
-
-/* parts */
-.part-title { display: flex; align-items: baseline; justify-content: space-between; margin: 22px 4px 8px; }
-.part-title b { font-size: 18px; }
-.part-title span { color: var(--muted); font-size: 13px; }
-
-/* steps */
-.step { background: var(--tile); border-radius: 20px; margin-bottom: 10px; overflow: hidden; border: 1px solid transparent; transition: border-color 0.3s; }
-.step.open { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
-.step.done { border-color: color-mix(in srgb, var(--good) 40%, transparent); }
-.step-head { width: 100%; display: flex; align-items: center; gap: 12px; padding: 14px; background: none; text-align: left; }
-.num { width: 34px; height: 34px; border-radius: 50%; background: var(--track); display: grid; place-items: center; font-weight: 700; flex: none; transition: all 0.3s; }
-.step.open .num { background: var(--accent); color: #fff; }
-.step.done .num { background: var(--good); color: #052e16; }
-.step-title { flex: 1; font-weight: 600; font-size: 16px; line-height: 1.25; }
-.step-meta { color: var(--muted); font-size: 12.5px; display: block; font-weight: 400; margin-top: 2px; }
-.chev { color: var(--muted); transition: transform 0.25s; }
-.step.open .chev { transform: rotate(90deg); }
-.step-body { display: none; padding: 0 14px 14px; animation: slide 0.25s ease; }
-.step.open .step-body { display: block; }
-@keyframes slide { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
-
-.todo { display: flex; gap: 12px; align-items: flex-start; padding: 11px 12px; border-radius: 14px; background: var(--tile2); margin-bottom: 8px; width: 100%; text-align: left; line-height: 1.45; font-size: 15px; }
-.box { width: 24px; height: 24px; border-radius: 8px; border: 2px solid var(--muted); flex: none; margin-top: 1px; display: grid; place-items: center; color: transparent; font-size: 15px; font-weight: 800; transition: all 0.2s; }
-.todo.checked .box { background: var(--good); border-color: var(--good); color: #052e16; }
-.todo.checked .txt { color: var(--muted); }
-.txt b { color: #fff; }
-.fill { color: var(--accent); font-weight: 600; word-break: break-all; }
-.fill.empty { color: var(--warn); }
-.check { margin: 2px 0 8px; padding: 10px 12px; border-radius: 14px; background: color-mix(in srgb, var(--good) 12%, var(--tile)); font-size: 14px; line-height: 1.45; }
-.check b { color: var(--good); }
-.tool { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; }
-.btn { background: var(--accent); color: #fff; font-weight: 600; padding: 11px 16px; border-radius: 12px; font-size: 14.5px; text-decoration: none; display: inline-block; }
-.btn.ghost { background: var(--track); color: var(--text); }
-.btn:active { transform: scale(0.97); }
-.key-out { width: 100%; background: var(--page); border: 1px dashed var(--muted); border-radius: 12px; padding: 12px; font-family: ui-monospace, Menlo, monospace; font-size: 13px; word-break: break-all; color: var(--good); display: none; margin-bottom: 8px; }
-.next-row { display: flex; justify-content: flex-end; margin-top: 4px; }
-
-/* finish + toast */
-.finish { display: none; text-align: center; background: color-mix(in srgb, var(--good) 14%, var(--tile)); border-radius: 20px; padding: 22px 16px; margin-top: 16px; }
-.finish.show { display: block; animation: slide 0.4s ease; }
-.finish h2 { margin: 0 0 6px; }
-.toast { position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 30px); background: #fff; color: #111; padding: 11px 18px; border-radius: 22px; font-weight: 600; font-size: 14px; opacity: 0; pointer-events: none; transition: all 0.25s; z-index: 5; }
-.toast.show { opacity: 1; transform: translate(-50%, 0); }
-.reset { display: block; margin: 26px auto 0; background: none; color: var(--muted); font-size: 13px; text-decoration: underline; }
+html, body { margin: 0; background: var(--page); color: var(--text); font-family: -apple-system, "SF Pro Text", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+body { background-image: radial-gradient(90% 45% at 50% 0%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 70%); background-repeat: no-repeat; }
+main { max-width: 480px; min-height: 100vh; min-height: 100dvh; margin: 0 auto; padding: calc(18px + env(safe-area-inset-top)) 22px calc(24px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; }
+button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
+a { color: var(--accent); }
+.bar { display: flex; align-items: center; gap: 6px; height: 28px; margin-bottom: 22px; }
+.bar button { flex: 1; height: 28px; padding: 11px 0; }
+.bar i { display: block; height: 6px; border-radius: 3px; background: var(--track); transition: background 0.3s; }
+.bar .is-done i { background: var(--good); }
+.bar .is-now i { background: var(--accent); }
+.icon { width: 64px; height: 64px; border-radius: 18px; display: grid; place-items: center; font-size: 32px; background: color-mix(in srgb, var(--accent) 24%, var(--tile)); }
+.count { color: var(--muted); font-size: 14px; margin: 16px 0 4px; }
+h1 { font-size: 28px; line-height: 1.18; letter-spacing: -0.4px; margin: 0 0 8px; }
+.lead { color: var(--muted); font-size: 16px; line-height: 1.45; margin: 0 0 20px; }
+ol { list-style: none; counter-reset: line; margin: 0; padding: 0; display: grid; gap: 10px; }
+ol li { counter-increment: line; position: relative; padding: 15px 16px 15px 54px; border-radius: 16px; background: var(--tile); font-size: 16px; line-height: 1.42; }
+ol li::before { content: counter(line); position: absolute; left: 14px; top: 13px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--track); font-weight: 700; font-size: 14px; }
+ul.plain { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+ul.plain li { padding: 15px 16px; border-radius: 16px; background: var(--tile); font-size: 16px; }
+ul.plain em { display: block; font-style: normal; color: var(--muted); font-size: 14px; margin-top: 2px; }
+.open { display: block; text-align: center; text-decoration: none; margin-top: 12px; padding: 13px; border-radius: 14px; background: var(--accent); color: var(--on-accent); font-weight: 650; }
+details { margin-top: 14px; border-radius: 16px; background: color-mix(in srgb, var(--tile) 60%, transparent); }
+summary { padding: 14px 16px; color: var(--muted); font-size: 15px; cursor: pointer; }
+details p { margin: 0; padding: 0 16px 12px; font-size: 15px; line-height: 1.45; }
+.foot { margin-top: auto; padding-top: 26px; display: grid; gap: 6px; }
+.main { width: 100%; padding: 17px; border-radius: 18px; font-size: 17px; font-weight: 650; background: var(--tile2); }
+.main.is-first { background: var(--accent); color: var(--on-accent); }
+.quiet { padding: 12px; color: var(--muted); font-size: 15px; text-align: center; text-decoration: none; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 </style>
 </head>
 <body>
-<main>
-  <h1>Set up Finance OS</h1>
-  <p class="sub">Follow the steps in order. Tick each box as you go. Your progress is saved on this phone.</p>
-
-  <div class="hero">
-    <div class="hero-top">
-      <div class="ring" id="ring"><span id="ring-text">0%</span></div>
-      <div><div class="hero-title" id="hero-title">Let's begin</div><div class="hero-note" id="hero-note">Part 1 takes about 15 minutes.</div></div>
-    </div>
-    <div class="badges" id="badges"></div>
-  </div>
-
-  <div class="details">
-    <h2>Your details</h2>
-    <p>Type these once. They fill in every link and value below. (They stay in this browser.)</p>
-    <label class="field"><span>Your GitHub username</span><input id="in-user" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="for example: janedoe"></label>
-    <label class="field"><span>Your copy's name (leave as finance unless you renamed it)</span><input id="in-repo" autocapitalize="off" autocorrect="off" spellcheck="false" value="finance"></label>
-    <label class="field"><span>Your relay address (you get this in Part 2, step 9)</span><input id="in-relay" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://finance-relay.yourname.workers.dev"></label>
-  </div>
-
-  <div id="steps"></div>
-
-  <div class="finish" id="finish">
-    <h2>You're all set 🎉</h2>
-    <div>Finance OS is live on your phone with your real bank data. Open it from your Home Screen any time.</div>
-  </div>
-  <button class="reset" id="reset">Start over</button>
-</main>
-<div class="toast" id="toast"></div>
-
+<main id="screen" aria-live="polite"></main>
 <script>
-// ---------- the steps ----------
-// Tokens like {{app}} are filled from "Your details". Item types: text (default), copy (a copy button), widget.
-const PARTS = [
-  { id: 1, title: "Part 1 · Get the app on your phone", time: "about 15 minutes" },
-  { id: 2, title: "Part 2 · Turn on live bank data", time: "1 to 2 hours, optional" },
+// One screen at a time: a start, four steps and an end. The place you got to stays in this browser; nothing you do here is sent anywhere.
+const DEPLOY_LINK = "https://deploy.workers.cloudflare.com/?url=https://github.com/TitusK30/finance/tree/main/one-click";
+const DOCS = "https://github.com/TitusK30/finance/blob/main/";
+const openButton = (address, words) => `<a class="open" href="${address}" target="_blank" rel="noopener">${words}</a>`;
+
+const SCREENS = [
+  { icon: "⛅️", title: "Set up Finance OS", lead: "Four steps. After that the app fills itself in from your bank.",
+    body: `<ul class="plain"><li>Free accounts at Plaid, GitHub and Cloudflare<em>Made along the way. Turn on two-factor sign-in on each.</em></li><li>Your bank sign-in<em>Typed on your bank's or Plaid's own page, never in the app.</em></li></ul>`,
+    next: "Start", help: ["Just want to look first?", `<a href="preview.html">Watch the preview</a> with sample data. You can also use the app with no bank link and type the numbers in.`] },
+  { icon: "🔑", title: "Get your two bank-link keys", lead: "Plaid is the service that reads your bank for you. Its Trial plan is free.",
+    body: `<ol><li>Sign up and send the short application.${openButton("https://dashboard.plaid.com/signup", "Open Plaid")}</li><li>Open Keys and leave that page open. You need the <b>client_id</b> and the <b>Production</b> secret next.${openButton("https://dashboard.plaid.com/developers/keys", "Open my keys")}</li></ol>`,
+    next: "I have my keys", help: ["No Production secret yet?", "Most applications are approved by themselves. If Plaid wants a closer look, it emails you in 2 or 3 business days. Come back here then; your place is kept.", "The Trial plan is for people in the US and Canada and links up to 10 bank sign-ins. Removing one does not give its place back."] },
+  { icon: "☁️", title: "Make your own app", lead: "One button makes your private copy, with its storage and its lock.",
+    body: `<ol><li>Tap the button and sign in, or make a free Cloudflare account.${openButton(DEPLOY_LINK, "Deploy to Cloudflare")}</li><li>Connect GitHub when it asks.</li><li>Paste the two Plaid keys into their boxes. Leave everything else as it is.</li><li>Tap <b>Create and deploy</b> and wait until it says it is done.</li></ol>`,
+    next: "It is done", help: ["Something went wrong?", "Paste keys only into Cloudflare's boxes. Never into a chat, an email or a screenshot.", "Build failed? In Cloudflare open Workers &amp; Pages, your Worker, Builds, and tap <b>Retry build</b>.", `Rather have Claude do it on your computer? <a href="${DOCS}docs/SETUP-WITH-CLAUDE.md">Copy one prompt</a>.`] },
+  { icon: "📱", title: "Put it on your phone", lead: "Your app has its own address. It ends in workers.dev.",
+    body: `<ol><li>On Cloudflare's page tap <b>Visit</b>. On a computer? Type that address into Safari on your iPhone.</li><li>Tap <b>Share</b>, then <b>Add to Home Screen</b>.</li><li>Open <b>Finance</b> from your Home Screen.</li></ol>`,
+    next: "It is on my phone", help: ["Can't find the address?", "In Cloudflare open Workers &amp; Pages, then your Worker. The address is at the top.", "Do this soon after step 2: the first phone to open the app locks it, and nobody else can get in after that."] },
+  { icon: "🏦", title: "Link your bank", lead: "The last step. The app does the rest.",
+    body: `<ol><li>Tap <b>Set it up with my bank</b>.</li><li>Sign in to your bank, then go back to the app. Add your other banks and cards the same way.</li><li>Tap <b>That's all, set me up</b>.</li></ol>`,
+    next: "Done", help: ["The app says something is missing?", "It names the empty box in Cloudflare. Fill it in under Settings, Variables and Secrets, tap Deploy, then <b>Check again</b>.", "Bank turned your password down? A few banks want an app password, made in the bank's security settings."] },
+  { icon: "🎉", title: "You're all set", lead: "Pay, bills, cards and spending fill in by themselves and stay up to date.",
+    body: `<ul class="plain"><li>Save a backup<em>Settings, Back up everything. The file holds your key, so keep it private.</em></li><li>Turn on phone notifications<em>Settings, Phone notifications.</em></li><li>Add a second phone<em>Settings, More, Copy my app key. Paste it on the other phone.</em></li><li>Get updates<em>Cloudflare, your Worker, Builds, Retry build. Your banks and keys stay.</em></li></ul>`,
+    next: "", help: ["Good to know", "Not financial advice. Plaid only reads: nothing here can move money."] },
 ];
 
-const STEPS = [
-  // ---------------- PART 1 ----------------
-  { part: 1, title: "Create your GitHub account", time: "5 min", items: [
-    { t: "Go to <b>github.com</b> and sign up (skip if you already have an account). Remember your username, then type it in <b>Your details</b> above." },
-    { t: "Turn on two-factor sign-in: <b>Settings → Password and authentication → Two-factor authentication</b>, and follow the prompts." },
-    { t: "Use a password manager for every password in this guide (the iPhone Passwords app works)." },
-  ]},
-  { part: 1, title: "Make your own copy of the app", time: "2 min", items: [
-    { t: "Open the original code in Safari or a browser:", link: "https://github.com/TitusK30/finance", label: "Open the Finance OS code" },
-    { t: "Tap <b>Fork</b>, then <b>Create fork</b>. Keep the name <b>finance</b>. Your copy must stay <b>public</b>." },
-  ], check: "You should now see <b>{{user}}/{{repo}}</b> at the top of the page." },
-  { part: 1, title: "Publish it as your own website", time: "3 min", items: [
-    { t: "In your copy, open <b>Settings → Pages</b>." },
-    { t: "Under <b>Source</b> choose <b>Deploy from a branch</b>. Set the branch to <b>main</b> and the folder to <b>/ (root)</b>, then tap <b>Save</b>." },
-    { t: "Wait 2 minutes, then open your app address:", linkToken: "app", label: "Open my app" },
-  ], check: "You should see Finance OS with a <b>Welcome</b> card. Your app address is <b class='fill'>{{app}}</b>." },
-  { part: 1, title: "Put the app on your Home Screen", time: "1 min", items: [
-    { t: "On your iPhone open your app address <b>in Safari</b> (not Chrome):", copyToken: "app", label: "Copy app address" },
-    { t: "Tap the <b>Share</b> button, then <b>Add to Home Screen</b>, then <b>Add</b>." },
-    { t: "From now on open Finance OS from your Home Screen icon." },
-  ]},
-  { part: 1, title: "Run the guided set-up in the app", time: "5 min", items: [
-    { t: "Open the app. On the <b>Welcome</b> card tap <b>Start set-up</b>." },
-    { t: "Ten short screens, one question each: when you are paid, what lands in checking, today's checking balance, your credit cards (limit, statement day, due day), bills, subscriptions, loans, everyday debit spending, your tabs and the bank link. Tap <b>Skip</b> or <b>Later</b> for anything you do not have; <b>Exit</b> at the top keeps what you entered. Everything can be changed later in <b>Menu → Set up</b>." },
-    { t: "Open <b>Menu → Settings → Set / change PIN</b> and choose a 4-digit PIN." },
-  ], check: "Home now shows your balance, your forecast, and a countdown for each card. <b>Part 1 is done.</b> You can stop here and type balances in by hand, or keep going for live bank data.", milestone: "app" },
+const STORE = "finance_guide_v2";
+let place = 0;
+try { place = Math.min(Math.max(Number(localStorage.getItem(STORE)) || 0, 0), SCREENS.length - 1); } catch (error) { /* private browsing: start at the beginning */ }
 
-  // ---------------- PART 2 ----------------
-  { part: 2, title: "Create your Cloudflare account", time: "5 min", items: [
-    { t: "Go to <b>cloudflare.com</b> and sign up for the <b>free</b> plan." },
-    { t: "Turn on two-factor sign-in: <b>My Profile → Authentication</b>." },
-  ]},
-  { part: 2, title: "Create the relay and paste its code", time: "10 min", items: [
-    { t: "In Cloudflare open <b>Workers &amp; Pages → Create → Start with Hello World</b>. Name it <b>finance-relay</b> and tap <b>Deploy</b>." },
-    { t: "Tap <b>Edit code</b>. Make sure the <b>newest version</b> is selected, or the editor will not accept typing." },
-    { t: "If you made your copy a while ago, first tap <b>Sync fork</b> on its GitHub page so it has the newest relay code." },
-    { t: "Copy the relay code from your copy of the app. This button fetches it for you:", widget: "copycode" },
-    { t: "In the editor choose <b>Select All</b> (on iPhone use the editor menu or Command Palette), then <b>Paste</b> over everything." },
-    { t: "Tap <b>Deploy</b> (not Save version)." },
-  ]},
-  { part: 2, title: "Give the relay its storage", time: "5 min", items: [
-    { t: "In Cloudflare open <b>Storage &amp; Databases → KV → Create</b>. Name it <b>finance-tokens</b> and tap <b>Add</b>." },
-    { t: "Open your <b>finance-relay</b> Worker, then <b>Settings → Bindings → Add → KV namespace</b>." },
-    { t: "For <b>Variable name</b> type exactly <b>TOKENS</b> (capital letters). Pick <b>finance-tokens</b> and save." },
-    { t: "Tap <b>Deploy</b>." },
-  ]},
-  { part: 2, title: "Save your relay address", time: "2 min", items: [
-    { t: "On the Worker's page find its address. It ends in <b>.workers.dev</b>." },
-    { t: "Paste it into <b>Your relay address</b> at the top of this page (no slash at the end)." },
-  ], check: "Your Plaid redirect address is <b class='fill'>{{redirect}}</b>. You'll use it in the next step." },
-  { part: 2, title: "Create your Plaid account and keys", time: "20 min", items: [
-    { t: "Go to <b>plaid.com</b> and sign up. Turn on two-factor in your account security settings." },
-    { t: "Plaid may ask you to finish a short application before real banks work. Until it is approved, use <b>Sandbox</b> (fake banks) to try everything." },
-    { t: "In the Plaid dashboard open <b>Developers → Keys</b>. Write down your <b>client ID</b> and the <b>secret for the environment you will use</b> (Sandbox or Production) in your password manager." },
-    { t: "Open <b>Developers → API → Allowed redirect URIs</b> and add exactly this address, then save:", copyToken: "redirect", label: "Copy redirect address" },
-    { t: "Keep Plaid's products on <b>Balance, Transactions, Liabilities and Investments</b>." },
-  ], check: "Never paste the secret into chat, email or screenshots." },
-  { part: 2, title: "Add your secrets to the relay", time: "10 min", items: [
-    { t: "Make your app key (a long random password). Tap the button, copy it, and store it in your password manager now:", widget: "keymaker" },
-    { t: "In Cloudflare open your Worker → <b>Settings → Variables and Secrets → Add</b>. Add these five, one at a time:" },
-    { t: "<b>PLAID_CLIENT_ID</b> — type <b>Secret</b> — your Plaid client ID" },
-    { t: "<b>PLAID_SECRET</b> — type <b>Secret</b> — your Plaid secret for Sandbox or Production" },
-    { t: "<b>APP_KEY</b> — type <b>Secret</b> — the app key you just made" },
-    { t: "<b>PLAID_ENV</b> — type <b>Text</b> — <b>sandbox</b> or <b>production</b> (it must match the secret you used)", },
-    { t: "<b>ALLOWED_ORIGIN</b> — type <b>Text</b> —", copyToken: "origin", label: "Copy" },
-    { t: "Type or paste each value with <b>no spaces</b> before or after, then tap <b>Deploy</b>." },
-    { t: "Open your relay address in a browser:", linkToken: "relay", label: "Open my relay" },
-  ], check: "You should see <b>{\"error\":\"no\"}</b>. That means the relay is running and locked.", milestone: "relay" },
-  { part: 2, title: "Connect the app to the relay", time: "3 min", items: [
-    { t: "Open the Finance OS app, then <b>Menu → Settings → Connect to relay</b>." },
-    { t: "Paste your relay address and your app key into the sheet and tap <b>Connect</b>. (Left empty, the app makes a new key and shows it once with a <b>Copy key</b> button: paste it into Cloudflare as the <b>APP_KEY</b> secret and deploy.)" },
-  ], check: "A message says <b>Connected</b>. Set up → Bank link now shows <b>Relay: Connected</b>." },
-  { part: 2, title: "Link your banks", time: "10 min per bank", items: [
-    { t: "Open this page in <b>Safari</b> (not the Home Screen app):", linkToken: "link", label: "Open the bank link page" },
-    { t: "Enter your <b>app key</b>, type a short name for the login (such as your bank's name), and choose the type: <b>Bank or credit card</b> for checking, savings and cards, or <b>Retirement / investments</b> for a 401(k) or IRA." },
-    { t: "Tap <b>Link</b>, pick your bank, and sign in. If your bank asks for an <b>app-specific password</b>, create one in your bank's security settings and use it instead of your normal password." },
-    { t: "Wait for <b>Linked. You can close this page.</b>, then repeat for each login. Link only what you will use." },
-    { t: "Practising in Sandbox? Plaid's test bank login is <b>user_good</b> and <b>pass_good</b>." },
-  ]},
-  { part: 2, title: "Refresh and check your numbers", time: "3 min", items: [
-    { t: "Open the Finance OS app and tap the <b>↻</b> button at the top right." },
-    { t: "On the first refresh the app reads your bank history and fills in your pay, cards, bills and subscriptions by itself. Check the summary and tap <b>Looks good</b> (or <b>Undo</b>)." },
-    { t: "If it asks <b>Which one is your savings?</b>, type the number of your savings account." },
-    { t: "Open <b>Menu → Settings → Show linked accounts</b> to see everything that is linked." },
-    { t: "Linked something by mistake? <b>Menu → Settings → Linked bank logins</b>, then swipe it away to remove it." },
-  ], check: "Your checking, cards, savings and retirement now fill in by themselves, and the app refreshes whenever you open it.", milestone: "banks" },
-  { part: 2, title: "Optional: let the relay update itself", time: "10 min", items: [
-    { t: "In Cloudflare: <b>My Profile → API Tokens → Create Token</b>, pick the <b>Edit Cloudflare Workers</b> template, and create it. Copy the token (it shows once)." },
-    { t: "On your copy's GitHub page: <b>Settings → Secrets and variables → Actions → New repository secret</b>. Add <b>CLOUDFLARE_API_TOKEN</b> (the token), <b>CLOUDFLARE_ACCOUNT_ID</b> (on the Workers &amp; Pages overview), <b>RELAY_WORKER_NAME</b> (your Worker's name) and <b>RELAY_KV_ID</b> (Workers &amp; Pages → KV → your TOKENS namespace → ID)." },
-    { t: "Open the <b>Actions</b> tab → <b>Deploy relay</b> → <b>Run workflow</b>. When it shows a green tick, the relay is deployed. From now on every update deploys it for you." },
-  ], check: "No more pasting the relay code: updates deploy themselves." },
-  { part: 2, title: "Optional: phone notifications", time: "10 min", items: [
-    { t: "In Cloudflare open <b>Storage &amp; databases → D1 SQL database → Create database</b>. Name it <b>finance-push</b> and create it. Leave it empty." },
-    { t: "Open <b>Workers &amp; Pages</b>, your relay, then <b>Bindings → Add binding → D1 database</b>. For <b>Variable name</b> type exactly <b>PUSH_DB</b>, pick <b>finance-push</b> and add it (tap <b>Deploy</b> if it asks)." },
-    { t: "Only if you paste the relay code by hand: in your relay open <b>Settings → Triggers → Cron Triggers</b>, tap <b>Add</b> and type <b>*/5 * * * *</b>. With the automatic updates above this is done for you." },
-    { t: "On your iPhone open the app <b>from the Home Screen</b> → <b>Settings → Phone notifications</b>, switch on <b>Notify this phone</b> and tap <b>Allow</b>." },
-    { t: "Tap <b>Send a test notification</b>. Do the last two steps on each phone; every phone has its own switches." },
-  ], check: "New charges, due dates and a low checking warning now reach your phone while the app is closed." },
-  { part: 2, title: "Keep a backup, or move to a new phone", time: "3 min", items: [
-    { t: "<b>Settings → Back up everything → Save backup file</b>, then <b>Save to Files</b>. Tap <b>Check my backup</b> and open that file: it should say it matches this phone exactly." },
-    { t: "The file holds your relay address and app key unless you switch <b>Include my connection</b> off. Keep it private, like a password." },
-    { t: "On the new or reinstalled app: <b>Restore from a backup → Choose the backup file → Restore everything → Refresh now</b>." },
-    { t: "Do not link your banks again. The logins are still on your relay, and a second link counts as another login." },
-  ], check: "One file brings back every charge, budget, goal and choice." },
-];
-
-const BADGES = [
-  { id: "app", emoji: "📱", label: "App on phone" },
-  { id: "relay", emoji: "☁️", label: "Relay live" },
-  { id: "banks", emoji: "🏦", label: "Banks linked" },
-  { id: "all", emoji: "🏆", label: "All set" },
-];
-
-// ---------- saved state ----------
-let madeKey = "";
-const STORE = "finance_guide_v1";
-let state = { checked: {}, details: { repo: "finance" }, open: 0 };
-try { state = Object.assign(state, JSON.parse(localStorage.getItem(STORE) || "{}")); } catch (error) {}
-function save() { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (error) {} }
-
-// ---------- values from "Your details" ----------
-function clean(text) { return String(text || "").trim().replace(/\/+$/, ""); }
-function values() {
-  const user = clean(state.details.user).toLowerCase(), repo = clean(state.details.repo) || "finance", relay = clean(state.details.relay);
-  return {
-    user, repo, relay,
-    origin: user ? `https://${user}.github.io` : "",
-    app: user ? `https://${user}.github.io/${repo}/` : "",
-    redirect: relay ? `${relay}/link` : "",
-    link: relay ? `${relay}/link` : "",
-    rawcode: user ? `https://raw.githubusercontent.com/${user}/${repo}/main/relay/worker.mjs` : "",
-  };
+function draw() {
+  const { icon, title, lead, body, next, help } = SCREENS[place];
+  const steps = SCREENS.length - 2;
+  const bar = Array.from({ length: steps }, (_, position) => position + 1).map((step) => `<button class="${step < place ? "is-done" : step === place ? "is-now" : ""}" data-go="${step}" aria-label="Step ${step} of ${steps}"${step === place ? ' aria-current="step"' : ""}><i></i></button>`).join("");
+  document.getElementById("screen").innerHTML = `<nav class="bar" aria-label="Steps">${bar}</nav><div class="icon" aria-hidden="true">${icon}</div>
+    <div class="count">${place >= 1 && place <= steps ? `Step ${place} of ${steps}` : "&nbsp;"}</div><h1 tabindex="-1">${title}</h1><p class="lead">${lead}</p>${body}
+    <details><summary>${help[0]}</summary>${help.slice(1).map((line) => `<p>${line}</p>`).join("")}</details>
+    <div class="foot">${next ? `<button class="main${place === 0 || place === steps ? " is-first" : ""}" data-go="${place + 1}">${next}</button>` : ""}
+      ${place > 0 ? `<button class="quiet" data-go="${place - 1}">Back</button>` : `<a class="quiet" href="${DOCS}docs/SETUP-BY-HAND.md">Set it up by hand instead</a>`}</div>`;
 }
-const PLACEHOLDERS = { user: "your-username", repo: "finance", app: "https://your-username.github.io/finance/", origin: "https://your-username.github.io", relay: "your relay address", redirect: "your relay address/link", link: "your relay address/link" };
-function fillTokens(html) {
-  const v = values();
-  return html.replace(/\{\{(\w+)\}\}/g, (_, key) => v[key] ? `<span class="fill">${v[key]}</span>` : `<span class="fill empty">${PLACEHOLDERS[key] || key}</span>`);
-}
-
-// ---------- drawing ----------
-const stepsBox = document.getElementById("steps");
-function itemId(stepIndex, itemIndex) { return stepIndex + "-" + itemIndex; }
-function stepDone(stepIndex) { return STEPS[stepIndex].items.every((_, itemIndex) => state.checked[itemId(stepIndex, itemIndex)]); }
-
-function itemHtml(step, stepIndex, item, itemIndex) {
-  const id = itemId(stepIndex, itemIndex);
-  const checked = state.checked[id] ? " checked" : "";
-  let extra = "";
-  if (item.link) extra += `<div class="tool"><a class="btn" href="${item.link}" target="_blank" rel="noopener">${item.label}</a></div>`;
-  if (item.linkToken) extra += `<div class="tool"><a class="btn" data-open="${item.linkToken}" href="#">${item.label}</a></div>`;
-  if (item.copyToken) extra += `<div class="tool"><button class="btn ghost" data-copy="${item.copyToken}">${item.label}</button></div>`;
-  if (item.widget === "copycode") extra += `<div class="tool"><button class="btn" id="copy-code">Copy the relay code</button></div>`;
-  if (item.widget === "keymaker") extra += `<div class="tool"><button class="btn" id="make-key">Make my app key</button><button class="btn ghost" id="copy-key" style="display:none">Copy key</button></div><div class="key-out" id="key-out"></div>`;
-  return `<div><button class="todo${checked}" data-todo="${id}"><span class="box">✓</span><span class="txt">${fillTokens(item.t)}</span></button>${extra}</div>`;
-}
-
-function render() {
-  let html = "", lastPart = 0;
-  STEPS.forEach((step, stepIndex) => {
-    if (step.part !== lastPart) {
-      const part = PARTS.find((p) => p.id === step.part);
-      html += `<div class="part-title"><b>${part.title}</b><span>${part.time}</span></div>`;
-      lastPart = step.part;
-    }
-    const done = stepDone(stepIndex), open = state.open === stepIndex;
-    const checkedCount = step.items.filter((_, itemIndex) => state.checked[itemId(stepIndex, itemIndex)]).length;
-    html += `<div class="step${open ? " open" : ""}${done ? " done" : ""}" data-step="${stepIndex}">
-      <button class="step-head" data-head="${stepIndex}"><span class="num">${done ? "✓" : stepIndex + 1}</span>
-        <span class="step-title">${step.title}<span class="step-meta">${step.time} · ${checkedCount} of ${step.items.length} done</span></span><span class="chev">›</span></button>
-      <div class="step-body">
-        ${step.items.map((item, itemIndex) => itemHtml(step, stepIndex, item, itemIndex)).join("")}
-        ${step.check ? `<div class="check"><b>You'll know it worked:</b> ${fillTokens(step.check)}</div>` : ""}
-        ${stepIndex < STEPS.length - 1 ? `<div class="next-row"><button class="btn ghost" data-next="${stepIndex}">${done ? "Next step →" : "Skip to next →"}</button></div>` : ""}
-      </div></div>`;
-  });
-  stepsBox.innerHTML = html;
-  if (madeKey && document.getElementById("key-out")) {
-    const out = document.getElementById("key-out"); out.textContent = madeKey; out.style.display = "block";
-    document.getElementById("copy-key").style.display = "inline-block"; document.getElementById("make-key").textContent = "Make a different key";
-  }
-  showProgress();
-}
-
-function showProgress() {
-  const total = STEPS.reduce((sum, step) => sum + step.items.length, 0);
-  const finished = Object.keys(state.checked).filter((id) => state.checked[id]).length;
-  const percent = Math.round((finished / total) * 100);
-  document.getElementById("ring").style.setProperty("--p", percent);
-  document.getElementById("ring-text").textContent = percent + "%";
-  const stepsDone = STEPS.filter((_, index) => stepDone(index)).length;
-  document.getElementById("hero-title").textContent = percent === 100 ? "All done" : stepsDone === 0 ? "Let's begin" : `${stepsDone} of ${STEPS.length} steps done`;
-  document.getElementById("hero-note").textContent = percent === 100 ? "Nice work." : STEPS.findIndex((_, i) => !stepDone(i)) < 5 ? "Part 1 takes about 15 minutes." : "Part 2 is optional: live bank data.";
-  const unlocked = new Set(STEPS.filter((step, index) => step.milestone && stepDone(index)).map((step) => step.milestone));
-  if (percent === 100) unlocked.add("all");
-  document.getElementById("badges").innerHTML = BADGES.map((badge) => `<div class="badge${unlocked.has(badge.id) ? " on" : ""}"><span class="emoji">${badge.emoji}</span>${badge.label}</div>`).join("");
-  document.body.style.setProperty("--glow", percent === 100 ? "#4ade80" : percent > 50 ? "#fbbf24" : "#5aa2ff");
-  document.getElementById("finish").classList.toggle("show", percent === 100);
-}
-
-// ---------- helpers ----------
-function toast(text) {
-  const box = document.getElementById("toast");
-  box.textContent = text; box.classList.add("show");
-  clearTimeout(toast.timer); toast.timer = setTimeout(() => box.classList.remove("show"), 1800);
-}
-async function copyText(text, doneMessage) {
-  try { await navigator.clipboard.writeText(text); toast(doneMessage || "Copied"); return true; }
-  catch (error) {
-    const area = document.createElement("textarea"); area.value = text; document.body.appendChild(area); area.select();
-    let worked = false; try { worked = document.execCommand("copy"); } catch (e) {}
-    area.remove(); toast(worked ? (doneMessage || "Copied") : "Could not copy. Select it and copy by hand."); return worked;
-  }
-}
-function makeKey() {
-  const bytes = crypto.getRandomValues(new Uint8Array(24));
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
-// ---------- clicks ----------
-document.addEventListener("click", async (event) => {
-  const target = event.target.closest("button, a");
-  if (!target) return;
-  if (target.dataset.head !== undefined) { const index = Number(target.dataset.head); state.open = state.open === index ? -1 : index; save(); render(); return; }
-  if (target.dataset.next !== undefined) { state.open = Number(target.dataset.next) + 1; save(); render(); document.querySelector(".step.open")?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
-  if (target.dataset.todo) {
-    state.checked[target.dataset.todo] = !state.checked[target.dataset.todo];
-    const stepIndex = Number(target.dataset.todo.split("-")[0]);
-    if (stepDone(stepIndex) && state.checked[target.dataset.todo] && stepIndex < STEPS.length - 1) { toast("Step done ✓"); }
-    save(); render(); return;
-  }
-  if (target.dataset.open) {
-    event.preventDefault();
-    const url = values()[target.dataset.open];
-    if (!url) { toast("Fill in your details first"); return; }
-    window.open(url, "_blank", "noopener"); return;
-  }
-  if (target.dataset.copy) {
-    const value = values()[target.dataset.copy];
-    if (!value) { toast("Fill in your details first"); return; }
-    copyText(value); return;
-  }
-  if (target.id === "copy-code") {
-    const url = values().rawcode;
-    if (!url) { toast("Type your GitHub username first"); return; }
-    target.textContent = "Fetching...";
-    try {
-      const response = await fetch(url); if (!response.ok) throw new Error("not found");
-      const ok = await copyText(await response.text(), "Relay code copied");
-      target.textContent = ok ? "Copied. Paste it in Cloudflare" : "Copy the relay code";
-    } catch (error) { target.textContent = "Copy the relay code"; toast("Could not fetch it. Check your username and that your copy is public."); }
-    return;
-  }
-  if (target.id === "make-key") {
-    madeKey = makeKey();
-    const out = document.getElementById("key-out"); out.textContent = madeKey; out.style.display = "block";
-    document.getElementById("copy-key").style.display = "inline-block"; target.textContent = "Make a different key"; return;
-  }
-  if (target.id === "copy-key") { copyText(madeKey, "Key copied. Save it in your password manager"); return; }
-  if (target.id === "reset") { if (confirm("Clear your progress and start over?")) { state = { checked: {}, details: state.details, open: 0 }; save(); render(); } }
+document.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-go]");
+  if (!button) return;
+  place = Number(button.dataset.go);
+  try { localStorage.setItem(STORE, String(place)); } catch (error) { /* only the bookmark is lost */ }
+  draw();
+  scrollTo(0, 0);
+  document.querySelector("h1").focus({ preventScroll: true });
 });
-
-// "Your details" boxes
-for (const [id, key] of [["in-user", "user"], ["in-repo", "repo"], ["in-relay", "relay"]]) {
-  const box = document.getElementById(id);
-  if (state.details[key]) box.value = state.details[key];
-  box.addEventListener("input", () => { state.details[key] = box.value; save(); render(); });
-}
-render();
+draw();
 </script>
 </body>
 </html>

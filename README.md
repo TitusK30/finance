@@ -12,7 +12,16 @@ A private cash-flow forecaster for your iPhone: a weather forecast for your bank
 
 > Not financial advice. Not affiliated with Plaid, Cloudflare, GitHub or any bank.
 
-This page is the reference: what each piece is, what each value means, and how the app works. The guide has the steps.
+## Set it up
+
+1. **Plaid:** [sign up](https://dashboard.plaid.com/signup) for the free Trial plan and open [your keys](https://dashboard.plaid.com/developers/keys).
+2. **Cloudflare:** [Deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/TitusK30/finance/tree/main/one-click), paste the two keys, tap **Create and deploy**.
+3. **iPhone:** open the address it gives you in Safari and add it to your Home Screen.
+4. **Bank:** tap **Set it up with my bank** and sign in. The app fills in the rest.
+
+The [guide](https://titusk30.github.io/finance/guide.html) walks through it one screen at a time. Other ways: [let Claude do it](docs/SETUP-WITH-CLAUDE.md) or [by hand](docs/SETUP-BY-HAND.md). Why it works this way: [docs/SETUP-REDESIGN.md](docs/SETUP-REDESIGN.md).
+
+The rest of this page is the reference: what each piece is, what each value means, and how the app works.
 
 ---
 
@@ -25,7 +34,7 @@ iPhone app (GitHub Pages)  --app key-->  Relay (Cloudflare Worker)  -->  Plaid  
 
 | Piece | What it is | Cost |
 |---|---|---|
-| **App** | Your own copy of this repo, published as a website on GitHub Pages and added to your Home Screen | Free |
+| **App** | Your own copy, served by your relay (Deploy button) or by GitHub Pages (by hand), and added to your Home Screen | Free |
 | **Relay** | A tiny Cloudflare Worker that talks to Plaid for you, so Plaid's keys never sit on your phone or in GitHub | Free |
 | **Plaid** | The service that reads your bank balances and transactions (read-only) | Free Trial plan |
 
@@ -39,15 +48,15 @@ The relay returns balances and transactions only. It never returns a bank token 
 
 ### Cloudflare relay values
 
-Set in the Worker under **Settings → Variables and Secrets**.
+With the Deploy button you fill in only the two Plaid keys; the rest is made for you. They sit in the Worker under **Settings → Variables and Secrets**.
 
 | Name | Type | What it is |
 |---|---|---|
 | `PLAID_CLIENT_ID` | Secret | Your Plaid client ID. 24 characters. |
 | `PLAID_SECRET` | Secret | Your Plaid secret for the environment you chose. 30 characters. |
-| `APP_KEY` | Secret | A long random password you make. It is the only thing that lets your phone, and the bank-link page, talk to the relay. |
+| `APP_KEY` | Secret | Only needed when you set up by hand: with the Deploy button the first phone makes its own key and the relay keeps a hash of it. If you add this secret, it always wins. A long random password you make. It is the only thing that lets your phone, and the bank-link page, talk to the relay. |
 | `PLAID_ENV` | Plain text | `production` for real banks. Anything else (use `sandbox`) means Plaid's fake test banks. |
-| `ALLOWED_ORIGIN` | Plain text | Your app's website, like `https://yourname.github.io`: no path, no trailing slash. The relay only answers browser requests from this site. |
+| `ALLOWED_ORIGIN` | Plain text | Not needed when the relay serves the app. Your app's website, like `https://yourname.github.io`: no path, no trailing slash. The relay only answers browser requests from this site. |
 | `TOKENS` | KV binding | Where the relay keeps your bank links. The variable name must be exactly `TOKENS`. |
 | `PUSH_DB` | D1 binding (optional) | Turns on [phone notifications](#phone-notifications). Without it everything else works as before. The variable name must be exactly `PUSH_DB`. |
 | `PUSH_CONTACT` | Plain text (optional) | A `mailto:` or `https:` contact that Apple's and Google's push services see with each notification. Left out, it is your `ALLOWED_ORIGIN`. |
@@ -63,6 +72,8 @@ Rules that save time:
 
 ### The three addresses
 
+Only for a set-up by hand. With the Deploy button there is one address for everything.
+
 | Address | Looks like | Used for |
 |---|---|---|
 | App address | `https://yourname.github.io/finance/` | Opening the app, adding it to the Home Screen |
@@ -73,7 +84,9 @@ Plaid's **Allowed redirect URIs** list needs the bank link page address exactly:
 
 ### The app key
 
-- You make it once (the app can generate one: Settings → Connect to relay, leave the key empty).
+- With the Deploy button the first phone makes it by itself. **Settings → More → Copy my app key** gives it to a second phone or your password manager.
+- By hand, you make it once (the app can generate one: Settings → Connect to relay, leave the key empty).
+- Lost it? Add an `APP_KEY` secret in Cloudflare with a new long password and paste that into the app. Your bank links stay.
 - It lives in three places only: Cloudflare's `APP_KEY` secret, your password manager, and the browser storage of each phone you connect.
 - It is the only thing between the internet and your balances. If it ever shows up in a chat or screenshot, change `APP_KEY` in Cloudflare and re-enter it on your phones.
 - Check the relay's secrets without revealing them: a `GET` to `/diag` with the header `x-finance-key: <app key>` returns only lengths (client ID 24, secret 30) and flags stray spaces.
@@ -288,6 +301,7 @@ Category names for rules: `FOOD_AND_DRINK`, `GROCERIES`, `AMAZON`, `TOLLS`, `GEN
 | Your phone | Settings, transactions, relay address, app key, PIN hash |
 
 - Secrets go only into Cloudflare's secrets boxes. Never into code, GitHub, chat or screenshots.
+- Before it has a key, a relay tells a caller only that it is one and which setting is empty (`/hello`). The first phone locks it (`/claim`); a relay that holds a bank login can never be claimed.
 - The relay rejects any request without the right key and allows browser calls only from your own site. Ten wrong keys from one address lock that address out for 15 minutes, and (with the automatic deploy) each address is limited to 120 requests a minute.
 - Plaid's webhook calls are accepted only when Plaid's signature checks out, so nobody else can poke your relay. The bank link page only runs its own script and Plaid's.
 - Read-only Plaid products cannot move money.
@@ -301,6 +315,9 @@ Category names for rules: `FOOD_AND_DRINK`, `GROCERIES`, `AMAZON`, `TOLLS`, `GEN
 
 | Symptom | Likely cause and fix |
 |---|---|
+| The first set-up says something is still empty in Cloudflare | Add the secret it names, tap Deploy, then **Check again** |
+| **Paste your app key** on a brand-new phone | Another phone locked this relay first. Copy the key from it (Settings → More), or add an `APP_KEY` secret in Cloudflare |
+| The Cloudflare build failed | Your Worker → **Builds** → the newest one → **Retry build** |
 | `INVALID_API_KEYS` on the link page | Secret and environment do not match. Check `/diag` lengths and `PLAID_ENV` |
 | "Could not start" or `{"error":"no"}` while linking | App key wrong or changed. Re-enter it exactly |
 | Settings → Connect to relay says the key does not match | The key you typed differs from the `APP_KEY` secret in Cloudflare |
@@ -321,6 +338,8 @@ Category names for rules: `FOOD_AND_DRINK`, `GROCERIES`, `AMAZON`, `TOLLS`, `GEN
 | App shows the old layout after an update | The app updates itself when opened or brought back to the front; if it still looks old, Settings → Update app, then close and reopen it |
 
 ### Updating your copy
+
+**Made with the Deploy button:** Cloudflare → Workers & Pages → your Worker → **Builds** → **Retry build**. It fetches the newest app and relay; your banks and keys stay. The rest of this part is for a set-up by hand.
 
 When the relay changes (`relay/worker.mjs`), open your Worker in Cloudflare, paste the new file over the old code and tap **Deploy**. Your secrets and saved bank links stay. Until you do, the refresh message says "Your relay is older than the app: redeploy it."
 
@@ -349,7 +368,9 @@ At the time of writing every piece here was free for personal use: GitHub Pages 
 
 ```
 index.html               app shell and menu (bump the ?v= tag when you publish)
-guide.html               the step-by-step set-up guide
+guide.html               the set-up guide, one screen at a time
+one-click/               what the Deploy to Cloudflare button copies (the owner's own relay does not use it)
+docs/SETUP-*.md          set up by hand, set up with Claude, and why the set-up works this way
 preview.html             animated preview with sample data
 relay/worker.mjs         the Cloudflare relay (Plaid keys, bank links, sync, backups)
 push-worker.js           shows phone notifications and opens what they are about (keeps no app files)

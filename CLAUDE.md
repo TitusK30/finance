@@ -34,7 +34,9 @@ A private cash-flow forecaster, a "weather forecast for a bank account". Plain H
 
 ## Setup docs (keep them in step with the app)
 - `README.md`: the full breakdown: how the pieces fit, the Cloudflare relay values and secrets, the three addresses (app, relay, GitHub), the app key, Plaid linking, what a refresh does, security, troubleshooting, updating a copy, sharing with a partner, and the file list.
-- `guide.html`: the step-by-step set-up guide for a new user (served at titusk30.github.io/finance/guide.html); it asks for the person's own details and walks through relay, Plaid and the app. `preview.html`: animated sample-data preview.
+- `guide.html`: the set-up guide for a new user (served at titusk30.github.io/finance/guide.html): four steps, one screen each, no fields. `docs/SETUP-BY-HAND.md` holds the full manual way, `docs/SETUP-WITH-CLAUDE.md` the Claude prompts, `docs/SETUP-REDESIGN.md` the decisions.
+- `one-click/`: the small project behind the Deploy to Cloudflare button. Its build fetches the newest app and relay from `main`, so **every push reaches new users at once** and there is no second copy to keep in step. The owner's relay never uses it (it deploys from `relay/wrangler.toml`). A new relay binding or app file goes in both (`test-public/one-click.test.js` compares them).
+- `preview.html`: animated sample-data preview.
 - When a feature or setup step changes, update the README and guide.html in the same commit. Friends never use the owner's live app or relay; each person runs their own copy with their own relay.
 
 ## Rules that never change

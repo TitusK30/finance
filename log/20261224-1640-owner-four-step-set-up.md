@@ -1,0 +1,6 @@
+# Four-step set-up with a Deploy to Cloudflare button (20261224e)
+- New `one-click/` folder behind the button: Cloudflare makes the storage, the database, the timer and the lock's home by itself and asks only for the two Plaid keys. The relay then serves the app, so there is one address and nothing to type. The owner's own deploy does not use this folder, and relay/worker.mjs, relay/wrangler.toml and deploy-relay.yml are unchanged in this push.
+- guide.html is new: four steps, one screen each (was 14 steps with 54 things to do; now 12). The full manual way moved to docs/SETUP-BY-HAND.md. docs/SETUP-WITH-CLAUDE.md has ready prompts (the Plaid secret is never typed into a chat). docs/SETUP-REDESIGN.md holds the decisions, tradeoffs and honest accuracy numbers.
+- Checked: 63 public tests (one compares the button's files, bindings and timer with the owner's deploy), names check, smoke test, first-run test, and the guide at 390 and 320 wide. Private tests not run (not on disk).
+- Not verified: a real press of the Deploy button, a real Plaid sign-in, a real iPhone. Wrangler could not be run here.
+- Waiting on the owner: have one new person (or a spare Cloudflare account) try the button once before sharing the guide widely.

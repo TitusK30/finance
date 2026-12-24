@@ -1,0 +1,21 @@
+{
+  "name": "finance",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node get-the-app.mjs",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.45.0"
+  },
+  "cloudflare": {
+    "bindings": {
+      "PLAID_CLIENT_ID": { "description": "Plaid > Developers > Keys > **client_id** (24 characters)" },
+      "PLAID_SECRET": { "description": "Plaid > Developers > Keys > **Production** secret (30 characters)" },
+      "PLAID_ENV": { "description": "Leave this as `production`" },
+      "TOKENS": { "description": "Keeps your bank links. Leave as it is" },
+      "PUSH_DB": { "description": "Locks the app to your phone and sends notifications. Leave as it is" }
+    }
+  }
+}
