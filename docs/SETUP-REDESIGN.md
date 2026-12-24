@@ -26,7 +26,7 @@ Counted from the old and the new guide, without optional parts. Bank sign-ins ar
 - **The old way stays:** [SETUP-BY-HAND.md](SETUP-BY-HAND.md). A relay with an `APP_KEY` secret works exactly as before.
 
 ## Tradeoffs, plainly
-- **First phone wins.** Until the first phone opens the app, anyone who guessed the address could lock it. They would find no bank data, and an `APP_KEY` secret added in Cloudflare takes it back. The guide says to open it soon.
+- **First phone wins.** Until the first phone opens the app, anyone who guessed the address could lock it. They would find no bank data, and an `APP_KEY` secret added in Cloudflare takes it back. The guide says to open it soon and has a "Locked out?" help line (add an `APP_KEY` secret in Cloudflare; nothing is lost). Kept on purpose: asking every new user to type a setup code would add a step to save a rare, harmless, recoverable case.
 - **The key lives on the phone.** Lose the phone with no backup and no second phone, and you add an `APP_KEY` secret in Cloudflare. The bank links are still there.
 - **Updating is a tap in Cloudflare** (Retry build), and it takes whatever is newest here. Someone who wants to read changes first can point `FINANCE_SOURCE` at a copy of their own.
 - **Three accounts are still needed** (Plaid, GitHub, Cloudflare). Nobody can make those for someone else, and Plaid checks who you are.

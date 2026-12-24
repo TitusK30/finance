@@ -1,0 +1,1 @@
+Guide polish: real sign-up links (Plaid, GitHub, Cloudflare), a link to the Workers page for finding the app's address, and a "Locked out?" help line (add an APP_KEY secret; nothing is lost). README and SETUP-REDESIGN say the same. Tag 20261224f. 63 public tests pass. Waiting: a real press of the Deploy button on a spare Cloudflare account, a real Plaid link and a real iPhone.

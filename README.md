@@ -84,7 +84,7 @@ Plaid's **Allowed redirect URIs** list needs the bank link page address exactly:
 
 ### The app key
 
-- With the Deploy button the first phone makes it by itself. **Settings → More → Copy my app key** gives it to a second phone or your password manager.
+- With the Deploy button the first phone makes it by itself. **Settings → More → Copy my app key** gives it to a second phone or your password manager. Locked out of your own app (a stranger opened the address first, or the only phone was lost with no backup)? Add a secret named `APP_KEY` in Cloudflare (any long random text), deploy, and use it as the app key on your phone; the bank links stay.
 - By hand, you make it once (the app can generate one: Settings → Connect to relay, leave the key empty).
 - Lost it? Add an `APP_KEY` secret in Cloudflare with a new long password and paste that into the app. Your bank links stay.
 - It lives in three places only: Cloudflare's `APP_KEY` secret, your password manager, and the browser storage of each phone you connect.
