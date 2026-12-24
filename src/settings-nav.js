@@ -26,6 +26,21 @@ const SETTINGS_ICONS = {
   restore: '<path d="M4.5 12a7.5 7.5 0 1 0 2.3-5.4"/><path d="M4.5 3.5v4.2h4.2M12 8.3V12l2.6 1.6"/>',
   file: '<path class="duo" d="M6 3.5h8l4 4v13H6z"/><path d="M6 3.5h8l4 4v13H6zM14 3.5v4h4M9 12.5h6M9 16h4"/>',
   save: '<path d="M12 4v10M8.3 10.5 12 14.2l3.7-3.7M5 16.5v3h14v-3"/>',
+  pay: '<rect class="duo" x="3" y="6.5" width="18" height="11" rx="2.2"/><rect x="3" y="6.5" width="18" height="11" rx="2.2"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 10v4M17.5 10v4"/>',
+  coins: '<ellipse class="duo" cx="12" cy="7" rx="7.5" ry="3"/><ellipse cx="12" cy="7" rx="7.5" ry="3"/><path d="M4.5 7v5c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3V7M4.5 12v5c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-5"/>',
+  card: '<rect class="duo" x="2.5" y="5.5" width="19" height="13" rx="2.6"/><rect x="2.5" y="5.5" width="19" height="13" rx="2.6"/><path d="M2.5 10h19M6 14.5h4"/>',
+  receipt: '<path class="duo" d="M6 3h12v18l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4L6 21z"/><path d="M6 3h12v18l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4L6 21zM9 8h6M9 12h6"/>',
+  car: '<path class="duo" d="M3.5 12.5 6 7h12l2.5 5.5V17h-17z"/><path d="M3.5 12.5 6 7h12l2.5 5.5V17h-17zM3.5 12.5h17M6 17v2M18 17v2"/><path class="dot" d="M7.3 14.8h.01M16.7 14.8h.01"/>',
+  heart: '<path class="duo" d="M12 20s-7.8-4.6-7.8-10.3A4.4 4.4 0 0 1 12 7.1a4.4 4.4 0 0 1 7.8 2.6C19.8 15.4 12 20 12 20z"/><path d="M12 20s-7.8-4.6-7.8-10.3A4.4 4.4 0 0 1 12 7.1a4.4 4.4 0 0 1 7.8 2.6C19.8 15.4 12 20 12 20z"/>',
+  sun: '<circle class="duo" cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>',
+  clock: '<circle class="duo" cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="8.5"/><path d="M12 7.2V12l3.2 2"/>',
+  gift: '<path class="duo" d="M5 11h14v9.5H5z"/><path d="M5 11v9.5h14V11M3.5 7.5h17V11h-17zM12 7.5v13M12 7.5C8 7.5 7 3.5 9.5 3.5c1.8 0 2.5 2.5 2.5 4 0-1.5.7-4 2.5-4 2.5 0 1.5 4-2.5 4z"/>',
+  cart: '<path class="duo" d="M5 8.5h14l-1.2 11.7H6.200z"/><path d="M5 8.5h14l-1.2 11.7H6.200zM9 11V7a3 3 0 0 1 6 0v4"/>',
+  target: '<circle class="duo" cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="5"/><path class="dot" d="M12 12h.01"/>',
+  tag: '<path class="duo" d="M4 4h8l8.3 8.3-8 8L4 12z"/><path d="M4 4h8l8.3 8.3-8 8L4 12z"/><path class="dot" d="M8.3 8.300h.01"/>',
+  question: '<circle class="duo" cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="8.5"/><path d="M9.7 9.700a2.4 2.4 0 1 1 3.5 2.100c-.8.4-1.2.9-1.2 1.7"/><path class="dot" d="M12 16.400h.01"/>',
+  sparkle: '<path class="duo" d="m12 3.5 2.2 6.3 6.3 2.2-6.3 2.200L12 20.500l-2.2-6.300L3.5 12l6.3-2.200z"/><path d="m12 3.5 2.2 6.3 6.3 2.2-6.3 2.200L12 20.500l-2.2-6.300L3.5 12l6.3-2.200z"/>',
+  compass: '<circle class="duo" cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="8.5"/><path d="m15.7 8.3-2.2 5.2-5.2 2.2 2.2-5.200z"/>',
   guide: '<path class="duo" d="M12 5.5v15a3 3 0 0 0-2.5-1.3H4V4.2h5.5A3 3 0 0 1 12 5.5z"/><path d="M12 5.5a3 3 0 0 0-2.5-1.3H4v15h5.5A3 3 0 0 1 12 20.5a3 3 0 0 1 2.5-1.3H20v-15h-5.5A3 3 0 0 0 12 5.5zM12 5.5v15"/>',
   info: '<circle class="duo" cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="8.5"/><path d="M12 11.2v5"/><path class="dot" d="M12 7.8h.01"/>',
   setup: '<rect class="duo" x="4" y="3.5" width="16" height="17" rx="3"/><rect x="4" y="3.5" width="16" height="17" rx="3"/><path d="M7.5 9 9 10.5 11.5 8M7.5 15 9 16.5l2.5-2.5M14 9.5h3M14 15.5h3"/>',
@@ -53,17 +68,18 @@ const openPageElement = () => document.getElementById("page-" + PAGE_NAMES.find(
 // One level up from what is on screen, or null when the menu button belongs there.
 function placeAbove() {
   if (pageIsOpen("settings")) return settingsPartOpen ? { page: "settings", part: "" } : null;
-  if (pageIsOpen("setup") && !wizardActive) return { page: "settings", part: "" };
+  if (pageIsOpen("setup") && !wizardActive) return setupPartOpen ? { page: "setup", part: "" } : { page: "settings", part: "" };
   return null;
 }
-const placeOnScreen = () => (pageIsOpen("settings") ? { page: "settings", part: settingsPartOpen } : { page: "setup", part: "" });
+const placeOnScreen = () => (pageIsOpen("settings") ? { page: "settings", part: settingsPartOpen } : { page: "setup", part: setupPartOpen });
 
 // The title and the button left of it: the menu on every normal page, Back inside Settings.
 function showTopBarForPlace() {
   const canGoBack = Boolean(placeAbove());
   document.getElementById("back-button").hidden = !canGoBack;
   document.getElementById("menu-button").hidden = canGoBack;
-  if (settingsPartOpen && pageIsOpen("settings")) document.getElementById("page-title").textContent = SETTINGS_PARTS[settingsPartOpen].title;
+  const partShown = pageIsOpen("settings") ? SETTINGS_PARTS[settingsPartOpen] : pageIsOpen("setup") && !wizardActive ? SETUP_PARTS[setupPartOpen] : null;
+  if (partShown) document.getElementById("page-title").textContent = partShown.title;
 }
 
 function showSettingsPart(part) {
@@ -73,19 +89,36 @@ function showSettingsPart(part) {
   showTopBarForPlace();
 }
 
+// Set up draws only the page that is open.
+function showSetupPart(part) {
+  const settings = loadSettings();
+  if (setupPartOpen === part || !settings) return;
+  setupPartOpen = part;
+  if (!part && pageIsOpen("setup")) document.getElementById("page-title").textContent = document.getElementById("tab-setup").dataset.title;
+  showSetupPage(settings);
+}
+
+// Every normal page change (showPage) starts at the top level.
+function closeSettingsParts() {
+  showSettingsPart("");
+  showSetupPart("");
+}
+
 function showPlace(place) {
   if (!pageIsOpen(place.page)) showPage(place.page);
   if (place.page === "settings") showSettingsPart(place.part);
+  else showSetupPart(place.part);
 }
 
-let scrollOfSettingsHome = 0;
+const scrollOfPlaces = {}; // where each list was, so Back lands on the same spot
+const nameOfPlace = ({ page, part }) => `${page}:${part}`;
 function openSettingsPart(part) {
   slideBetweenPages("forward", () => { showPlace({ page: "settings", part }); window.scrollTo(0, 0); });
 }
 
 function goBackInSettings() {
   const above = placeAbove();
-  if (above) slideBetweenPages("back", () => { showPlace(above); window.scrollTo(0, scrollOfSettingsHome); });
+  if (above) slideBetweenPages("back", () => { showPlace(above); window.scrollTo(0, scrollOfPlaces[nameOfPlace(above)] || 0); });
 }
 
 // ---- Sliding: the new page glides in over the old one, which drifts a little and dims. Only transform and opacity move.
@@ -110,7 +143,7 @@ function pictureOfPage(page) {
 function slideBetweenPages(direction, change, isHeld = false) {
   if (endSlideNow) endSlideNow();
   const isForward = direction === "forward";
-  if (isForward && pageIsOpen("settings") && !settingsPartOpen) scrollOfSettingsHome = window.scrollY;
+  if (isForward) scrollOfPlaces[nameOfPlace(placeOnScreen())] = window.scrollY;
   const picture = pictureOfPage(openPageElement());
   change();
   const page = openPageElement();
@@ -157,7 +190,7 @@ function slideBetweenPages(direction, change, isHeld = false) {
       if (moved < 8) return;
       const above = placeAbove();
       edge.returnTo = { place: placeOnScreen(), scrollY: window.scrollY };
-      edge.slide = motionIsReduced() ? { moves: [] } : slideBetweenPages("back", () => { showPlace(above); window.scrollTo(0, scrollOfSettingsHome); }, true);
+      edge.slide = motionIsReduced() ? { moves: [] } : slideBetweenPages("back", () => { showPlace(above); window.scrollTo(0, scrollOfPlaces[nameOfPlace(above)] || 0); }, true);
     }
     event.preventDefault();
     edge.lastX = x;
@@ -206,6 +239,19 @@ document.addEventListener("click", (event) => {
   };
 });
 
+// A sheet that draws itself again would make its switches jump. This draws, then lets every switch that changed glide over.
+function drawWithGlidingSwitches(cover, draw) {
+  const statesOf = () => [...cover.querySelectorAll('[role="switch"]')].map((control) => [control, control.getAttribute("aria-checked") === "true"]);
+  const before = statesOf();
+  draw();
+  if (motionIsReduced() || !before.length) return;
+  statesOf().forEach(([control, isOn], position) => {
+    if (!before[position] || before[position][1] === isOn) return;
+    const places = ["translateX(0)", "translateX(20px)"];
+    control.animate({ transform: isOn ? places : places.reverse() }, { duration: 320, easing: "cubic-bezier(0.3, 1.45, 0.5, 1)", pseudoElement: "::after" });
+  });
+}
+
 // ---- Settings at a glance: the bank card, one quiet line on every button, the top of every page and the small values.
 // Filled each time Settings opens and whenever something behind it changes.
 function shortDateFromMs(milliseconds) {
@@ -229,6 +275,7 @@ function showSettingsSummary() {
   const versionWords = RUNNING_VERSION ? `Version ${RUNNING_VERSION}` : "";
   const essentials = settings ? setupEssentials(settings) : [];
   const doneCount = essentials.filter((item) => item.done).length;
+  const reviewCount = settings ? reviewItemsOf(settings).length : 0; // finds the bank was unsure about (Is this right?)
   const theme = themeOf(settings);
   const themeWords = settings ? `${({ dark: "Dark", light: "Light", auto: "Matches your phone" })[theme.mode]} · ${theme.style === "classic" ? "Classic" : "Playful"}` : "Start set-up first";
   const alertWords = settings ? `${Object.values(notificationPrefs(settings).kinds).filter((kind) => kind.on).length} of ${Object.keys(ALERT_KINDS).length} alerts on` : "Start set-up first";
@@ -247,7 +294,7 @@ function showSettingsSummary() {
   };
   drawIfChanged(document.getElementById("settings-status"), `${settingsIconHtml("relay")}<span class="settings-text"><b>${relayAddress ? "Bank connected" : "No bank linked"}</b><span>${escapeHtml(relayAddress ? refreshWords : "Optional. Fills in your balances.")}</span></span>
     <button class="settings-now-button" data-settings-now="${relayAddress ? "refresh-button" : "connect-relay-button"}">${relayAddress ? "Refresh" : "Connect"}</button>`);
-  drawIfChanged(document.getElementById("open-setup-button"), `${settings ? progressRingHtml(doneCount, essentials.length) : settingsIconHtml("setup")}<span class="settings-text"><b>Set up</b><span>${!settings ? "Pay, cards, bills and loans" : doneCount === essentials.length ? "All basics done" : `${doneCount} of ${essentials.length} basics done`}</span></span>`);
+  drawIfChanged(document.getElementById("open-setup-button"), `${settings ? progressRingHtml(doneCount, essentials.length) : settingsIconHtml("setup")}<span class="settings-text"><b>Set up</b><span${reviewCount ? ' class="needs-a-look"' : ""}>${!settings ? "Pay, cards, bills and loans" : reviewCount ? `${plural(reviewCount, "thing")} to check` : doneCount === essentials.length ? "All basics done" : `${doneCount} of ${essentials.length} basics done`}</span></span>`);
   drawIfChanged(document.getElementById("settings-tiles"), Object.entries(SETTINGS_PARTS).map(([part, { title, icon, color }]) =>
     `<button class="settings-tile" data-settings-open="${part}" style="--row-color:${color}">${settingsIconHtml(icon)}<span class="settings-text"><b>${title}</b><span${facts[part].needsALook ? ' class="needs-a-look"' : ""}>${escapeHtml(facts[part].buttonLine)}</span></span></button>`).join(""));
   for (const lead of document.querySelectorAll("[data-settings-lead]")) {

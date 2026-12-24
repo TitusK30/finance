@@ -73,6 +73,8 @@ async function runEveryStep(browser, appAddress, today, problems) {
   const everythingShown = (page) => page.evaluate(() => {
     const settings = loadSettings(), store = loadTransactionStore(), month = todayText().slice(0, 7);
     const shown = Object.fromEntries(PAGE_NAMES.filter((name) => name !== "settings").map((name) => { showPage(name); return ["page " + name, document.getElementById("page-" + name).textContent.replace(/\s+/g, " ")]; }));
+    showPage("setup");
+    for (const part of Object.keys(SETUP_PARTS)) { showSetupPart(part); shown["set up " + part] = document.getElementById("page-setup").textContent.replace(/\s+/g, " "); }
     const breakdown = monthlyBreakdown(Object.values(store.transactions), month);
     return { ...shown, menu: document.getElementById("side-menu").textContent, theme: { ...document.documentElement.dataset }, spending: JSON.stringify(breakdown), paybacks: JSON.stringify(paybackEntries(settings, store)),
       budgets: JSON.stringify(budgetsForMonth(settings, month)), goals: JSON.stringify(goalTotalsOf(settings, goalsForScreen(settings))), retirement: JSON.stringify(retirementPicture(settings)), forecast: JSON.stringify(buildForecast(settings, 60)) };

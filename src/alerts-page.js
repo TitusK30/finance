@@ -176,7 +176,8 @@ function editAlertKind(kind) {
 function openNotificationCenter() {
   const cover = document.createElement("div");
   cover.className = "date-cover category-picker filter-sheet bill-editor customize-sheet notification-center";
-  const draw = () => {
+  const draw = () => drawWithGlidingSwitches(cover, drawSheet);
+  const drawSheet = () => {
     const prefs = notificationPrefs(loadSettings());
     const onCount = Object.values(prefs.kinds).filter((kind) => kind.on).length;
     const iconSupported = "setAppBadge" in navigator;

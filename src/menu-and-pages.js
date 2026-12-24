@@ -272,12 +272,15 @@ for (const pageKey of Object.keys(PAGE_BLOCKS)) {
   for (const element of watched) observer.observe(element, { childList: true });
 }
 
-// Settings > Look and feel > Menu and pages: pick the menu or a page to customize. Home, Spending and Planner use their own sheets.
+// Settings > Look and feel > Menu and pages: pick the menu, or a page to show, hide and order its blocks. Home, Spending and Planner use their own sheets.
 async function openMenuAndPages() {
   const settings = loadSettings();
-  const pages = [["menu", "Menu", "Move, rename, hide tabs"], ["home", "Home", ""], ["spending", "Spending", ""], ...Object.keys(PAGE_BLOCKS).map((key) => [key, "", ""])]
-    .map(([key, title, detail]) => ({ key, title: key === "menu" ? title : menuLabelOf(settings, key).title, detail: detail || ((settings.hidden_tabs || []).includes(key) ? "Hidden from the menu" : "Blocks: show, hide, order") }));
-  const key = await askChoice("Customize", pages.map((page) => ({ title: page.title, detail: page.detail, value: page.key, wide: true })), "category-picker");
+  const isHidden = (name) => (settings.hidden_tabs || []).includes(name);
+  const pageChoice = (name) => ({ title: menuLabelOf(settings, name).title, detail: isHidden(name) ? "Hidden from the menu" : "", value: name, icon: menuEmblemSvg(name) });
+  const key = await askChoice("Customize", [
+    { title: "Menu", detail: "Move, rename, hide tabs", value: "menu", icon: menuEmblemSvg("setup"), wide: true },
+    ...["home", "spending", ...Object.keys(PAGE_BLOCKS)].map(pageChoice),
+  ], "category-picker pages-sheet");
   if (!key) return;
   if (key === "menu") openMenuCustomizer();
   else if (key === "home") openCustomizeHome();

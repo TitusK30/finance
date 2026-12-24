@@ -163,7 +163,8 @@ function openPushSettings() {
   const switchHtml = (key, isOn, label) => `<button class="customize-switch${isOn ? " is-on" : ""}" data-push-switch="${key}" role="switch" aria-checked="${isOn}" aria-label="${label}"></button>`;
   const switchRow = (key, isOn, icon, color, name, detail) => `<div class="customize-row" style="--block-color:${color}"><span class="customize-icon">${icon}</span><span class="customize-name"><b>${name}</b><span>${detail}</span></span>${switchHtml(key, isOn, name)}</div>`;
   const openRow = (key, icon, color, name, detail) => `<button class="customize-row" data-push-edit="${key}" style="--block-color:${color}"><span class="customize-icon">${icon}</span><span class="customize-name"><b>${name}</b><span>${detail}</span></span><span class="alert-chevron">&#8250;</span></button>`;
-  const draw = () => {
+  const draw = () => drawWithGlidingSwitches(cover, drawSheet);
+  const drawSheet = () => {
     const device = loadPushDevice();
     const { preferences } = device;
     const hint = pushHintText(device);

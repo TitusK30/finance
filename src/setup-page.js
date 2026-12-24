@@ -164,6 +164,9 @@ function editSetupItem(holdKey) {
   if (actions[kind]) return actions[kind]();
   const settings = setupSettings();
   const editor = setupEditorFor(kind, key, settings);
+  // A tap way to delete, next to the swipe: it presses the row's own hidden control.
+  const removeControl = () => document.querySelector(`#page-setup [data-setup-hold="${CSS.escape(holdKey)}"] .setup-remove`);
+  if (editor && removeControl()) editor.extraAction = { label: "Delete", run: () => removeControl().click() };
   if (editor) openSetupItemSheet(editor, () => saveAndRefresh(settings, editor.savedText ? editor.savedText() : "Saved."));
 }
 
@@ -450,7 +453,9 @@ async function openCardMenu(cardKey) {
     { title: "Its own goal", detail: ownGoal.isOwn ? (ownGoal.kind === "dollars" ? "$" + ownGoal.value : ownGoal.value + "%") : "Uses the main goal", value: "cardtarget", wide: true },
     { title: "Expiry and annual fee", detail: [settings.card_expirations[cardKey] ? "expires " + settings.card_expirations[cardKey] : "", fee ? formatMoney(fee.amount) + " fee" : "no fee"].filter(Boolean).join(" · "), value: "cardfacts", wide: true },
     { title: "Rewards and points", detail: ((settings.rewards || {})[cardKey] || {}).program || "Points", value: "cardrewards", wide: true },
+    ...(document.querySelector(`#page-setup [data-setup-remove-card="${CSS.escape(cardKey)}"]`) ? [{ title: "Remove this card", detail: "Asks first", value: "remove", wide: true }] : []),
   ], "category-picker");
+  if (picked === "remove") { removeSetupItem({ dataset: { setupRemoveCard: cardKey } }, setupSettings()); return; }
   if (picked) editSetupItem(`${picked}:${cardKey}`);
 }
 
@@ -462,93 +467,122 @@ function openBankLink() {
   showToast("Link your bank on that page, then come back and pull down to refresh.");
 }
 
-// ---- The Set up hub ----
+// ---- Set up: a short hub, and one page behind each of its buttons (the same pieces as Settings, see settings-nav.js) ----
 
-const openSetupSections = new Set(["cards"]);
+const SETUP_PARTS = {
+  pay: { title: "Your pay", icon: "pay", color: "var(--hue-green)" },
+  checking: { title: "Checking", icon: "coins", color: "var(--hue-blue)" },
+  cards: { title: "Credit cards", icon: "card", color: "var(--hue-violet)" },
+  bills: { title: "Bills", icon: "receipt", color: "var(--hue-amber)" },
+  loans: { title: "Loans", icon: "car", color: "var(--hue-slate)" },
+  health: { title: "Health", icon: "heart", color: "var(--hue-red)" },
+  charges: { title: "Charge rules", icon: "tag", color: "var(--hue-orange)" },
+};
+let setupPartOpen = ""; // "" is the hub; kept in memory only
+const openSetupSections = new Set(["cards", "loans"]); // lists that are open: these two are the one thing on their page
 
 const setupRowHtml = (openKey, icon, color, title, value, extraClass = "") =>
-  `<button class="setup-row${extraClass}" data-setup-open="${openKey}" style="--row-color:${color}"><span class="row-icon">${icon}</span><span class="setup-row-text"><b>${title}</b><span>${value}</span></span></button>`;
+  `<button class="settings-row${extraClass}" data-setup-open="${openKey}" style="--row-color:var(--hue-${color})">${settingsIconHtml(icon)}<span class="settings-text"><b>${title}</b><span>${value}</span></span></button>`;
 
 // A folding list (cards, bills, ...): the summary row shows the count, the open list has swipe-to-delete rows and an Add row.
 function setupListHtml(sectionKey, icon, color, title, summary, itemsHtml, addKey, addLabel) {
-  return `<details class="setup-list" data-setup-section="${sectionKey}" style="--row-color:${color}"${openSetupSections.has(sectionKey) ? " open" : ""}>
-    <summary class="setup-row is-list"><span class="row-icon">${icon}</span><span class="setup-row-text"><b>${title}</b><span>${summary}</span></span></summary>
+  return `<details class="setup-list" data-setup-section="${sectionKey}" style="--row-color:var(--hue-${color})"${openSetupSections.has(sectionKey) ? " open" : ""}>
+    <summary class="settings-row">${settingsIconHtml(icon)}<span class="settings-text"><b>${title}</b><span>${summary}</span></span></summary>
     <div class="setup-list-body">${itemsHtml}<button class="setup-add-row" data-setup-open="${addKey}">+ ${addLabel}</button></div></details>`;
 }
 
 function setupItemHtml(openKey, title, detail, amount, removeAttribute) {
-  return `<div class="setup-item swipe-item" data-setup-open="${openKey}" data-setup-hold="${openKey}"><span class="setup-item-text"><b>${escapeHtml(title)}</b><span>${detail}</span></span>${amount ? `<b class="setup-item-amount">${amount}</b>` : ""}<button class="setup-remove" ${removeAttribute}></button></div>`;
+  return `<div class="setup-item swipe-item" role="button" tabindex="0" data-setup-open="${openKey}" data-setup-hold="${openKey}"><span class="setup-item-text"><b>${escapeHtml(title)}</b><span>${detail}</span></span>${amount ? `<b class="setup-item-amount">${amount}</b>` : ""}<button class="setup-remove" ${removeAttribute}></button></div>`;
 }
 
-function setupGroupHtml(title, rowsHtml) {
-  return `<h3 class="setup-group-title">${title}</h3><div class="setup-group">${rowsHtml}</div>`;
+const setupGroupHtml = (rowsHtml) => `<div class="settings-list">${rowsHtml}</div>`;
+
+// The lists on each page. Every row opens its own sheet; every list deletes by swipe.
+const setupPartBody = {
+  pay: (settings, paycheck = settings.paycheck, rates = takeHomeRatesOf(settings), otherPay = settings.other_paychecks || []) => {
+    const overrides = Object.entries(paycheck.one_time_amount_overrides || {}).sort(([first], [second]) => first.localeCompare(second));
+    return setupGroupHtml(setupRowHtml("paycheck", "pay", "green", "Paycheck", paycheck.usual_take_home_amount ? `${formatMoney(paycheck.usual_take_home_amount)} ${payScheduleText(paycheck)}${splitToSavingsAmount(paycheck) ? ` · ${formatMoney(splitToSavingsAmount(paycheck))} to savings` : ""}` : "Not set yet", paycheck.usual_take_home_amount ? "" : " is-missing")
+        + setupRowHtml("hours", "clock", "orange", "Hours and overtime", rates.perHour ? `${formatMoney(rates.perHour)} an hour · ${formatMoney(rates.perOvertimeHour)} overtime` : `${(settings.overtime || {}).regular_hours_per_week ?? 40} hrs a week`))
+      + setupGroupHtml(setupListHtml("overrides", "gift", "teal", "One-time paychecks", overrides.length ? plural(overrides.length, "payday") : "A bonus or a short check",
+          overrides.map(([date, amount]) => setupItemHtml(`override:${date}`, formatDate(date), "instead of your usual pay", formatMoney(amount), `data-setup-remove-override="${date}"`)).join(""), "override", "Add a one-time paycheck")
+        + (settings.bank_reading === 2 || otherPay.length ? setupListHtml("otherpay", "people", "blue", "Other paychecks", otherPay.length ? otherPay.map((other) => escapeHtml(other.name)).join(", ") : "A second job or a partner's pay",
+          otherPay.map((other, position) => setupItemHtml(`otherpay:${position}`, other.name, payScheduleText(other), formatMoney(other.usual_take_home_amount), `data-setup-remove-otherpay="${position}"`)).join(""), "otherpay:", "Add a paycheck") : ""));
+  },
+  checking: (settings) => setupGroupHtml(
+    setupRowHtml("balances", "coins", "blue", "Balances", `Checking ${formatMoney(settings.starting_balances.checking_balance || 0)}${settings.starting_balances.savings_balance ? ` · Savings ${formatMoney(settings.starting_balances.savings_balance)}` : ""}${hasRelay() ? " · from your bank" : ""}`)
+    + setupRowHtml("floor", "shield", "amber", "Safety floor", `Warn me below ${formatMoney(settings.minimum_checking_floor ?? 0)}`)
+    + setupRowHtml("everyday", "cart", "orange", "Everyday spending", settings.optional_monthly_variable_spending_allowance ? `${formatMoney(settings.optional_monthly_variable_spending_allowance)} a month` : "Not counted")),
+  cards: (settings, cards = Object.entries(settings.credit_cards)) => setupGroupHtml(
+      setupListHtml("cards", "card", "violet", "Your cards", cards.length ? plural(cards.length, "card") : "None yet",
+        cards.map(([cardKey, card]) => setupItemHtml(`card:${cardKey}`, card.display_name, `closes ${card.statement_close_day} · due ${card.payment_due_day}`, formatMoney(card.credit_limit).replace(/\.00$/, ""), `data-setup-remove-card="${cardKey}"`)).join(""), "addcard", "Add a card"))
+    + setupGroupHtml(setupRowHtml("goal", "target", "teal", "Utilization goal", `${(settings.credit_utilization || {}).target_percent ?? 9}% of each limit`)
+      + setupListHtml("benefits", "gift", "pink", "Card credits and perks", settings.card_benefits.length ? plural(settings.card_benefits.length, "benefit") : "Travel credits, free nights",
+        settings.card_benefits.map((benefit, position) => setupItemHtml(`benefit:${position}`, benefit.name, escapeHtml(benefitCardName(settings, benefit)), `${formatMoney(benefit.used || 0).replace(/\.00$/, "")} of ${formatMoney(benefit.total).replace(/\.00$/, "")}`, `data-setup-remove-benefit="${position}"`)).join(""), "addbenefit", "Add a benefit")
+      + setupListHtml("othercards", "card", "slate", "Other cards", settings.other_cards.length ? plural(settings.other_cards.length, "card") : "Debit or store cards, expiry only",
+        settings.other_cards.map((otherCard, position) => setupItemHtml(`othercard:${position}`, otherCard.name, otherCard.expires ? `expires ${escapeHtml(otherCard.expires)}` : "no expiry", "", `data-setup-remove-othercard="${position}"`)).join(""), "newothercard", "Add a card")),
+  bills: (settings, bills = settings.monthly_bills_paid_from_checking, subscriptions = settings.subscriptions_charged_to_cards, hasCards = Object.keys(settings.credit_cards).length > 0) => setupGroupHtml(
+    setupListHtml("bills", "receipt", "amber", "From checking", bills.length ? `${plural(bills.length, "bill")} · ${monthlyTotalText(bills)} a month` : "Rent, power, phone",
+      bills.map((bill, position) => setupItemHtml(`bill:${position}`, bill.name, `${bill.every_days ? whenWordsOf(bill) : `day ${bill.day_of_month || (bill.assumed_days_of_month || []).join(", ")}`}${bill.amount_changes_every_month ? " · changes" : ""}`, formatMoney(bill.amount), `data-setup-remove-bill="${position}"`)).join(""), "addbill:checking", "Add a bill")
+    + setupListHtml("subs", "sync", "teal", "On cards", subscriptions.length ? `${plural(subscriptions.length, "subscription")} · ${monthlyTotalText(subscriptions)} a month` : "Streaming, gym, apps",
+      subscriptions.map((subscription, position) => setupItemHtml(`sub:${position}`, subscription.name, `${escapeHtml((settings.credit_cards[subscription.card] || {}).display_name || "card")} · ${subscription.every_days ? whenWordsOf(subscription) : `day ${subscription.day_of_month || (subscription.assumed_days_of_month || []).join(", ")}`}`, formatMoney(subscription.amount), `data-setup-remove-subscription="${position}"`)).join(""), hasCards ? "addbill:card" : "addcard", hasCards ? "Add a subscription" : "Add a card first")),
+  loans: (settings, loans = loansOf(settings)) => setupGroupHtml(
+    setupListHtml("loans", "car", "slate", "Your loans", loans.length ? plural(loans.length, "loan") : "Car, mortgage, student",
+      loans.map((loan, position) => setupItemHtml(`loan:${position}`, loan.name, `${loan.annual_rate_percent}% interest`, `${formatMoney(loan.payment)}/mo`, `data-setup-remove-loan="${position}"`)).join(""), "addloan", "Add a loan")),
+  health: (settings) => setupGroupHtml(
+    setupRowHtml("hsa", "heart", "red", "HSA", settings.hsa && settings.hsa.balance != null ? `${formatMoney(settings.hsa.balance)}${settings.hsa.provider ? " · " + escapeHtml(settings.hsa.provider) : ""}` : "Not set")
+    + setupRowHtml("timeoff", "sun", "teal", "Time off", "PTO and comp time, on Earnings")),
+  charges: (settings, payWords = settings.paycheck.deposit_text_contains || [], savingsWords = settings.transfers_ignore_text || [], rules = settings.merchant_rules || []) => setupGroupHtml(
+    setupRowHtml("depositwords", "pay", "green", "Paycheck words", payWords.length ? escapeHtml(payWords.join(", ")) : "Found on their own")
+    + setupRowHtml("savingswords", "coins", "teal", "Savings transfers", savingsWords.length ? escapeHtml(savingsWords.join(", ")) : "Not set")
+    + setupListHtml("rules", "tag", "orange", "Category rules", rules.length ? plural(rules.length, "rule") : "Your own store to category picks",
+      rules.map((rule, position) => setupItemHtml(`rule:${position}`, rule.text, escapeHtml(CATEGORY_NAMES[rule.category] || rule.category), "", `data-setup-remove-rule="${position}"`)).join(""), "rule:", "Add a rule")),
+};
+
+function monthlyTotalText(items) {
+  return formatMoney(items.reduce((sum, item) => sum + monthlyAmountOfSubscription(item), 0)).replace(/\.00$/, "");
+}
+
+// For each page: [the big words on top (and on its button in the hub), the small words under them on the page].
+function setupPartFacts(settings) {
+  const { paycheck, starting_balances: balances } = settings;
+  const cardCount = Object.keys(settings.credit_cards).length, loanCount = loansOf(settings).length, ruleCount = (settings.merchant_rules || []).length;
+  const itemCount = settings.monthly_bills_paid_from_checking.length + settings.subscriptions_charged_to_cards.length;
+  const wholeDollars = (amount) => formatMoney(amount).replace(/\.00$/, "");
+  return {
+    pay: [paycheck.usual_take_home_amount ? `${wholeDollars(paycheck.usual_take_home_amount)} ${payScheduleText(paycheck)}` : "Not set yet", "What lands in checking, and when"],
+    checking: [`${wholeDollars(balances.checking_balance || 0)} in checking`, "Checking, savings, and when to warn you"],
+    cards: [cardCount ? plural(cardCount, "card") : "None yet", "Limits, statement days and perks"],
+    bills: [itemCount ? `${monthlyTotalText([...settings.monthly_bills_paid_from_checking, ...settings.subscriptions_charged_to_cards])} a month` : "None yet", itemCount ? `${plural(itemCount, "bill")} and subscriptions` : "Bills and subscriptions"],
+    loans: [loanCount ? plural(loanCount, "loan") : "None yet", "Balances, rates and payments"],
+    health: [settings.hsa && settings.hsa.balance != null ? `${wholeDollars(settings.hsa.balance)} in HSA` : "HSA and PTO", "Your HSA and your time off"],
+    charges: [ruleCount ? plural(ruleCount, "rule") : "Automatic", "How your charges are read and sorted"],
+  };
 }
 
 function showSetupPage(settings) {
   applyHiddenTabs(settings);
-  showTopBarForPlace(); // Back to Settings, except during the guided set-up
+  showTopBarForPlace(); // Back inside Settings, except during the guided set-up
   const page = document.getElementById("page-setup");
   if (wizardActive) return showWizard(settings, page);
-  const paycheck = settings.paycheck;
-  const rates = takeHomeRatesOf(settings);
+  const facts = setupPartFacts(settings);
+  if (setupPartOpen) {
+    const { icon, color } = SETUP_PARTS[setupPartOpen], [title, detail] = facts[setupPartOpen];
+    page.innerHTML = `<div class="settings-lead" style="--row-color:${color}">${settingsIconHtml(icon, " is-big")}<b>${escapeHtml(title)}</b><span>${detail}</span></div>${setupPartBody[setupPartOpen](settings)}`;
+    return;
+  }
   const essentials = setupEssentials(settings);
-  const doneCount = essentials.filter((item) => item.done).length;
   const missing = essentials.filter((item) => !item.done);
-  const cards = Object.entries(settings.credit_cards);
-  const bills = settings.monthly_bills_paid_from_checking;
-  const subscriptions = settings.subscriptions_charged_to_cards;
-  const loans = loansOf(settings);
-  const otherPay = settings.other_paychecks || [];
-  const overrides = Object.entries(paycheck.one_time_amount_overrides || {}).sort(([first], [second]) => first.localeCompare(second));
-  const monthlyTotal = (items) => formatMoney(items.reduce((sum, item) => sum + monthlyAmountOfSubscription(item), 0)).replace(/\.00$/, "");
-  const relayAddress = localStorage.getItem("finance_relay_address");
-  const hero = `<div class="tile setup-hero">${progressRingHtml(doneCount, essentials.length)}
-    <div class="setup-hero-text"><b>${missing.length ? "Your set-up" : "All set"}</b><span>${missing.length ? `Next: ${missing[0].title.replace(" (optional)", "")}` : "Change anything below, any time."}</span></div>
-    <button class="setup-hero-button" data-setup-open="${missing.length ? missing[0].key : "guided"}">${missing.length ? "Add" : "Guide"}</button></div>`;
-  page.innerHTML = `${hero}
-    ${setupGroupHtml("Your pay",
-      setupRowHtml("paycheck", "&#128181;", "#4ade80", "Paycheck", paycheck.usual_take_home_amount ? `${formatMoney(paycheck.usual_take_home_amount)} ${payScheduleText(paycheck)}${splitToSavingsAmount(paycheck) ? ` · ${formatMoney(splitToSavingsAmount(paycheck))} to savings` : ""}` : "Not set yet", paycheck.usual_take_home_amount ? "" : " is-missing")
-      + setupRowHtml("hours", "&#9201;&#65039;", "#f87171", "Hours and overtime", rates.perHour ? `${formatMoney(rates.perHour)} an hour · ${formatMoney(rates.perOvertimeHour)} overtime` : `${(settings.overtime || {}).regular_hours_per_week ?? 40} hrs a week`)
-      + setupListHtml("overrides", "&#127873;", "#86efac", "One-time paychecks", overrides.length ? plural(overrides.length, "payday") : "A bonus or a short check",
-        overrides.map(([date, amount]) => setupItemHtml(`override:${date}`, formatDate(date), "instead of your usual pay", formatMoney(amount), `data-setup-remove-override="${date}"`)).join(""), "override", "Add a one-time paycheck")
-      + (settings.bank_reading === 2 || otherPay.length ? setupListHtml("otherpay", "&#128101;", "#34d399", "Other paychecks", otherPay.length ? otherPay.map((other) => escapeHtml(other.name)).join(", ") : "A second job or a partner's pay",
-        otherPay.map((other, position) => setupItemHtml(`otherpay:${position}`, other.name, payScheduleText(other), formatMoney(other.usual_take_home_amount), `data-setup-remove-otherpay="${position}"`)).join(""), "otherpay:", "Add a paycheck") : ""))}
-    ${setupGroupHtml("Checking and savings",
-      setupRowHtml("balances", "&#127974;", "#5aa2ff", "Balances", `Checking ${formatMoney(settings.starting_balances.checking_balance || 0)}${settings.starting_balances.savings_balance ? ` · Savings ${formatMoney(settings.starting_balances.savings_balance)}` : ""}${relayAddress ? " · from your bank" : ""}`)
-      + setupRowHtml("floor", "&#128735;&#65039;", "#fbbf24", "Safety floor", `Warn me below ${formatMoney(settings.minimum_checking_floor ?? 0)}`)
-      + setupRowHtml("everyday", "&#128722;", "#fb923c", "Everyday spending", settings.optional_monthly_variable_spending_allowance ? `${formatMoney(settings.optional_monthly_variable_spending_allowance)} a month` : "Not counted"))}
-    ${setupGroupHtml("Credit cards",
-      setupListHtml("cards", "&#128179;", "#a78bfa", "Your cards", cards.length ? plural(cards.length, "card") : "None yet",
-        cards.map(([cardKey, card]) => setupItemHtml(`card:${cardKey}`, card.display_name, `closes ${card.statement_close_day} · due ${card.payment_due_day}`, formatMoney(card.credit_limit).replace(/\.00$/, ""), `data-setup-remove-card="${cardKey}"`)).join(""), "addcard", "Add a card")
-      + setupRowHtml("goal", "&#127919;", "#2dd4bf", "Utilization goal", `${(settings.credit_utilization || {}).target_percent ?? 9}% of each limit`)
-      + setupListHtml("benefits", "&#127873;", "#f472b6", "Card credits and perks", settings.card_benefits.length ? plural(settings.card_benefits.length, "benefit") : "Travel credits, free nights",
-        settings.card_benefits.map((benefit, position) => setupItemHtml(`benefit:${position}`, benefit.name, escapeHtml(benefitCardName(settings, benefit)), `${formatMoney(benefit.used || 0).replace(/\.00$/, "")} of ${formatMoney(benefit.total).replace(/\.00$/, "")}`, `data-setup-remove-benefit="${position}"`)).join(""), "addbenefit", "Add a benefit")
-      + setupListHtml("othercards", "&#128190;", "#94a3b8", "Other cards", settings.other_cards.length ? plural(settings.other_cards.length, "card") : "Debit or store cards, expiry only",
-        settings.other_cards.map((otherCard, position) => setupItemHtml(`othercard:${position}`, otherCard.name, otherCard.expires ? `expires ${otherCard.expires}` : "no expiry", "", `data-setup-remove-othercard="${position}"`)).join(""), "newothercard", "Add a card"))}
-    ${setupGroupHtml("Bills and subscriptions",
-      setupListHtml("bills", "&#129534;", "#fbbf24", "From checking", bills.length ? `${plural(bills.length, "bill")} · ${monthlyTotal(bills)} a month` : "Rent, power, phone",
-        bills.map((bill, position) => setupItemHtml(`bill:${position}`, bill.name, `${bill.every_days ? whenWordsOf(bill) : `day ${bill.day_of_month || (bill.assumed_days_of_month || []).join(", ")}`}${bill.amount_changes_every_month ? " · changes" : ""}`, formatMoney(bill.amount), `data-setup-remove-bill="${position}"`)).join(""), "addbill:checking", "Add a bill")
-      + setupListHtml("subs", "&#128257;", "#2dd4bf", "On cards", subscriptions.length ? `${plural(subscriptions.length, "subscription")} · ${monthlyTotal(subscriptions)} a month` : "Streaming, gym, apps",
-        subscriptions.map((subscription, position) => setupItemHtml(`sub:${position}`, subscription.name, `${escapeHtml((settings.credit_cards[subscription.card] || {}).display_name || "card")} · ${subscription.every_days ? whenWordsOf(subscription) : `day ${subscription.day_of_month || (subscription.assumed_days_of_month || []).join(", ")}`}`, formatMoney(subscription.amount), `data-setup-remove-subscription="${position}"`)).join(""), cards.length ? "addbill:card" : "addcard", cards.length ? "Add a subscription" : "Add a card first"))}
-    ${setupGroupHtml("Loans",
-      setupListHtml("loans", "&#128663;", "#94a3b8", "Your loans", loans.length ? plural(loans.length, "loan") : "Car, mortgage, student",
-        loans.map((loan, position) => setupItemHtml(`loan:${position}`, loan.name, `${loan.annual_rate_percent}% interest`, `${formatMoney(loan.payment)}/mo`, `data-setup-remove-loan="${position}"`)).join(""), "addloan", "Add a loan"))}
-    ${setupGroupHtml("Health and time off",
-      setupRowHtml("hsa", "&#129658;", "#ff6b6b", "HSA", settings.hsa && settings.hsa.balance != null ? `${formatMoney(settings.hsa.balance)}${settings.hsa.provider ? " · " + escapeHtml(settings.hsa.provider) : ""}` : "Not set")
-      + setupRowHtml("timeoff", "&#127796;", "#86efac", "Time off", "PTO and comp time, on Earnings"))}
-    ${setupGroupHtml("How charges are read",
-      setupRowHtml("depositwords", "&#128176;", "#4ade80", "Paycheck words", (paycheck.deposit_text_contains || []).length ? escapeHtml(paycheck.deposit_text_contains.join(", ")) : "Found on their own")
-      + setupRowHtml("savingswords", "&#128055;", "#2dd4bf", "Savings transfers", (settings.transfers_ignore_text || []).length ? escapeHtml(settings.transfers_ignore_text.join(", ")) : "Not set")
-      + setupListHtml("rules", "&#127991;&#65039;", "#fb923c", "Category rules", (settings.merchant_rules || []).length ? plural(settings.merchant_rules.length, "rule") : "Your own store to category picks",
-        (settings.merchant_rules || []).map((rule, position) => setupItemHtml(`rule:${position}`, rule.text, escapeHtml(CATEGORY_NAMES[rule.category] || rule.category), "", `data-setup-remove-rule="${position}"`)).join(""), "rule:", "Add a rule"))}
-    ${setupGroupHtml("Bank link",
-      setupRowHtml("relay", "&#128279;", "#4ade80", "Relay", relayAddress ? "Connected" : "Not connected · optional", relayAddress ? "" : " is-missing")
-      + reviewRowHtml(settings) + (relayAddress ? setupRowHtml("autoread", "&#10024;", "#facc15", "Read my bank again", "Finds pay, cards and bills not added yet") + setupRowHtml("linkbank", "&#127974;", "#5aa2ff", "Link a bank", "Add a bank or card login") + setupRowHtml("logins", "&#128273;", "#2dd4bf", "Linked logins", "See or remove them") : ""))}
-    ${setupGroupHtml("Look and menu",
-      setupRowHtml("theme", "&#127912;", "#f472b6", "Theme", "Dark, light, playful or classic")
-      + setupRowHtml("menu", "&#129517;", "#a78bfa", "Menu and pages", `${plural(settings.hidden_tabs.length, "tab")} hidden`)
-      + setupRowHtml("alerts", "&#128276;", "#fbbf24", "Notifications", "What the bell tells you"))}
-    <button class="setup-guide-link" data-setup-open="guided">Walk me through it again</button>`;
+  const tileHtml = (hook, title, icon, color, line) => `<button class="settings-tile" ${hook} style="--row-color:${color}">${settingsIconHtml(icon)}<span class="settings-text"><b>${title}</b><span>${escapeHtml(line)}</span></span></button>`;
+  page.innerHTML = `<div class="settings-now" style="--row-color:var(--hue-violet)">${progressRingHtml(essentials.length - missing.length, essentials.length)}
+      <span class="settings-text"><b>${missing.length ? "Your set-up" : "All set"}</b><span>${missing.length ? `Next: ${missing[0].title.replace(" (optional)", "")}` : "Change anything, any time"}</span></span>
+      ${missing.length ? `<button class="settings-now-button" data-setup-open="${missing[0].key}">Add</button>` : ""}</div>
+    ${reviewRowHtml(settings)}
+    <div class="settings-tiles">${Object.entries(SETUP_PARTS).map(([part, { title, icon, color }]) => tileHtml(`data-setup-part="${part}"`, title, icon, color, facts[part][0])).join("")}
+      ${tileHtml('data-setup-open="guided"', "Guided set-up", "compass", "var(--hue-indigo)", "Ten short questions, keeps what you have")}</div>`;
+}
+
+function openSetupPart(part) {
+  slideBetweenPages("forward", () => { showPlace({ page: "setup", part }); window.scrollTo(0, 0); });
 }
 
 // A details element does not bubble its toggle, so listen on the way down.
@@ -558,6 +592,11 @@ document.addEventListener("toggle", (event) => {
   if (event.target.open) openSetupSections.add(section);
   else openSetupSections.delete(section);
 }, true);
+
+// Rows in lists are not real buttons (they swipe), so Enter and Space press them for keyboards and switch controls.
+document.addEventListener("keydown", (event) => {
+  if ((event.key === "Enter" || event.key === " ") && event.target.matches(".setup-item")) { event.preventDefault(); event.target.click(); }
+});
 
 // ---- Guided set-up: one calm question per screen; lists use the same sheets as Set up ----
 
@@ -763,6 +802,8 @@ document.addEventListener("click", (event) => {
   if (target.id === "start-from-bank-button") return startFirstRun();
   const removeButton = target.closest(".setup-remove");
   if (removeButton) { event.stopPropagation(); return removeSetupItem(removeButton, setupSettings()); }
+  const partButton = target.closest("[data-setup-part]");
+  if (partButton) return openSetupPart(partButton.dataset.setupPart);
   const opener = target.closest("[data-setup-open]");
   if (opener) return editSetupItem(opener.dataset.setupOpen);
   if (!target.closest("#page-setup")) return;
@@ -911,7 +952,7 @@ function showAutoSetupSummary(found) {
 // ---- Is this right? : the bank's less certain finds, one tap each ----
 function reviewRowHtml(settings) {
   const count = reviewItemsOf(settings).length;
-  return count ? setupRowHtml("review", "&#10067;", "#facc15", "Is this right?", plural(count, "thing") + " to check") : "";
+  return count ? setupGroupHtml(setupRowHtml("review", "question", "amber", "Is this right?", plural(count, "thing") + " to check")) : "";
 }
 
 function openReviewSheet() {

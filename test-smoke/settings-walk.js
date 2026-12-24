@@ -65,6 +65,50 @@ async function walkSettings(openApp, relayAddress, reducedMotion) {
     expect(await title() === "Settings" && await page.locator("#menu-button").isVisible(), "Back did not go to the Settings home");
   }
 
+  step = "the Set up buttons";
+  await goHome();
+  await page.click("#open-setup-button");
+  await slideIsOver();
+  const setupParts = await page.evaluate(() => Object.entries(SETUP_PARTS).map(([part, { title }]) => ({ part, title })));
+  for (const { part, title: wantedTitle } of setupParts) {
+    step = `the Set up page ${part}`;
+    await page.click(`[data-setup-part="${part}"]`);
+    await slideIsOver();
+    expect(await title() === wantedTitle, "the title says " + await title());
+    expect(!/undefined|NaN|null|\[object/.test(await page.locator("#page-setup").innerText()), "it shows a broken value");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "it is wider than the screen");
+    await page.evaluate(() => document.querySelectorAll("#page-setup details").forEach((list) => { list.open = true; }));
+    // Every row and every item opens its pop-up, and closing it leaves you on the same page.
+    const openers = await page.evaluate(() => [...document.querySelectorAll("#page-setup [data-setup-open]")].map((row) => row.dataset.setupOpen).filter((key) => key !== "timeoff"));
+    for (const opener of openers) {
+      await page.locator(`#page-setup [data-setup-open="${opener}"]`).first().click();
+      expect(await page.locator("body > .date-cover").count() === 1, opener + " opened nothing");
+      await page.mouse.click(195, 8);
+      await sheetsAreGone();
+    }
+    expect(await title() === wantedTitle, "closing a pop-up left the page");
+    await page.click("#back-button");
+    await slideIsOver();
+    expect(await title() === "Set up", "Back did not go to Set up");
+  }
+  step = "deleting with a tap and with a swipe";
+  await page.evaluate(() => { const settings = loadSettings(); settings.merchant_rules = [{ text: "sample one", category: "GROCERIES" }, { text: "sample two", category: "GROCERIES" }]; saveSettings(settings); openSetupSections.add("rules"); showEverything(); });
+  await page.click('[data-setup-part="charges"]');
+  await slideIsOver();
+  await page.click('[data-setup-open="rule:0"]');
+  await page.click("[data-setup-sheet-extra]");
+  await sheetsAreGone();
+  expect(await page.evaluate(() => loadSettings().merchant_rules.map((rule) => rule.text).join()) === "sample two", "Delete in the pop-up did not delete that rule");
+  const row = await page.locator('[data-setup-open="rule:0"]').boundingBox();
+  await swipe([row.x + 260, row.y + 20], [row.x + 120, row.y + 22]);
+  await page.click(".swiped .swipe-delete");
+  expect(await page.evaluate(() => loadSettings().merchant_rules.length) === 0 && await title() === "Charge rules", "the swipe did not delete the rule, or left the page");
+  await page.click("#back-button");
+  await slideIsOver();
+  await page.click("#back-button");
+  await slideIsOver();
+  expect(await title() === "Settings", "Back from Set up did not go to Settings");
+
   step = "quick taps while pages slide";
   await page.evaluate(() => { openSettingsPart("bank"); goBackInSettings(); openSettingsPart("look"); goBackInSettings(); openSettingsPart("lock"); });
   await slideIsOver();

@@ -55,7 +55,7 @@ function showPage(pageName) {
   document.getElementById("page-title").textContent = pageName === "home" ? "Finance OS" : tabLabel;
   setMenuOpen(false);
   window.scrollTo(0, 0);
-  showSettingsPart(""); // settings-nav.js: a page opened this way starts at its top level, with the menu button
+  closeSettingsParts(); // settings-nav.js: a page opened this way starts at its top level, with the menu button
   if (pageName === "settings") showSettingsSummary();
 }
 
