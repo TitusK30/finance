@@ -1,0 +1,4 @@
+# HSA tab redesign (20261224k)
+- Three calm cards: the balance (tap any number to change it) with one button, where it's heading (slide across twelve bars, or tap 1, 3, 6 months or a year; the math folds away), and coming and going (three rows, the rest behind See all). Every pop-up is the shared bottom sheet; the old browser typing boxes are gone from this tab.
+- Same stored data and features. New file src/hsa-page.js (moved out of extra-pages.js); `hsaMathAfterMonths` in summaries.js gives the parts behind each forecast. The shared sheet gained an optional quiet extra button (Delete).
+- Checked: 68 public tests (4 new for the HSA math), names check, first-run test, and the browser smoke test, which now walks the whole HSA tab (sheets, forecast, add, hold, swipe, Customize, empty state). Private tests not run (not on disk). Not tried on a real iPhone.

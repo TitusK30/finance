@@ -6,6 +6,7 @@ const http = require("http");
 const path = require("path");
 const { chromium } = require("playwright");
 const { runBackupRoundTrip } = require("./backup-round-trip.js");
+const { runHsaTab } = require("./hsa-tab.js");
 
 const repoFolder = path.join(__dirname, "..");
 const RELAY_ADDRESS = "https://relay.example.test";
@@ -236,10 +237,11 @@ async function main() {
   try {
     for (const today of TODAYS_TO_TRY) problems.push(...await runOneDay(browser, `http://127.0.0.1:${server.address().port}`, today));
     for (const today of TODAYS_TO_TRY) problems.push(...await runBackupRoundTrip(browser, `http://127.0.0.1:${server.address().port}`, today));
+    problems.push(...await runHsaTab(browser, `http://127.0.0.1:${server.address().port}`, sampleSettings("2026-06-15")));
   } finally { await browser.close(); server.close(); }
   for (const problem of problems) console.error("FAIL " + problem);
   if (problems.length) process.exit(1);
-  console.log(`Smoke test OK: every page, both refreshes, phone notifications and the backup round trip, on ${TODAYS_TO_TRY.length} dates.`);
+  console.log(`Smoke test OK: every page, both refreshes, phone notifications, the HSA tab and the backup round trip, on ${TODAYS_TO_TRY.length} dates.`);
 }
 
 main().catch((error) => { console.error(error); process.exit(1); });

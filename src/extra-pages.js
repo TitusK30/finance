@@ -1,4 +1,4 @@
-// Tab bar, plus the Subscriptions, Rewards and HSA pages. Taps on dotted numbers edit them.
+// Tab bar, plus the Subscriptions, Rewards and time-off pages (HSA is in hsa-page.js). Taps on dotted numbers edit them.
 
 const PAGE_NAMES = ["home", "spending", "budget", "earnings", "bills", "cards", "car", "retire", "goals", "hsa", "setup", "settings"];
 
@@ -450,102 +450,6 @@ holdToDragList({
     showEverything();
     showToast(fromIndex === toIndex ? "Order unchanged." : "Other cards order saved.");
   },
-});
-
-let hsaMessage = ""; // one-time confirmation shown after adding money to the list
-let hsaFormOpen = false;
-
-// The money you listed: each row shows what the HSA holds right after it. Swipe a row to delete it.
-function hsaExpectedHtml(hsa) {
-  const today = todayText();
-  const items = (hsa.expected_items || []).map((item, position) => ({ ...item, position })).sort((a, b) => (a.date < b.date ? -1 : 1));
-  let running = hsa.balance || 0;
-  const rows = items.map((item) => {
-    const isOut = item.kind === "out";
-    const counted = item.date > today;
-    if (counted) running = Math.round((running + (isOut ? -item.amount : item.amount)) * 100) / 100;
-    const [monthName, dayNumber] = shortMonthDay(item.date).split(" ");
-    return `<div class="tile expected-tile ${isOut ? "expected-out" : "expected-in"}${counted ? "" : " is-past"}" data-item-hold="hsa:${item.position}">
-      <span class="hsa-date"><b>${dayNumber}</b>${monthName}</span>
-      <div class="expected-body"><b>${escapeHtml(item.label || (isOut ? "Money going out" : "Money coming in"))}</b>
-        <div class="small">${counted ? `HSA then <b>${formatMoney(running)}</b>` : "date has passed, not counted"}</div></div>
-      <b class="hsa-amount ${isOut ? "negative" : "positive"}">${isOut ? "&#8595; -" : "&#8593; +"}${formatMoney(item.amount)}</b>
-      <button class="remove-link" data-remove-hsa-item="${item.position}">remove</button></div>`;
-  }).join("");
-  const totals = hsaExpectedBetween(hsa, today, "9999-12-31");
-  const summary = totals.items.length ? `<div class="tile hsa-after"><div class="small">HSA after everything you listed</div><div class="big-number">${formatMoney(Math.round(((hsa.balance || 0) + totals.inTotal - totals.outTotal) * 100) / 100)}</div>
-      <div class="hsa-after-split"><span class="positive">&#8593; +${formatMoney(totals.inTotal)} <em>coming in</em></span><span class="negative">&#8595; -${formatMoney(totals.outTotal)} <em>going out</em></span></div></div>` : "";
-  const form = `<details class="tile hsa-add"${hsaFormOpen ? " open" : ""}><summary><span class="hsa-add-plus">+</span> Add money coming in or going out</summary>
-      <div class="hsa-kind"><button class="hsa-kind-button active" data-hsa-kind="in">&#8593; Coming in</button><button class="hsa-kind-button" data-hsa-kind="out">&#8595; Going out</button></div>
-      <input id="hsa-item-label" type="text" placeholder="What is it? (employer deposit, dentist...)">
-      <div class="add-pay-grid"><input id="hsa-item-date" type="date" value="${today}"><input id="hsa-item-amount" type="number" inputmode="decimal" placeholder="Amount ($)"></div>
-      <button id="hsa-item-add">Add</button></details>`;
-  const message = hsaMessage ? `<div class="small positive hsa-message">${hsaMessage}</div>` : "";
-  hsaMessage = "";
-  return `<h3 class="hsa-heading">Money coming and going</h3>${summary}${rows || `<div class="tile small">Nothing listed yet. Add an employer deposit, a dentist visit, anything with a known date.</div>`}${form}${message}`;
-}
-
-function showHsaPage(settings) {
-  const hsa = settings.hsa;
-  const monthsLeft = hsaMonthsUntilBillPaidOff(hsa);
-  // The projection counts the money listed below unless the toggle on the tile is set to "Usual only".
-  const hasListed = (hsa.expected_items || []).length > 0;
-  const includeListed = hasListed && hsa.projection_includes_listed !== false;
-  const projected = [1, 3, 6, 12].map((months) => ({ months, amount: hsaBalanceAfterMonths(hsa, months, includeListed ? todayText() : undefined) }));
-  const tallest = Math.max(1, ...projected.map((entry) => Math.abs(entry.amount)));
-  const projectionCells = projected.map(({ months, amount }, position) =>
-    `<div class="hsa-bar-col"><b>${formatMoney(amount)}</b><span class="hsa-bar"><i class="${amount < 0 ? "is-negative" : ""}" style="height:${Math.max(4, (Math.abs(amount) / tallest) * 100)}%;animation-delay:${position * 0.08}s"></i></span><span class="small">In ${months} month${months > 1 ? "s" : ""}</span></div>`).join("");
-  const projectionToggle = hasListed ? `<div class="hsa-kind"><button class="hsa-kind-button${includeListed ? "" : " active"}" data-hsa-projection="plain">Usual only</button><button class="hsa-kind-button${includeListed ? " active" : ""}" data-hsa-projection="listed">Plus my list</button></div>` : "";
-  const payoffShort = monthsLeft == null ? "set amounts for payoff" : `${monthsLeft} payment${monthsLeft === 1 ? "" : "s"} left`;
-  document.getElementById("page-hsa").innerHTML = `
-    <div data-page-block="balance"><div class="tile hsa-hero"><div class="hsa-eyebrow"><span class="hsa-badge">&#129657;</span>HSA balance<span class="hsa-provider${hsa.provider ? "" : " is-empty"}" data-item-hold="hsaname:0">${hsa.provider ? escapeHtml(hsa.provider) : "Hold to name"}</span></div>
-      <div class="huge-number">${editableNumber("hsa.balance", "HSA balance", hsa.balance, true)}</div>
-      <div class="hsa-cells">
-        <div class="hsa-cell hsa-cell-in"><span class="hsa-cell-icon">&#8593;</span><span class="hsa-cell-text"><span class="hsa-cell-label">In each week</span><span class="small">about ${formatMoney(hsaMonthlyContribution(hsa))} / month</span></span><b>${editableNumber("hsa.weekly_contribution", "Weekly HSA contribution", hsa.weekly_contribution, true)}</b></div>
-        <div class="hsa-cell hsa-cell-out"><span class="hsa-cell-icon">&#8595;</span><span class="hsa-cell-text"><span class="hsa-cell-label">Bill payment / month</span></span><b>${editableNumber("hsa.monthly_bill_payment", "Monthly medical bill payment", hsa.monthly_bill_payment, true)}</b></div>
-        <div class="hsa-cell hsa-cell-owed"><span class="hsa-cell-icon">&#9203;</span><span class="hsa-cell-text"><span class="hsa-cell-label">Bill still owed</span><span class="small">${payoffShort}</span></span><b>${editableNumber("hsa.medical_bill_remaining", "Medical bill still owed", hsa.medical_bill_remaining, true)}</b></div>
-      </div></div></div>
-    <div data-page-block="projection"><h3 class="hsa-heading">Projected balance</h3>
-    <div class="tile hsa-projection">${projectionToggle}<div class="hsa-bars">${projectionCells}</div>
-      <div class="small">Assumes the weekly deposits keep coming and the bill is paid from the HSA${includeListed ? ", plus the money you listed below" : ""}.</div></div></div>
-    <div data-page-block="money">${hsaExpectedHtml(hsa)}</div>`;
-}
-
-// Add money coming in or going out on the HSA page.
-document.addEventListener("click", (event) => {
-  const projectionButton = event.target.closest("[data-hsa-projection]");
-  if (projectionButton) {
-    const settings = loadSettings();
-    settings.hsa.projection_includes_listed = projectionButton.dataset.hsaProjection === "listed";
-    saveSettings(settings);
-    showHsaPage(settings);
-    showToast(settings.hsa.projection_includes_listed ? "Projection includes your list." : "Projection uses usual deposits and bill only.");
-    return;
-  }
-  const kindButton = event.target.closest("[data-hsa-kind]");
-  if (kindButton) {
-    for (const button of kindButton.parentElement.children) button.classList.toggle("active", button === kindButton);
-    return;
-  }
-  const removeButton = event.target.closest("[data-remove-hsa-item]");
-  if (!event.target.closest("#hsa-item-add") && !removeButton) return;
-  event.preventDefault();
-  const settings = loadSettings();
-  settings.hsa.expected_items = settings.hsa.expected_items || [];
-  if (removeButton) {
-    settings.hsa.expected_items.splice(Number(removeButton.dataset.removeHsaItem), 1);
-  } else {
-    const kind = document.querySelector(".hsa-kind-button.active").dataset.hsaKind;
-    const date = document.getElementById("hsa-item-date").value;
-    const amount = Number(document.getElementById("hsa-item-amount").value);
-    const label = document.getElementById("hsa-item-label").value.trim();
-    if (!date || !(amount > 0)) { alert("Pick a date and type the amount."); return; }
-    settings.hsa.expected_items.push({ date, amount, kind, label });
-    hsaMessage = `Added ${escapeHtml(label || (kind === "out" ? "money going out" : "money coming in"))}: ${kind === "out" ? "-" : "+"}${formatMoney(amount)} on ${shortMonthDay(date)}.`;
-    hsaFormOpen = true;
-  }
-  saveSettings(settings);
-  showHsaPage(settings);
 });
 
 // Time off is a list of buckets ({ name, hours }). Older copies kept three fixed numbers; they read as the first three buckets.

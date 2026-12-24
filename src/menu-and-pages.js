@@ -199,8 +199,8 @@ const PAGE_BLOCKS = {
     looks: { earned: ["&#128176;", "#34d399"], next: ["&#128197;", "#5aa2ff"], paysplit: ["&#129534;", "#a78bfa"], history: ["&#128202;", "#7fe3bb"], otworked: ["&#9201;", "#4ade80"], questions: ["&#128172;", "#818cf8"], pto: ["&#127796;", "#38bdf8"] } },
   goals: { holder: "page-goals", names: { goals: "Savings goals", money: "Money coming and going", bydate: "Finish by a date", setamount: "Save a set amount", canbuy: "Can I buy it?", wishlist: "Wishlist" },
     looks: { goals: ["&#127919;", "#4ade80"], money: ["&#128176;", "#fbbf24"], bydate: ["&#127937;", "#5aa2ff"], setamount: ["&#128184;", "#a78bfa"], canbuy: ["&#128161;", "#5aa2ff"], wishlist: ["&#127873;", "#f472b6"] } },
-  hsa: { holder: "page-hsa", names: { balance: "Balance and numbers", projection: "Projected balance", money: "Money coming and going" },
-    looks: { balance: ["&#129657;", "#ff6b6b"], projection: ["&#128200;", "#7fe3bb"], money: ["&#128176;", "#fbbf24"] } },
+  hsa: { holder: "page-hsa", names: { balance: "Balance and numbers", projection: "Where it's heading", money: "Coming and going" },
+    looks: { balance: ["&#129657;", "#2dd4bf"], projection: ["&#128200;", "#5aa2ff"], money: ["&#128176;", "#fbbf24"] } },
   retire: { holder: "page-retire", names: { hero: "Saved today", goal: "Your goal", age: "When you retire", split: "How it's split", play: "Play with it", route: "How to get there", chart: "How it grows", settings: "Settings" },
     looks: { hero: ["&#127749;", "#fb923c"], goal: ["&#127937;", "#fbbf24"], age: ["&#127874;", "#f472b6"], split: ["&#128202;", "#5aa2ff"], play: ["&#127898;&#65039;", "#a78bfa"], route: ["&#129517;", "#4ade80"], chart: ["&#128200;", "#7fe3bb"], settings: ["&#9881;&#65039;", "#94a3b8"] } },
 };

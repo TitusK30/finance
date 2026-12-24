@@ -120,11 +120,17 @@ function hsaDateAfterMonths(dateText, months) {
 
 // Balance after N months of contributions, minus bill payments until the bill is gone.
 // Pass today's date to also count the money you listed that lands within those months.
-function hsaBalanceAfterMonths(hsa, months, todayDateText) {
+function hsaMathAfterMonths(hsa, months, todayDateText) {
   const billPaymentsIfNoLimit = months * (hsa.monthly_bill_payment || 0);
   const billPaid = hsa.medical_bill_remaining == null ? billPaymentsIfNoLimit : Math.min(hsa.medical_bill_remaining, billPaymentsIfNoLimit);
   const listed = todayDateText ? hsaExpectedBetween(hsa, todayDateText, hsaDateAfterMonths(todayDateText, months)) : { inTotal: 0, outTotal: 0 };
-  return roundMoney((hsa.balance || 0) + months * (((hsa.weekly_contribution || 0) * 52) / 12) - billPaid + listed.inTotal - listed.outTotal);
+  const deposits = months * (((hsa.weekly_contribution || 0) * 52) / 12);
+  return { deposits: roundMoney(deposits), billPaid: roundMoney(billPaid), listedIn: listed.inTotal, listedOut: listed.outTotal,
+    total: roundMoney((hsa.balance || 0) + deposits - billPaid + listed.inTotal - listed.outTotal) };
+}
+
+function hsaBalanceAfterMonths(hsa, months, todayDateText) {
+  return hsaMathAfterMonths(hsa, months, todayDateText).total;
 }
 
 // ---- Credit utilization planner ----
@@ -328,5 +334,5 @@ function totalAnnualFees(settings) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { annualFeesInMonth, plannedBillsForMonth, sortBillItems, cardTargetFor, cardTargetFromText, cardChargesBetween, daysUntilNextDayOfMonth, monthlyAmountOfSubscription, monthlyItemsForTab, totalsForItems, benefitRemaining, hsaMonthlyContribution, hsaMonthsUntilBillPaidOff, hsaBalanceAfterMonths, hsaExpectedBetween, nextStatementCloseDate, cardUtilizationPlan, netWorth, manualAssetsTotals, paydayForWorkDate, lowestBalanceFrom, settingsWithOvertime, nextYearlyDate, cardExpiryStatus, nextAnnualFeeFor, totalAnnualFees };
+  module.exports = { annualFeesInMonth, plannedBillsForMonth, sortBillItems, cardTargetFor, cardTargetFromText, cardChargesBetween, daysUntilNextDayOfMonth, monthlyAmountOfSubscription, monthlyItemsForTab, totalsForItems, benefitRemaining, hsaMonthlyContribution, hsaMonthsUntilBillPaidOff, hsaMathAfterMonths, hsaBalanceAfterMonths, hsaExpectedBetween, nextStatementCloseDate, cardUtilizationPlan, netWorth, manualAssetsTotals, paydayForWorkDate, lowestBalanceFrom, settingsWithOvertime, nextYearlyDate, cardExpiryStatus, nextAnnualFeeFor, totalAnnualFees };
 }

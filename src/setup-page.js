@@ -792,7 +792,8 @@ document.addEventListener("click", (event) => {
 
 // ---- The shared bottom sheet ----
 // One box per field, Save and Cancel. editor.save returns an error message, or nothing when it worked.
-// editor: title, fields, save; optional icon and accent (badge), saveLabel, note (a short line under the title).
+// editor: title, fields, save; optional icon and accent (badge), saveLabel, note (a short line under the title),
+// extraAction: { label, run } (a quiet red button under Cancel, like Delete).
 // field: id, label, value; optional type, placeholder, hint (a line under the box), isMoney (read strictly as a number),
 // prefix / suffix ("$", "%", "hrs"), quick: [[value, label]] (chips that fill the box), chips: [[value, name, color]]
 // (tap-to-pick buttons instead of a box), columns (chips per row), options: [[value, name]] (a picker), showIf(values).
@@ -819,7 +820,7 @@ function openSetupItemSheet(editor, afterSave) {
       ${editor.note ? `<div class="sheet-note">${escapeHtml(editor.note)}</div>` : ""}
       ${editor.fields.filter(isShown).map(fieldHtml).join("")}
       ${errorText ? `<div class="editor-error">${escapeHtml(errorText)}</div>` : ""}
-      <div class="choice-list filter-actions"><button class="choice-button is-wide is-apply" data-setup-sheet-save><b>${escapeHtml(editor.saveLabel || "Save")}</b></button><button class="choice-button is-wide" data-setup-sheet-cancel><b>Cancel</b></button></div></div>`;
+      <div class="choice-list filter-actions"><button class="choice-button is-wide is-apply" data-setup-sheet-save><b>${escapeHtml(editor.saveLabel || "Save")}</b></button><button class="choice-button is-wide" data-setup-sheet-cancel><b>Cancel</b></button></div>${editor.extraAction ? `<button class="sheet-extra-action" data-setup-sheet-extra>${escapeHtml(editor.extraAction.label)}</button>` : ""}</div>`;
   };
   // Keep what was typed in the boxes before the sheet re-draws (picking a chip re-draws it).
   const readTypedBoxes = () => { for (const field of editor.fields) { const box = cover.querySelector("#setup-sheet-" + field.id); if (box) typedValues[field.id] = box.value.trim(); } };
@@ -848,6 +849,7 @@ function openSetupItemSheet(editor, afterSave) {
       afterSave();
       return;
     }
+    if (event.target.closest("[data-setup-sheet-extra]")) { cover.remove(); editor.extraAction.run(); return; }
     if (event.target.closest("[data-setup-sheet-cancel]") || event.target === cover) cover.remove();
   });
   // Enter in a box saves, like tapping Save.

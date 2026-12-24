@@ -167,22 +167,13 @@ function editTrackedItem(holdKey) {
   const position = Number(positionText);
   if (kind === "wish") { editWish(position); return; } // Budget tab wishlist (budget-page.js)
   if (kind === "goal") { editGoal(position); return; } // Goals tab (goals-page.js)
+  if (kind.startsWith("hsa")) { editHsa(kind, position); return; } // HSA tab (hsa-page.js)
   if (kind === "expected") { editExpectedMoney(position); return; } // Goals tab: Money coming and going
   if (kind === "paycheck") { editUsualPay(); return; } // Earnings tab (earnings-page.js)
   if (kind === "paysplit") { editPaycheckDetails(); return; } // Earnings tab: Where your paycheck goes
   const settings = loadSettings();
   if (!settings) return;
   const editors = {
-    hsa: (item = settings.hsa.expected_items[position]) => ({
-      title: "Edit HSA money",
-      fields: [{ id: "label", label: "What is it (optional)", value: item.label || "" },
-        { id: "kind", label: "Direction", options: [["in", "Coming in"], ["out", "Going out"]], value: item.kind === "out" ? "out" : "in" },
-        { id: "date", label: "Date", type: "date", value: item.date }, { id: "amount", label: "Amount ($)", isMoney: true, value: item.amount }],
-      save: (values) => {
-        if (!values.date || !(values.amount > 0)) return "Pick a date and an amount more than 0.";
-        settings.hsa.expected_items[position] = { ...item, label: values.label, kind: values.kind, date: values.date, amount: values.amount };
-      },
-    }),
     // Home's savings transfer advice: the checking floor and how many days ahead it looks.
     transfer: () => ({
       title: "Savings transfer advice", icon: "&#128737;&#65039;", accent: "#4ade80", saveLabel: "Save",
@@ -195,11 +186,6 @@ function editTrackedItem(holdKey) {
         settings.minimum_checking_floor = Math.round(values.floor * 100) / 100;
         settings.transfer_advice_days = values.days === "open" ? "open" : Number(values.days);
       },
-    }),
-    hsaname: () => ({
-      title: "HSA name",
-      fields: [{ id: "provider", label: "Who holds your HSA (empty hides the name)", value: settings.hsa.provider || "", placeholder: "like: My HSA bank" }],
-      save: (values) => { settings.hsa.provider = (values.provider || "").trim(); },
     }),
     pto: (bucket = ptoBucketsOf(settings.pto)[position]) => ({
       title: "Edit time off",
