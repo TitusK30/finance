@@ -52,7 +52,7 @@ function showPage(pageName) {
   }
   document.getElementById("apply-top-button").hidden = true; // Set up saves each sheet right away; no Apply needed
   const tabLabel = document.getElementById("tab-" + pageName).dataset.title;
-  document.getElementById("page-title").textContent = pageName === "home" ? "Finance OS" : tabLabel;
+  document.getElementById("page-title").textContent = pageName === "home" ? "Forecast" : tabLabel;
   setMenuOpen(false);
   window.scrollTo(0, 0);
   closeSettingsParts(); // settings-nav.js: a page opened this way starts at its top level, with the menu button
