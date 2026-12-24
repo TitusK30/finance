@@ -227,7 +227,7 @@ function firstRunScreen() {
       body: firstRun.missing.map((name) => `<div class="wizard-done-line is-missing">${escapeHtml(names[name] || name)}</div>`).join("") + (firstRun.missing.length ? `<div class="wizard-hint">Workers &amp; Pages, your Worker, Settings, Variables and Secrets. Add it as a Secret, then Deploy.</div>` : ""),
       main: `<button data-first-run="connect">Check again</button>`, quiet: guideLink };
   }
-  if (firstRun.step === "key") return { icon: "&#128273;", title: "Paste your app key", hint: "This relay is already locked by another phone or by you. On that phone: Settings, Bank link, More, Copy my app key.",
+  if (firstRun.step === "key") return { icon: "&#128273;", title: "Paste your app key", hint: "This relay is already locked by another phone or by you. On that phone: Settings, Bank and sync, More options, Copy my app key.",
     body: `<label class="wizard-money first-run-key"><input id="first-run-key" type="password" autocomplete="current-password" aria-label="App key" placeholder="App key"></label>`, main: `<button data-first-run="usekey">Connect</button>`, quiet: guideLink };
   if (firstRun.step === "address") return { icon: "&#128279;", title: "Connect your bank", hint: "It takes your own small free relay, made once.",
     body: `<a class="wizard-option" href="guide.html" target="_blank" rel="noopener"><span>&#10024;</span><span><b>Make mine</b><em>Four short steps in the guide</em></span></a>

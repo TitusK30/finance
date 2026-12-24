@@ -114,6 +114,60 @@ document.addEventListener("contextmenu", (event) => { if (event.target.closest("
 // The tap that ends a long-press must not also open or toggle anything.
 document.addEventListener("click", (event) => { if (longPressFired) { longPressFired = false; event.preventDefault(); event.stopPropagation(); } }, true);
 
+// ---- Pop-up motion, the same for every one in the app: a bottom sheet rises (a small centered question grows) when it is added to the page and sinks when it is
+// removed. A sheet that draws itself again stays put. With "reduce motion" on, it only fades.
+const SHEET_EASING = "cubic-bezier(0.32, 0.72, 0, 1)"; // fast start, long soft landing, like iPhone sheets
+const reducedMotionSetting = window.matchMedia("(prefers-reduced-motion: reduce)");
+const motionIsReduced = () => reducedMotionSetting.matches;
+const isSheet = (element) => element.nodeType === Node.ELEMENT_NODE && element.matches(".date-cover");
+
+const hiddenSheetTransform = (cover) => (cover.matches(".category-picker") ? "translateY(100%)" : "scale(0.92)");
+
+function raiseSheet(cover) {
+  if (motionIsReduced()) { cover.animate({ opacity: [0, 1] }, 120); return; }
+  cover.animate({ opacity: [0, 1] }, { duration: 280, easing: "ease-out", pseudoElement: "::before" }); // the dimmed page; the sheet stays solid
+  const box = cover.querySelector(".date-box");
+  if (box) box.animate({ transform: [hiddenSheetTransform(cover), "none"] }, { duration: 440, easing: SHEET_EASING });
+}
+
+// The sheet itself is already gone (its work is done), so a copy without ids sinks out of view. It takes no taps.
+const sheetScrollTops = new WeakMap();
+document.addEventListener("scroll", (event) => {
+  if (event.target.nodeType === Node.ELEMENT_NODE && event.target.closest(".date-cover")) sheetScrollTops.set(event.target, event.target.scrollTop);
+}, { capture: true, passive: true });
+function lowerSheet(cover) {
+  const box = cover.querySelector(".date-box");
+  if (!box || motionIsReduced() || cover.style.getPropertyValue("--dim-left") === "0") return; // already pulled down by a finger
+  const copy = cover.cloneNode(true);
+  for (const element of copy.querySelectorAll("[id]")) element.removeAttribute("id");
+  const holder = document.createElement("div");
+  holder.className = "leaving-sheet";
+  holder.inert = true;
+  holder.setAttribute("aria-hidden", "true");
+  holder.appendChild(copy);
+  document.body.appendChild(holder);
+  const parts = cover.querySelectorAll("*"), copiedParts = copy.querySelectorAll("*");
+  parts.forEach((part, position) => {
+    if (part.matches("input:not([type='file']), select, textarea")) copiedParts[position].value = part.value;
+    if (sheetScrollTops.has(part)) copiedParts[position].scrollTop = sheetScrollTops.get(part);
+  });
+  copy.animate({ opacity: [1, 0] }, { duration: 240, easing: "ease-in", fill: "forwards", pseudoElement: "::before" });
+  const sinking = copy.querySelector(".date-box").animate({ transform: ["none", hiddenSheetTransform(cover)], ...(cover.matches(".category-picker") ? {} : { opacity: [1, 0] }) }, { duration: 240, easing: "cubic-bezier(0.4, 0, 0.9, 0.6)", fill: "forwards" });
+  sinking.onfinish = () => holder.remove();
+}
+
+// The on-screen keyboard covers the bottom of the screen: lift the open sheet above it, so its buttons stay in reach.
+if (window.visualViewport) {
+  const liftSheets = () => {
+    const { height, offsetTop, scale } = window.visualViewport;
+    const covered = window.innerHeight - height - offsetTop;
+    const isKeyboard = covered > 80 && scale < 1.05; // small differences are browser bars; a zoomed page is not a keyboard
+    document.documentElement.style.setProperty("--keyboard-height", isKeyboard ? `${Math.round(covered)}px` : "0px");
+  };
+  window.visualViewport.addEventListener("resize", liftSheets);
+  window.visualViewport.addEventListener("scroll", liftSheets);
+}
+
 // While any pop-up (a .date-cover) is open, the page behind it is frozen in place: it cannot scroll or bounce, so every
 // touch goes to the pop-up. The page is pinned with position: fixed and put back at the same spot when the pop-up closes.
 (() => {
@@ -131,8 +185,13 @@ document.addEventListener("click", (event) => { if (longPressFired) { longPressF
     window.scrollTo(0, frozenScrollY);
     frozenScrollY = null;
   };
-  new MutationObserver(() => { if (document.querySelector("body > .date-cover")) freezePage(); else unfreezePage(); })
-    .observe(document.body, { childList: true });
+  new MutationObserver((changes) => {
+    for (const change of changes) {
+      for (const added of change.addedNodes) if (added.isConnected && isSheet(added)) raiseSheet(added);
+      for (const removed of change.removedNodes) if (!removed.isConnected && isSheet(removed)) lowerSheet(removed);
+    }
+    if (document.querySelector("body > .date-cover")) freezePage(); else unfreezePage();
+  }).observe(document.body, { childList: true });
   // A drag on the dimmed background never scrolls anything.
   document.addEventListener("touchmove", (event) => {
     if (event.target.classList && event.target.classList.contains("date-cover")) event.preventDefault();
@@ -158,6 +217,7 @@ document.addEventListener("click", (event) => { if (longPressFired) { longPressF
     if (!onBackground && !onGrabArea && scroller.scrollTop > 0) return; // mid-list: the list scrolls as usual
     if (event.target.closest("input, textarea, select, .customize-handle")) return; // typing, sliders and drag handles keep their own moves
     drag = { box, startX: touch.clientX, startY: touch.clientY, lastY: touch.clientY, lastTime: Date.now(), speed: 0, offset: 0, active: onBackground || onGrabArea };
+    for (const move of box.getAnimations()) move.finish(); // still rising: the finger takes over
     if (drag.active) box.style.transition = "none";
   }, { passive: true });
   document.addEventListener("touchmove", (event) => {
@@ -178,6 +238,7 @@ document.addEventListener("click", (event) => { if (longPressFired) { longPressF
     drag.lastTime = now;
     drag.offset = Math.max(0, y - drag.startY);
     drag.box.style.transform = `translateY(${drag.offset}px)`;
+    drag.box.parentElement.style.setProperty("--dim-left", String(1 - 0.7 * Math.min(1, drag.offset / drag.box.offsetHeight))); // the page behind comes back as the sheet goes down
     event.preventDefault();
   }, { passive: false });
   const letGo = () => {
@@ -189,11 +250,11 @@ document.addEventListener("click", (event) => { if (longPressFired) { longPressF
     box.style.transition = "transform 0.2s ease-out";
     if (offset > 100 || (offset > 30 && speed > 0.5)) {
       box.style.transform = "translateY(100%)";
-      cover.style.transition = "opacity 0.2s";
-      cover.style.opacity = "0";
+      cover.style.setProperty("--dim-left", "0");
       setTimeout(() => cover.click(), 190);
     } else {
       box.style.transform = "";
+      cover.style.removeProperty("--dim-left");
     }
   };
   document.addEventListener("touchend", letGo);

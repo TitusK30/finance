@@ -55,7 +55,8 @@ function showPage(pageName) {
   document.getElementById("page-title").textContent = pageName === "home" ? "Finance OS" : tabLabel;
   setMenuOpen(false);
   window.scrollTo(0, 0);
-  if (pageName === "settings" && typeof showSettingsSummary === "function") showSettingsSummary();
+  showSettingsPart(""); // settings-nav.js: a page opened this way starts at its top level, with the menu button
+  if (pageName === "settings") showSettingsSummary();
 }
 
 function setMenuOpen(shouldBeOpen) {
@@ -66,15 +67,15 @@ function setMenuOpen(shouldBeOpen) {
 
 document.getElementById("menu-button").addEventListener("click", () => setMenuOpen(true));
 
-// Swipe right from the left edge to open the menu, swipe left to close it.
+// Swipe right from the left edge to open the menu (inside Settings it goes back, see settings-nav.js), swipe left to close it.
 let swipeStart = null;
-document.addEventListener("touchstart", (event) => { swipeStart = { x: event.touches[0].clientX, y: event.touches[0].clientY, onMenuTab: Boolean(event.target.closest("#menu-tabs > button")) }; }, { passive: true });
+document.addEventListener("touchstart", (event) => { swipeStart = { x: event.touches[0].clientX, y: event.touches[0].clientY, onMenuTab: Boolean(event.target.closest("#menu-tabs > button")), goesBack: Boolean(placeAbove()) }; }, { passive: true });
 document.addEventListener("touchend", (event) => {
   if (!swipeStart) return;
   const sideways = event.changedTouches[0].clientX - swipeStart.x;
   const upDown = Math.abs(event.changedTouches[0].clientY - swipeStart.y);
   const menuIsOpen = document.getElementById("side-menu").classList.contains("open");
-  if (!menuIsOpen && swipeStart.x < 30 && sideways > 60 && upDown < 50) setMenuOpen(true);
+  if (!menuIsOpen && !swipeStart.goesBack && swipeStart.x < 30 && sideways > 60 && upDown < 50) setMenuOpen(true);
   else if (menuIsOpen && !swipeStart.onMenuTab && sideways < -60 && upDown < 50) setMenuOpen(false); // a swipe on a tab reveals Hide instead
   swipeStart = null;
 }, { passive: true });

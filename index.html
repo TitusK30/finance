@@ -7,9 +7,9 @@
   <meta name="theme-color" content="#0d0e11">
   <meta name="apple-mobile-web-app-title" content="Finance">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="apple-touch-icon" href="icon.png?v=20261224k">
+  <link rel="apple-touch-icon" href="icon.png?v=20261224m">
   <title>Finance OS</title>
-  <link rel="stylesheet" href="src/style.css?v=20261224k">
+  <link rel="stylesheet" href="src/style.css?v=20261224m">
   <script>
     // Theme first, so the page never flashes the wrong colors (themes.js keeps it in step after this).
     try {
@@ -28,8 +28,8 @@
     <div id="lock-pad"></div>
     <button id="lock-side-button" style="visibility:hidden"></button>
   </div>
-  <script src="src/lock.js?v=20261224k"></script>
-  <header id="top-bar"><button id="menu-button" aria-label="Menu">&#9776;</button><h1 id="page-title">Finance OS</h1><button id="alerts-button" aria-label="Alerts"><span class="bell-glyph">&#128276;</span><span id="alerts-count" hidden></span></button><button id="apply-top-button" hidden>Apply</button><button id="refresh-top-button" aria-label="Refresh balances"><span class="refresh-glyph">&#8635;</span></button></header>
+  <script src="src/lock.js?v=20261224m"></script>
+  <header id="top-bar"><button id="menu-button" aria-label="Menu">&#9776;</button><button id="back-button" aria-label="Back" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button><h1 id="page-title">Finance OS</h1><button id="alerts-button" aria-label="Alerts"><span class="bell-glyph">&#128276;</span><span id="alerts-count" hidden></span></button><button id="apply-top-button" hidden>Apply</button><button id="refresh-top-button" aria-label="Refresh balances"><span class="refresh-glyph">&#8635;</span></button></header>
   <div id="pull-indicator" hidden></div>
   <div id="menu-overlay" hidden></div>
 
@@ -111,80 +111,106 @@
     <div id="page-rewards" data-page-block="rewards"></div>
     <div id="page-playbook" data-page-block="playbook"></div>
   </div>
-  <div id="page-setup" hidden></div>
+  <div id="page-setup" class="settings-page" hidden></div>
   <div id="page-hsa" hidden></div>
   <div id="page-retire" hidden></div>
-  <div id="page-settings" hidden>
-    <div class="tile settings-hero"><div class="settings-status" id="settings-status"></div></div>
-
-    <h3 class="setup-group-title">Bank link</h3>
-    <div class="setup-group">
-      <button class="setup-row needs-relay" id="refresh-button" style="--row-color:#5aa2ff"><span class="row-icon">&#8635;</span><span class="setup-row-text"><b>Refresh now</b><span id="settings-refresh-value"></span></span></button>
-      <button class="setup-row" id="connect-relay-button" style="--row-color:#4ade80"><span class="row-icon">&#128279;</span><span class="setup-row-text"><b>Relay</b><span id="settings-relay-value"></span></span></button>
-      <button class="setup-row needs-relay" data-setup-open="linkbank" style="--row-color:#5aa2ff"><span class="row-icon">&#127974;</span><span class="setup-row-text"><b>Link a bank</b><span>Add a bank, card or retirement login</span></span></button>
-      <button class="setup-row needs-relay" id="linked-logins-button" style="--row-color:#2dd4bf"><span class="row-icon">&#128273;</span><span class="setup-row-text"><b>Linked logins</b><span>See them, swipe to remove one</span></span></button>
-      <button class="setup-row needs-relay has-switch" id="live-balances-button" style="--row-color:#fbbf24"><span class="row-icon">&#9889;</span><span class="setup-row-text"><b id="live-balances-label">Live balances</b><span id="settings-live-value"></span></span><i class="settings-switch" id="settings-live-switch"></i></button>
-      <button class="setup-row needs-relay has-switch" id="sync-button" style="--row-color:#a78bfa"><span class="row-icon">&#128107;</span><span class="setup-row-text"><b>Share with my spouse</b><span id="settings-sync-value"></span></span><i class="settings-switch" id="settings-sync-switch"></i></button>
-      <button class="setup-row needs-relay" id="sync-now-button" style="--row-color:#a78bfa" hidden><span class="row-icon">&#128260;</span><span class="setup-row-text"><b>Sync now</b><span>Send and get the newest changes</span></span></button>
-      <details class="setup-list needs-relay" data-setup-section="settingsbank" style="--row-color:#94a3b8"><summary class="setup-row is-list"><span class="row-icon">&#128295;</span><span class="setup-row-text"><b>More</b><span>Check accounts, undo a refresh</span></span></summary>
-        <div class="setup-list-body">
-          <button class="settings-sub-row" id="show-accounts-button"><span>&#128269;</span><b>Show linked accounts</b></button>
-          <button class="settings-sub-row" id="copy-app-key-button" data-setup-open="copykey" hidden><span>&#128273;</span><b>Copy my app key</b></button>
-          <button class="settings-sub-row" id="undo-refresh-button"><span>&#8617;&#65039;</span><b>Undo last refresh</b></button>
-        </div></details>
-    </div>
-    <p id="refresh-note" class="settings-note small"></p>
-
-    <h3 class="setup-group-title">Your set-up</h3>
-    <div class="setup-group">
-      <button class="setup-row" id="open-setup-button" style="--row-color:#a78bfa"><span class="row-icon">&#9881;&#65039;</span><span class="setup-row-text"><b>Set up</b><span id="settings-setup-value"></span></span></button>
-      <button class="setup-row" data-setup-open="guided" style="--row-color:#4ade80"><span class="row-icon">&#129517;</span><span class="setup-row-text"><b>Guided set-up</b><span>Ten short questions, keeps what you have</span></span></button>
+  <div id="page-settings" class="settings-page" hidden>
+    <!-- One short home screen; each button opens its own page below (settings-nav.js). docs/SETTINGS-MAP.md says where everything is. -->
+    <div data-settings-part="home">
+      <div class="settings-now" id="settings-status" style="--row-color:var(--hue-green)"></div>
+      <button class="settings-tile is-wide" id="open-setup-button" style="--row-color:var(--hue-violet)"></button>
+      <div class="settings-tiles" id="settings-tiles"></div>
+      <p class="settings-footer small">Everything stays on this phone. Not financial advice.</p>
     </div>
 
-    <h3 class="setup-group-title">Look and feel</h3>
-    <div class="setup-group">
-      <button class="setup-row" id="theme-button" style="--row-color:#f472b6"><span class="row-icon">&#127912;</span><span class="setup-row-text"><b>Theme</b><span id="settings-theme-value"></span></span></button>
-      <button class="setup-row" id="menu-pages-button" style="--row-color:#a78bfa"><span class="row-icon">&#128209;</span><span class="setup-row-text"><b>Menu and pages</b><span id="settings-menu-value"></span></span></button>
-      <button class="setup-row" id="notification-center-button" style="--row-color:#fbbf24"><span class="row-icon">&#128276;</span><span class="setup-row-text"><b>Notifications</b><span id="settings-alerts-value"></span></span></button>
-      <button class="setup-row" id="push-settings-button" style="--row-color:#5aa2ff"><span class="row-icon">&#128242;</span><span class="setup-row-text"><b>Phone notifications</b><span id="settings-push-value"></span></span></button>
-      <details class="setup-list" data-setup-section="settingstips" style="--row-color:#94a3b8"><summary class="setup-row is-list"><span class="row-icon">&#128161;</span><span class="setup-row-text"><b>Shortcuts</b><span>Hold, drag and swipe tricks</span></span></summary>
-        <div class="setup-list-body settings-tips">
-          <div><b>Hold the page title</b><span>Theme</span></div>
-          <div><b>Hold a menu tab</b><span>Rename, move or hide it</span></div>
-          <div><b>Customize at the bottom</b><span>Move or hide blocks on any page</span></div>
-          <div><b>Hold almost anything</b><span>Edit it</span></div>
-          <div><b>Swipe a row left</b><span>Delete it</span></div>
-          <div><b>Pull down on Home</b><span>Refresh from your bank</span></div>
-        </div></details>
+    <div data-settings-part="bank" hidden>
+      <div class="settings-lead" data-settings-lead="bank"></div>
+      <button class="settings-main needs-relay" id="refresh-button"><b>Refresh now</b></button>
+      <h3 class="settings-group-title">Your banks</h3>
+      <div class="settings-list">
+        <button class="settings-row needs-relay" data-setup-open="linkbank" style="--row-color:var(--hue-blue)"><i data-settings-icon="bank"></i><span class="settings-text"><b>Link a bank</b><span>Add a bank, card or retirement login</span></span></button>
+        <button class="settings-row needs-relay" id="linked-logins-button" style="--row-color:var(--hue-teal)"><i data-settings-icon="key"></i><span class="settings-text"><b>Linked logins</b><span>See them, swipe to remove one</span></span></button>
+        <button class="settings-row" id="connect-relay-button" style="--row-color:var(--hue-green)"><i data-settings-icon="relay"></i><span class="settings-text"><b>Relay</b><span id="settings-relay-value"></span></span></button>
+      </div>
+      <h3 class="settings-group-title needs-relay">Keeping up to date</h3>
+      <div class="settings-list needs-relay">
+        <button class="settings-row has-switch" id="live-balances-button" role="switch" aria-checked="false" style="--row-color:var(--hue-amber)"><i data-settings-icon="bolt"></i><span class="settings-text"><b id="live-balances-label">Live balances</b><span id="settings-live-value"></span></span><i class="settings-switch" id="settings-live-switch"></i></button>
+        <button class="settings-row has-switch" id="sync-button" role="switch" aria-checked="false" style="--row-color:var(--hue-violet)"><i data-settings-icon="people"></i><span class="settings-text"><b>Share with my spouse</b><span id="settings-sync-value"></span></span><i class="settings-switch" id="settings-sync-switch"></i></button>
+        <button class="settings-row" id="sync-now-button" hidden style="--row-color:var(--hue-violet)"><i data-settings-icon="sync"></i><span class="settings-text"><b>Sync now</b><span>Send and get the newest changes</span></span></button>
+      </div>
+      <div class="settings-list needs-relay">
+        <details class="setup-list" data-setup-section="settingsbank" style="--row-color:var(--hue-slate)"><summary class="settings-row"><i data-settings-icon="more"></i><span class="settings-text"><b>More options</b><span>Check accounts, undo a refresh</span></span></summary>
+          <div class="setup-list-body">
+            <button class="settings-sub-row" id="show-accounts-button"><i data-settings-icon="search"></i><b>Show linked accounts</b></button>
+            <button class="settings-sub-row" id="copy-app-key-button" data-setup-open="copykey" hidden><i data-settings-icon="copy"></i><b>Copy my app key</b></button>
+            <button class="settings-sub-row" id="undo-refresh-button"><i data-settings-icon="undo"></i><b>Undo last refresh</b></button>
+          </div></details>
+      </div>
+      <p id="refresh-note" class="settings-note small"></p>
     </div>
 
-    <h3 class="setup-group-title">Lock</h3>
-    <div class="setup-group">
-      <button class="setup-row" id="set-pin-button" style="--row-color:#5aa2ff"><span class="row-icon">&#128274;</span><span class="setup-row-text"><b id="settings-pin-title">PIN</b><span id="settings-pin-value"></span></span></button>
-      <button class="setup-row is-danger" id="remove-pin-button" style="--row-color:#ff6b6b"><span class="row-icon">&#128275;</span><span class="setup-row-text"><b>Remove PIN</b><span>Open the app without a PIN</span></span></button>
+    <div data-settings-part="look" hidden>
+      <div class="settings-lead" data-settings-lead="look"></div>
+      <div class="settings-list">
+        <button class="settings-row" id="theme-button" style="--row-color:var(--hue-pink)"><i data-settings-icon="palette"></i><span class="settings-text"><b>Theme</b><span id="settings-theme-value"></span></span></button>
+        <button class="settings-row" id="menu-pages-button" style="--row-color:var(--hue-violet)"><i data-settings-icon="pages"></i><span class="settings-text"><b>Menu and pages</b><span id="settings-menu-value"></span></span></button>
+      </div>
+      <div class="settings-list">
+        <details class="setup-list" data-setup-section="settingstips" style="--row-color:var(--hue-slate)"><summary class="settings-row"><i data-settings-icon="bulb"></i><span class="settings-text"><b>Shortcuts</b><span>Hold, drag and swipe tricks</span></span></summary>
+          <div class="setup-list-body settings-tips">
+            <div><b>Hold the page title</b><span>Theme</span></div>
+            <div><b>Hold a menu tab</b><span>Rename, move or hide it</span></div>
+            <div><b>Customize at the bottom</b><span>Move or hide blocks on any page</span></div>
+            <div><b>Hold almost anything</b><span>Edit it</span></div>
+            <div><b>Swipe a row left</b><span>Delete it</span></div>
+            <div><b>Swipe in from the left edge</b><span>Open the menu, or go back in Settings</span></div>
+            <div><b>Pull down on Home</b><span>Refresh from your bank</span></div>
+          </div></details>
+      </div>
     </div>
 
-    <h3 class="setup-group-title">Backups</h3>
-    <div class="setup-group">
-      <button class="setup-row" id="export-backup-button" style="--row-color:#4ade80"><span class="row-icon">&#128230;</span><span class="setup-row-text"><b>Back up everything</b><span id="settings-backup-value"></span></span></button>
-      <button class="setup-row needs-relay" id="relay-restore-button" style="--row-color:#38bdf8"><span class="row-icon">&#9729;&#65039;</span><span class="setup-row-text"><b>Restore from my relay</b><span id="relay-restore-value"></span></span></button>
-      <button class="setup-row" id="restore-backup-button" style="--row-color:#fb923c"><span class="row-icon">&#9851;&#65039;</span><span class="setup-row-text"><b>Restore or check a backup</b><span>From a file or copied text</span></span></button>
-      <button class="setup-row" id="undo-restore-button" style="--row-color:#94a3b8" hidden><span class="row-icon">&#8617;&#65039;</span><span class="setup-row-text"><b>Undo last restore</b><span>Back to what this phone had before it</span></span></button>
-      <details class="setup-list" data-setup-section="settingsbackups" style="--row-color:#94a3b8"><summary class="setup-row is-list"><span class="row-icon">&#128451;&#65039;</span><span class="setup-row-text"><b>More backup options</b><span>Spending history, settings file</span></span></summary>
-        <div class="setup-list-body">
-          <button class="settings-sub-row" id="export-history-button"><span>&#128190;</span><b>Back up spending history</b></button>
-          <label class="settings-sub-row"><span>&#9851;&#65039;</span><b>Restore spending history</b><input id="history-file-input" type="file" accept=".json" hidden></label>
-          <label class="settings-sub-row"><span>&#128194;</span><b>Load a settings file</b><input id="settings-file-input" type="file" accept=".json" hidden></label>
-        </div></details>
+    <div data-settings-part="alerts" hidden>
+      <div class="settings-lead" data-settings-lead="alerts"></div>
+      <div class="settings-list">
+        <button class="settings-row" id="notification-center-button" style="--row-color:var(--hue-amber)"><i data-settings-icon="bell"></i><span class="settings-text"><b>In the app</b><span id="settings-alerts-value"></span></span></button>
+        <button class="settings-row" id="push-settings-button" style="--row-color:var(--hue-blue)"><i data-settings-icon="phone"></i><span class="settings-text"><b>Phone notifications</b><span id="settings-push-value"></span></span></button>
+      </div>
     </div>
-    <p id="data-note" class="settings-note small"></p>
 
-    <h3 class="setup-group-title">App</h3>
-    <div class="setup-group">
-      <button class="setup-row" id="update-app-button" style="--row-color:#f472b6"><span class="row-icon">&#128259;</span><span class="setup-row-text"><b>Update app</b><span id="settings-version-value"></span></span></button>
-      <a class="setup-row" href="guide.html" target="_blank" style="--row-color:#38bdf8"><span class="row-icon">&#128214;</span><span class="setup-row-text"><b>Set-up guide</b><span>Relay, bank link and sharing, step by step</span></span></a>
+    <div data-settings-part="lock" hidden>
+      <div class="settings-lead" data-settings-lead="lock"></div>
+      <button class="settings-main" id="set-pin-button"><b id="settings-pin-title">Set a PIN</b></button>
+      <button class="settings-main is-danger" id="remove-pin-button"><b>Remove PIN</b></button>
     </div>
-    <p class="settings-footer small">Everything stays on this phone. Not financial advice.</p>
+
+    <div data-settings-part="backups" hidden>
+      <div class="settings-lead" data-settings-lead="backups"></div>
+      <button class="settings-main" id="export-backup-button"><b>Back up everything</b></button>
+      <h3 class="settings-group-title">Bring it back</h3>
+      <div class="settings-list">
+        <button class="settings-row" id="restore-backup-button" style="--row-color:var(--hue-orange)"><i data-settings-icon="restore"></i><span class="settings-text"><b>Restore or check a backup</b><span>From a file or copied text</span></span></button>
+        <button class="settings-row needs-relay" id="relay-restore-button" style="--row-color:var(--hue-sky)"><i data-settings-icon="cloud"></i><span class="settings-text"><b>Restore from my relay</b><span id="relay-restore-value"></span></span></button>
+        <button class="settings-row" id="undo-restore-button" hidden style="--row-color:var(--hue-slate)"><i data-settings-icon="undo"></i><span class="settings-text"><b>Undo last restore</b><span>Back to what this phone had before it</span></span></button>
+      </div>
+      <div class="settings-list">
+        <details class="setup-list" data-setup-section="settingsbackups" style="--row-color:var(--hue-slate)"><summary class="settings-row"><i data-settings-icon="more"></i><span class="settings-text"><b>More backup options</b><span>Spending history, settings file</span></span></summary>
+          <div class="setup-list-body">
+            <button class="settings-sub-row" id="export-history-button"><i data-settings-icon="save"></i><b>Back up spending history</b></button>
+            <label class="settings-sub-row"><i data-settings-icon="restore"></i><b>Restore spending history</b><input id="history-file-input" type="file" accept=".json" hidden></label>
+            <label class="settings-sub-row"><i data-settings-icon="file"></i><b>Load a settings file</b><input id="settings-file-input" type="file" accept=".json" hidden></label>
+          </div></details>
+      </div>
+      <p id="data-note" class="settings-note small"></p>
+    </div>
+
+    <div data-settings-part="about" hidden>
+      <div class="settings-lead" data-settings-lead="about"></div>
+      <button class="settings-main" id="update-app-button"><b>Update app</b></button>
+      <div class="settings-list">
+        <a class="settings-row" href="guide.html" target="_blank" style="--row-color:var(--hue-sky)"><i data-settings-icon="guide"></i><span class="settings-text"><b>Set-up guide</b><span>Relay, bank link and sharing, step by step</span></span></a>
+      </div>
+      <p class="settings-footer small">Everything stays on this phone. Not financial advice.</p>
+    </div>
   </div>
   <div id="page-spending" hidden></div>
   <div id="page-goals" hidden>
@@ -269,48 +295,49 @@
     <button id="tab-settings" data-title="Settings"><span class="menu-icon">⚙️</span>Settings</button>
   </nav>
 
-  <script src="src/data-safety.js?v=20261224k"></script>
-  <script src="src/reports.js?v=20261224k"></script>
-  <script src="src/forecast.js?v=20261224k"></script>
-  <script src="src/summaries.js?v=20261224k"></script>
-  <script src="src/spending.js?v=20261224k"></script>
-  <script src="src/bank-timing.js?v=20261224k"></script>
-  <script src="src/spending-tools.js?v=20261224k"></script>
-  <script src="src/auto-setup.js?v=20261224k"></script>
-  <script src="src/auto-review.js?v=20261224k"></script>
-  <script src="src/plaid-sync.js?v=20261224k"></script>
-  <script src="src/loan.js?v=20261224k"></script>
-  <script src="src/planner-tools.js?v=20261224k"></script>
-  <script src="src/card-catalog.js?v=20261224k"></script>
-  <script src="src/alerts.js?v=20261224k"></script>
-  <script src="src/retirement.js?v=20261224k"></script>
-  <script src="src/bills.js?v=20261224k"></script>
-  <script src="src/logos.js?v=20261224k"></script>
-  <script src="src/push-schedule.js?v=20261224k"></script>
-  <script src="src/spending-page.js?v=20261224k"></script>
-  <script src="src/spending-extras.js?v=20261224k"></script>
-  <script src="src/spending-more.js?v=20261224k"></script>
-  <script src="src/tracking.js?v=20261224k"></script>
-  <script src="src/tracking-pages.js?v=20261224k"></script>
-  <script src="src/goals-page.js?v=20261224k"></script>
-  <script src="src/hsa-page.js?v=20261224k"></script>
-  <script src="src/extra-pages.js?v=20261224k"></script>
-  <script src="src/loans-page.js?v=20261224k"></script>
-  <script src="src/planner-page.js?v=20261224k"></script>
-  <script src="src/card-playbook-page.js?v=20261224k"></script>
-  <script src="src/retirement-page.js?v=20261224k"></script>
-  <script src="src/budget-page.js?v=20261224k"></script>
-  <script src="src/earnings-page.js?v=20261224k"></script>
-  <script src="src/calendar-page.js?v=20261224k"></script>
-  <script src="src/reports-page.js?v=20261224k"></script>
-  <script src="src/gestures.js?v=20261224k"></script>
-  <script src="src/setup-page.js?v=20261224k"></script>
-  <script src="src/menu-and-pages.js?v=20261224k"></script>
-  <script src="src/alerts-page.js?v=20261224k"></script>
-  <script src="src/push-page.js?v=20261224k"></script>
-  <script src="src/backup-page.js?v=20261224k"></script>
-  <script src="src/first-run.js?v=20261224k"></script>
-  <script src="src/themes.js?v=20261224k"></script>
-  <script src="src/app.js?v=20261224k"></script>
+  <script src="src/data-safety.js?v=20261224m"></script>
+  <script src="src/reports.js?v=20261224m"></script>
+  <script src="src/forecast.js?v=20261224m"></script>
+  <script src="src/summaries.js?v=20261224m"></script>
+  <script src="src/spending.js?v=20261224m"></script>
+  <script src="src/bank-timing.js?v=20261224m"></script>
+  <script src="src/spending-tools.js?v=20261224m"></script>
+  <script src="src/auto-setup.js?v=20261224m"></script>
+  <script src="src/auto-review.js?v=20261224m"></script>
+  <script src="src/plaid-sync.js?v=20261224m"></script>
+  <script src="src/loan.js?v=20261224m"></script>
+  <script src="src/planner-tools.js?v=20261224m"></script>
+  <script src="src/card-catalog.js?v=20261224m"></script>
+  <script src="src/alerts.js?v=20261224m"></script>
+  <script src="src/retirement.js?v=20261224m"></script>
+  <script src="src/bills.js?v=20261224m"></script>
+  <script src="src/logos.js?v=20261224m"></script>
+  <script src="src/push-schedule.js?v=20261224m"></script>
+  <script src="src/spending-page.js?v=20261224m"></script>
+  <script src="src/spending-extras.js?v=20261224m"></script>
+  <script src="src/spending-more.js?v=20261224m"></script>
+  <script src="src/tracking.js?v=20261224m"></script>
+  <script src="src/tracking-pages.js?v=20261224m"></script>
+  <script src="src/goals-page.js?v=20261224m"></script>
+  <script src="src/hsa-page.js?v=20261224m"></script>
+  <script src="src/extra-pages.js?v=20261224m"></script>
+  <script src="src/loans-page.js?v=20261224m"></script>
+  <script src="src/planner-page.js?v=20261224m"></script>
+  <script src="src/card-playbook-page.js?v=20261224m"></script>
+  <script src="src/retirement-page.js?v=20261224m"></script>
+  <script src="src/budget-page.js?v=20261224m"></script>
+  <script src="src/earnings-page.js?v=20261224m"></script>
+  <script src="src/calendar-page.js?v=20261224m"></script>
+  <script src="src/reports-page.js?v=20261224m"></script>
+  <script src="src/gestures.js?v=20261224m"></script>
+  <script src="src/settings-nav.js?v=20261224m"></script>
+  <script src="src/setup-page.js?v=20261224m"></script>
+  <script src="src/menu-and-pages.js?v=20261224m"></script>
+  <script src="src/alerts-page.js?v=20261224m"></script>
+  <script src="src/push-page.js?v=20261224m"></script>
+  <script src="src/backup-page.js?v=20261224m"></script>
+  <script src="src/first-run.js?v=20261224m"></script>
+  <script src="src/themes.js?v=20261224m"></script>
+  <script src="src/app.js?v=20261224m"></script>
 </body>
 </html>

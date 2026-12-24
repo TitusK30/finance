@@ -486,6 +486,7 @@ function setupGroupHtml(title, rowsHtml) {
 
 function showSetupPage(settings) {
   applyHiddenTabs(settings);
+  showTopBarForPlace(); // Back to Settings, except during the guided set-up
   const page = document.getElementById("page-setup");
   if (wizardActive) return showWizard(settings, page);
   const paycheck = settings.paycheck;
@@ -757,7 +758,8 @@ async function removeSetupItem(target, settings) {
 
 document.addEventListener("click", (event) => {
   const target = event.target;
-  if (target.id === "open-setup-button" || target.id === "start-setup-button") return openSetupPage();
+  if (target.closest("#open-setup-button")) return slideBetweenPages("forward", openSetupPage);
+  if (target.id === "start-setup-button") return openSetupPage();
   if (target.id === "start-from-bank-button") return startFirstRun();
   const removeButton = target.closest(".setup-remove");
   if (removeButton) { event.stopPropagation(); return removeSetupItem(removeButton, setupSettings()); }

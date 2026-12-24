@@ -7,6 +7,7 @@ const path = require("path");
 const { chromium } = require("playwright");
 const { runBackupRoundTrip } = require("./backup-round-trip.js");
 const { runHsaTab } = require("./hsa-tab.js");
+const { walkSettings } = require("./settings-walk.js");
 
 const repoFolder = path.join(__dirname, "..");
 const RELAY_ADDRESS = "https://relay.example.test";
@@ -87,13 +88,9 @@ async function answerAsRelay(route, today) {
   await route.fulfill({ status: request.method() === "OPTIONS" ? 204 : 200, headers, contentType: "application/json", body: request.method() === "OPTIONS" ? "" : JSON.stringify(answers[relayPath] || {}) });
 }
 
-async function runOneDay(browser, appAddress, today) {
-  const problems = [];
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: "reduce", timezoneId: "America/New_York" });
+async function openApp(browser, appAddress, today, report, reducedMotion = "reduce") {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion, timezoneId: "America/New_York" });
   const page = await context.newPage();
-  let step = "opening the app";
-  const report = (text) => problems.push(`[${today}, ${step}] ${text}`);
-  const expect = (isTrue, text) => { if (!isTrue) report(text); };
   page.on("pageerror", (error) => report("page error: " + (error.stack || error)));
   page.on("console", (message) => { if (message.type() === "error") report("console error: " + message.text()); });
   await page.clock.setFixedTime(new Date(today + "T16:00:00Z"));
@@ -108,6 +105,15 @@ async function runOneDay(browser, appAddress, today) {
   }, { finance_os_settings: JSON.stringify(sampleSettings(today)) });
 
   await page.goto(appAddress + "/index.html", { waitUntil: "load" });
+  return { context, page };
+}
+
+async function runOneDay(browser, appAddress, today) {
+  const problems = [];
+  let step = "opening the app";
+  const report = (text) => problems.push(`[${today}, ${step}] ${text}`);
+  const expect = (isTrue, text) => { if (!isTrue) report(text); };
+  const { context, page } = await openApp(browser, appAddress, today, report);
 
   const openEveryPage = async (when) => {
     const pageNames = await page.evaluate(() => PAGE_NAMES);
@@ -115,6 +121,7 @@ async function runOneDay(browser, appAddress, today) {
       step = `${when}: ${pageName} page`;
       if (pageName === "setup") await page.evaluate(() => document.getElementById("open-setup-button").click()); // Set up opens from Settings
       else {
+        if (await page.locator("#back-button").isVisible()) await page.click("#back-button"); // Set up goes back to Settings, which has the menu
         await page.click("#menu-button");
         await page.locator("#tab-" + pageName).scrollIntoViewIfNeeded();
         await page.click("#tab-" + pageName);
@@ -179,6 +186,7 @@ async function runOneDay(browser, appAddress, today) {
       return (subscription = { endpoint, options, toJSON: () => ({ endpoint, keys: { p256dh: "sample", auth: "sample" } }), unsubscribe: async () => { subscription = null; return true; } });
     };
     showPage("settings");
+    openSettingsPart("alerts");
   });
   pushRequests.length = 0;
   const pushSwitch = (key) => page.locator(`.push-sheet [data-push-switch="${key}"]`);
@@ -236,12 +244,13 @@ async function main() {
   const problems = [];
   try {
     for (const today of TODAYS_TO_TRY) problems.push(...await runOneDay(browser, `http://127.0.0.1:${server.address().port}`, today));
+    for (const reducedMotion of ["no-preference", "reduce"]) problems.push(...await walkSettings((report) => openApp(browser, `http://127.0.0.1:${server.address().port}`, TODAYS_TO_TRY[0], report, reducedMotion), RELAY_ADDRESS, reducedMotion));
     for (const today of TODAYS_TO_TRY) problems.push(...await runBackupRoundTrip(browser, `http://127.0.0.1:${server.address().port}`, today));
     problems.push(...await runHsaTab(browser, `http://127.0.0.1:${server.address().port}`, sampleSettings("2026-06-15")));
   } finally { await browser.close(); server.close(); }
   for (const problem of problems) console.error("FAIL " + problem);
   if (problems.length) process.exit(1);
-  console.log(`Smoke test OK: every page, both refreshes, phone notifications, the HSA tab and the backup round trip, on ${TODAYS_TO_TRY.length} dates.`);
+  console.log(`Smoke test OK: every page, both refreshes, phone notifications, the HSA tab, every Settings page and pop-up, and the backup round trip, on ${TODAYS_TO_TRY.length} dates.`);
 }
 
 main().catch((error) => { console.error(error); process.exit(1); });

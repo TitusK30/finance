@@ -1,7 +1,7 @@
 // The side menu and the Customize button at the bottom of every page.
 // Menu: hold a tab and drag it to move it, hold and let go to rename it, change its emoji or hide it, swipe it left to hide it.
 // Hidden tabs wait under "Hidden" at the bottom of the menu; tap one to bring it back. All of it is saved in settings
-// (menu_order, menu_labels, hidden_tabs), and Settings > Menu and pages opens the same list.
+// (menu_order, menu_labels, hidden_tabs), and Settings > Look and feel > Menu and pages opens the same list.
 
 const MENU_FIXED_TABS = ["setup", "settings"]; // never moved: Set up has no button and Settings stays last
 
@@ -96,6 +96,7 @@ function applyMenu(settings) {
   // The page title follows a renamed tab.
   const openPage = PAGE_NAMES.find((name) => !document.getElementById("page-" + name).hidden);
   if (openPage && openPage !== "home") document.getElementById("page-title").textContent = document.getElementById("tab-" + openPage).dataset.title;
+  showTopBarForPlace(); // a page inside Settings keeps its own title
 }
 
 function saveMenu(settings, message) {
@@ -171,7 +172,7 @@ document.addEventListener("click", (event) => {
   saveMenu(settings, `${menuLabelOf(settings, name).title} is back in the menu.`);
 }, true);
 
-// Settings > Menu and pages > Menu: the same list as the side menu, with switches and drag handles.
+// Settings > Look and feel > Menu and pages > Menu: the same list as the side menu, with switches and drag handles.
 function openMenuCustomizer() {
   const settings = loadSettings();
   const names = Object.fromEntries(menuTabNames().map((name) => [name, menuLabelOf(settings, name).title]));
@@ -271,7 +272,7 @@ for (const pageKey of Object.keys(PAGE_BLOCKS)) {
   for (const element of watched) observer.observe(element, { childList: true });
 }
 
-// Settings > Menu and pages: pick the menu or a page to customize. Home, Spending and Planner use their own sheets.
+// Settings > Look and feel > Menu and pages: pick the menu or a page to customize. Home, Spending and Planner use their own sheets.
 async function openMenuAndPages() {
   const settings = loadSettings();
   const pages = [["menu", "Menu", "Move, rename, hide tabs"], ["home", "Home", ""], ["spending", "Spending", ""], ...Object.keys(PAGE_BLOCKS).map((key) => [key, "", ""])]

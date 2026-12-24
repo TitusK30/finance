@@ -528,17 +528,11 @@ body { overflow-x: clip; } /* clip, not hidden: hidden turns body into its own s
 @keyframes menu-in { from { opacity: 0; transform: translateX(-18px); } to { opacity: 1; transform: none; } }
 
 /* Settings */
-#page-settings h2 { margin: 20px 0 8px; }
-.settings-group { background: none; overflow: visible; display: grid; gap: 8px; }
-.settings-group .list-row { background: var(--tile-background); border: 0; border-radius: 16px; padding: 10px 14px 10px 10px; gap: 14px; justify-content: flex-start; text-align: left; font-size: 16px; font-weight: 500; color: var(--main-text); cursor: pointer; }
-.settings-group .list-row::after { margin-left: auto; }
 .row-icon { --row-color: var(--accent); width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 12px; font-size: 20px; background: color-mix(in srgb, var(--row-color) 20%, transparent); }
-.settings-group .danger-row { color: var(--bad); }
 .settings-note { margin: 6px 0 0; }
 .settings-note:not(:empty) { background: color-mix(in srgb, var(--good) 14%, transparent); color: var(--main-text); border-radius: 12px; padding: 10px 14px; box-shadow: inset 4px 0 0 var(--good); }
 #toast { position: fixed; left: 16px; right: 16px; bottom: calc(24px + env(safe-area-inset-bottom)); z-index: 90; background: var(--raised-background); color: var(--main-text); border-radius: 16px; padding: 14px 18px; font-size: 15px; box-shadow: 0 10px 30px rgba(0,0,0,0.5), inset 4px 0 0 var(--good); transform: translateY(140%); opacity: 0; transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease; pointer-events: none; }
 #toast.toast-show { transform: none; opacity: 1; }
-.settings-group .list-row > span { pointer-events: none; }
 
 /* Set up page */
 #page-setup .setup-section { padding: 0; }
@@ -613,8 +607,8 @@ body { overflow-x: clip; } /* clip, not hidden: hidden turns body into its own s
 :is(#page-spending, #home-earned, #page-budget, #page-earnings) .charge-row[data-charge-id], #page-bills .bill-tile, [data-setup-hold], [data-item-hold], [data-budget-hold] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .date-box { max-height: 82vh; overflow-y: auto; }
 /* Category picker: a bottom sheet with a two-column grid of colored chips */
-.category-picker { align-items: flex-end; background: rgba(0,0,0,0.55); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); animation: sheet-fade 0.18s ease-out; }
-.category-picker .date-box { width: 100%; max-width: 520px; max-height: 78vh; padding: 10px 16px calc(22px + env(safe-area-inset-bottom)); border-radius: 26px 26px 0 0; background: var(--sheet-background); box-shadow: 0 -12px 40px rgba(0,0,0,0.5); animation: sheet-up 0.26s cubic-bezier(0.2, 0.9, 0.3, 1); }
+.category-picker { align-items: flex-end; background: rgba(0,0,0,0.55); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.category-picker .date-box { width: 100%; max-width: 520px; max-height: 78vh; padding: 10px 16px calc(22px + env(safe-area-inset-bottom)); border-radius: 26px 26px 0 0; background: var(--sheet-background); box-shadow: 0 -12px 40px rgba(0,0,0,0.5); }
 .category-picker .date-box::before { content: ""; display: block; width: 40px; height: 5px; margin: 0 auto 14px; border-radius: 3px; background: rgb(var(--ink) / 0.22); }
 .category-picker .date-question { margin: 0 4px 14px; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
 .category-picker .choice-list { grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -627,8 +621,6 @@ body { overflow-x: clip; } /* clip, not hidden: hidden turns body into its own s
 .category-picker .choice-button.is-current::after { content: "\2713"; position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-weight: 700; color: var(--dot); }
 .category-picker .choice-button.is-wide { grid-column: 1 / -1; display: grid; gap: 2px; padding: 13px 16px; background: transparent; border: 1px dashed rgb(var(--ink) / 0.25); }
 .category-picker .choice-button.is-wide b { color: var(--accent); }
-@keyframes sheet-up { from { transform: translateY(100%); } to { transform: none; } }
-@keyframes sheet-fade { from { opacity: 0; } to { opacity: 1; } }
 /* Today with nothing scheduled: just the checking balance, big */
 .today-hero { padding: 22px 20px; text-align: left; background-image: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--accent) 26%, transparent), transparent 62%); box-shadow: inset 5px 0 0 var(--accent); }
 .today-eyebrow { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-text); }
@@ -2316,31 +2308,7 @@ html[data-mode="light"] .retire-chart-dot { background: color-mix(in srgb, var(-
 .sheet-chips.is-compact .choice-button.is-current::after { display: none; }
 
 /* ==== Settings: same calm rows as Set up, status at a glance on top ==== */
-#page-settings { padding-bottom: 30px; }
-#page-settings .setup-row > *, .settings-sub-row > * { pointer-events: none; }
-a.setup-row, label.setup-row { text-decoration: none; color: var(--main-text); }
-.settings-hero { padding: 14px; border-radius: 20px; margin-bottom: 4px; background-image: linear-gradient(135deg, color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%); }
-.settings-status-title { display: block; margin: 0 2px 10px; font-size: 13px; font-weight: 600; color: var(--muted-text); text-transform: uppercase; letter-spacing: 0.06em; }
-.settings-pills { display: flex; flex-wrap: wrap; gap: 8px; }
-.settings-pill { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 8px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; background: rgb(var(--ink) / 0.07); color: var(--main-text); border: 1px solid transparent; }
-.settings-pill span { font-size: 14px; }
-.settings-pill.is-good { background: color-mix(in srgb, var(--good) 14%, transparent); border-color: color-mix(in srgb, var(--good) 35%, transparent); }
-.settings-pill.is-warn { background: color-mix(in srgb, #fbbf24 14%, transparent); border-color: color-mix(in srgb, #fbbf24 40%, transparent); }
-.settings-pill.is-quiet { color: var(--muted-text); }
-.setup-row.has-switch::after { display: none; }
-.settings-switch { flex: none; margin-left: auto; width: 46px; height: 28px; border-radius: 999px; background: var(--switch-off, rgb(var(--ink) / 0.18)); position: relative; transition: background 0.25s ease; }
-.settings-switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.3); transition: transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1); }
-.settings-switch.is-on { background: var(--good); }
-.settings-switch.is-on::after { transform: translateX(18px); }
-.setup-row.is-danger b { color: var(--bad); }
-.setup-row.is-glowing { animation: settings-glow 1.2s ease; }
 @keyframes settings-glow { 0%, 100% { background: transparent; } 30% { background: color-mix(in srgb, var(--accent) 18%, transparent); } }
-.settings-sub-row { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; margin: 0; padding: 11px 12px; border-radius: 12px; background: rgb(var(--ink) / 0.04); color: var(--main-text); text-align: left; font-weight: 400; cursor: pointer; }
-.settings-sub-row b { font-size: 15px; font-weight: 600; }
-.settings-tips { gap: 4px; }
-.settings-tips div { display: grid; gap: 1px; padding: 8px 12px; border-radius: 12px; background: rgb(var(--ink) / 0.04); }
-.settings-tips b { font-size: 14px; }
-.settings-tips span { font-size: 12px; color: var(--muted-text); }
 .settings-footer { margin: 22px 0 0; text-align: center; color: var(--muted-text); }
 #page-settings .settings-note:not(:empty) { margin-top: 8px; }
 .start-here-close { margin: 0 0 0 auto; padding: 6px 12px; border-radius: 999px; background: rgb(var(--ink) / 0.07); color: var(--muted-text); font-size: 13px; font-weight: 600; align-self: center; }
@@ -2844,9 +2812,6 @@ html[data-style="classic"] .wl2-badge, html[data-style="classic"] .wl2-add { bor
 /* Spending: a line between its sections (added by spendingBlocksWithDividers) */
 .section-line { height: 2px; margin: 16px 0 18px; border-radius: 2px; background: rgb(var(--ink) / 0.2); }
 
-/* Set up and Settings: each titled group gets a bold colored line above its title */
-.setup-group-title { position: relative; margin-top: 40px; }
-.setup-group-title::before { content: ""; position: absolute; left: -6px; right: -6px; top: -18px; height: 3px; border-radius: 3px; background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 25%, transparent)); }
 
 /* Every paycheck: a soft pill with an icon, a count badge and a turning arrow; rows as small cards */
 .ot-list > summary { display: flex; align-items: center; gap: 10px; padding: 12px 14px; text-align: left; border: 0; border-radius: 16px; color: inherit; background: linear-gradient(135deg, color-mix(in srgb, #4ade80 18%, transparent), color-mix(in srgb, #4ade80 6%, transparent)); box-shadow: inset 0 0 0 1px color-mix(in srgb, #4ade80 20%, transparent); }
@@ -3005,9 +2970,8 @@ html[data-style="classic"] .wl2-badge, html[data-style="classic"] .wl2-add { bor
 .review-choice.is-main { background: #facc15; border-color: #facc15; color: #1a1a1a; font-weight: 600; }
 
 /* ==== Bills edit sheet: one hero, short rows that open in place, Save always in reach ==== */
-.category-picker.bill-sheet .date-box { display: flex; flex-direction: column; overflow: hidden; padding: 10px 0 0; background: linear-gradient(180deg, color-mix(in srgb, var(--sheet-accent) 13%, var(--sheet-background)), var(--sheet-background) 250px) var(--sheet-background); box-shadow: 0 60px 0 var(--sheet-background), 0 -12px 40px rgba(0, 0, 0, 0.35); animation: bill-sheet-up 0.46s cubic-bezier(0.22, 1, 0.36, 1); }
+.category-picker.bill-sheet .date-box { display: flex; flex-direction: column; overflow: hidden; padding: 10px 0 0; background: linear-gradient(180deg, color-mix(in srgb, var(--sheet-accent) 13%, var(--sheet-background)), var(--sheet-background) 250px) var(--sheet-background); box-shadow: 0 60px 0 var(--sheet-background), 0 -12px 40px rgba(0, 0, 0, 0.35); }
 .category-picker.bill-sheet .date-box::before { flex: none; margin-bottom: 10px; }
-@keyframes bill-sheet-up { from { transform: translateY(100%); } 65% { transform: translateY(-7px); } to { transform: none; } }
 .bill-sheet .tool-scroll { scroll-behavior: smooth; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px 16px 12px; }
 .bill-sheet button { margin: 0; border: 0; background: none; color: inherit; font: inherit; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
 .bill-sheet button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -3614,3 +3578,112 @@ html[data-style="classic"] #page-hsa :is(.tile, .hsa-date, .hsa-switch, .hsa-nam
 html[data-style="classic"] .hsa-switch::before { border-radius: 4px; }
 html[data-style="classic"] .hsa-bars > i, html[data-style="classic"] .hsa-bars > i > span { border-radius: 3px; }
 @media (max-width: 370px) { #page-hsa .tile { padding-left: 14px; padding-right: 14px; } #page-hsa .hsa-fact { padding: 12px; } .hsa-balance b { font-size: 40px; } .hsa-fact > b { font-size: 19px; } }
+
+/* ================= Settings restyle ================= */
+/* Settings home, the pages behind its buttons, and the shared pop-up look. Page motion: settings-nav.js; pop-up motion: gestures.js.
+   Every row, tile and icon takes its color from --row-color, and every color here is a name, so a theme can change it. */
+:root { --hue-blue: #5aa2ff; --hue-sky: #38bdf8; --hue-indigo: #818cf8; --hue-violet: #a78bfa; --hue-pink: #f472b6; --hue-red: #ff6b6b; --hue-orange: #fb923c; --hue-amber: #fbbf24; --hue-green: #4ade80; --hue-teal: #2dd4bf; --hue-slate: #94a3b8;
+  --hue-strength: 100%; /* icons in Light are mixed with black, so they read on white */
+  --sheet-dim: rgba(4, 6, 12, 0.58); --lift-shadow: rgba(0, 0, 0, 0.45); --switch-knob: #fff; --needs-a-look: var(--warning); }
+html[data-mode="light"] { --hue-strength: 62%; --sheet-dim: rgba(30, 38, 56, 0.34); --lift-shadow: rgba(15, 23, 42, 0.2); --needs-a-look: #a85500; }
+
+/* Top bar: Back takes the menu button's place inside Settings */
+#back-button { position: relative; display: grid; place-items: center; flex: none; width: 46px; height: 36px; margin: 0; padding: 0; background: var(--tile-background); color: var(--main-text); border: 1px solid var(--bar-track); }
+#back-button svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+#back-button::after { content: ""; position: absolute; inset: -8px; } /* a bigger place to tap */
+#back-button[hidden], #menu-button[hidden] { display: none; }
+#back-button:not([hidden]) ~ #page-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: clamp(18px, 5.6vw, 24px); }
+
+/* Sliding between pages. The page on top is a solid panel: its shadow paints the gutters beside it. */
+html { overscroll-behavior-x: none; } /* the edge swipe is the app's own (menu, Back), never the browser's "previous page" */
+html.is-sliding { overflow-x: hidden; }
+html.is-sliding body { overflow-x: clip; }
+.page-picture { position: fixed; z-index: 10; pointer-events: none; will-change: transform; }
+.page-picture.is-below { z-index: -1; }
+.is-slide-on-top { min-height: 100vh; background: var(--page-background); box-shadow: 0 0 0 16px var(--page-background), -14px 0 40px 16px var(--lift-shadow); will-change: transform; }
+
+/* Pieces shared by every settings page */
+.settings-page { --press: transform 0.28s cubic-bezier(0.3, 1.5, 0.5, 1), background 0.2s ease; padding-bottom: 30px; }
+.settings-page button { font-family: inherit; }
+.settings-icon { --icon-color: color-mix(in srgb, var(--row-color, var(--accent)) var(--hue-strength), #000); display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 13px; color: var(--icon-color);
+  background: linear-gradient(150deg, color-mix(in srgb, var(--icon-color) 26%, transparent), color-mix(in srgb, var(--icon-color) 11%, transparent)); }
+.settings-icon.is-big { width: 68px; height: 68px; border-radius: 22px; }
+.settings-icon.is-big .menu-emblem { width: 36px; height: 36px; stroke-width: 1.5; }
+html[data-style="classic"] :is(.settings-now, .settings-list) { border-radius: 6px; background-image: none; background-color: var(--tile-background); }
+html[data-style="classic"] .settings-icon { border-radius: 8px; background: color-mix(in srgb, var(--icon-color) 14%, transparent); }
+.settings-text { display: grid; gap: 3px; flex: 1 1 100px; min-width: 0; text-align: left; }
+.settings-text b { font-size: 16px; font-weight: 600; line-height: 1.25; }
+.settings-text span { font-size: 13px; line-height: 1.35; color: var(--muted-text); overflow-wrap: anywhere; }
+.settings-page :is(.settings-row, .settings-tile, .settings-main, .settings-sub-row) > * { pointer-events: none; }
+.settings-page :is(button, a, summary, .settings-sub-row):focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.settings-footer { margin: 26px 10px 0; text-align: center; }
+
+/* Home: the bank card, Set up, then one tile for each page */
+.settings-now { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 4px 0 12px; padding: 16px; border-radius: 24px; background: linear-gradient(135deg, color-mix(in srgb, var(--row-color) 13%, var(--tile-background)), var(--tile-background) 65%); }
+.settings-now-button { flex: none; min-height: 44px; margin: 0; padding: 0 18px; border-radius: 999px; transition: var(--press); }
+.settings-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.settings-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; min-width: 0; min-height: 132px; margin: 0; padding: 16px; border-radius: 24px; background: var(--tile-background); color: var(--main-text); font-weight: 400; transition: var(--press); }
+.settings-tile .settings-text { flex: none; width: 100%; margin-top: auto; }
+.settings-tile.is-wide { flex-direction: row; align-items: center; width: 100%; min-height: 0; margin-bottom: 12px; }
+.settings-tile.is-wide .settings-text { flex: 1; margin: 0; }
+.settings-tile.is-wide .setup-ring { width: 48px; height: 48px; }
+.settings-tile.is-wide .setup-ring b { font-size: 16px; }
+.settings-tile .needs-a-look { color: var(--needs-a-look); }
+:is(.settings-tile, .settings-now-button, .settings-main):active { transform: scale(0.965); transition-duration: 0.09s; }
+.settings-tile:active { background: color-mix(in srgb, var(--row-color) 14%, var(--tile-background)); }
+
+/* A page: what matters first, one main button, then short lists */
+.settings-lead { display: grid; justify-items: center; gap: 4px; padding: 14px 10px 20px; text-align: center; }
+.settings-lead b { margin-top: 10px; font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
+.settings-lead span:last-child { font-size: 14px; color: var(--muted-text); }
+.settings-main { display: block; width: 100%; min-height: 52px; margin: 0 0 12px; border-radius: 18px; font-size: 16px; transition: var(--press); }
+.settings-main.is-danger { background: color-mix(in srgb, var(--bad) 13%, transparent); color: var(--bad); }
+.settings-main[hidden], .settings-row[hidden], .settings-sub-row[hidden] { display: none; }
+.settings-group-title { margin: 26px 6px 10px; font-size: 14px; font-weight: 600; color: var(--muted-text); }
+.settings-list { margin-bottom: 12px; border-radius: 22px; overflow: hidden; background: var(--tile-background); }
+.settings-row { position: relative; display: flex; align-items: center; gap: 14px; width: 100%; min-height: 68px; box-sizing: border-box; margin: 0; padding: 12px 16px; border: 0; border-radius: 0; background: transparent; color: var(--main-text); text-align: left; text-decoration: none; font-weight: 400; cursor: pointer; list-style: none; transition: background 0.25s ease; }
+.settings-row::-webkit-details-marker { display: none; }
+.settings-row:active { transform: none; background: color-mix(in srgb, var(--row-color) 11%, transparent); transition-duration: 0.05s; }
+.settings-row > .settings-icon { transition: transform 0.28s cubic-bezier(0.3, 1.5, 0.5, 1); }
+.settings-row:active > .settings-icon { transform: scale(0.9); }
+.settings-row:not(.has-switch)::after { content: ""; flex: none; width: 8px; height: 8px; margin: 0 4px 0 2px; border: solid color-mix(in srgb, var(--muted-text) 75%, transparent); border-width: 2px 2px 0 0; border-radius: 1px; transform: rotate(45deg); transition: transform 0.3s cubic-bezier(0.32, 0.72, 0, 1); }
+.setup-list[open]:not(.is-closing) > .settings-row::after { transform: rotate(135deg); }
+.settings-list > :not([hidden]) ~ :not([hidden]) { border-top: 1px solid rgb(var(--ink) / 0.07); }
+.settings-switch { flex: none; position: relative; margin-left: auto; width: 50px; height: 30px; border-radius: 999px; background: var(--switch-off); transition: background 0.3s ease; }
+.settings-switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: var(--switch-knob); box-shadow: 0 2px 5px var(--lift-shadow); transition: transform 0.38s cubic-bezier(0.3, 1.45, 0.5, 1); }
+.settings-switch.is-on { background: var(--good); }
+.settings-switch.is-on::after { transform: translateX(20px); }
+.settings-page .setup-list-body { gap: 8px; padding: 2px 12px 14px; animation: none; }
+.settings-sub-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; box-sizing: border-box; margin: 0; padding: 8px 12px; border-radius: 16px; background: rgb(var(--ink) / 0.045); color: var(--main-text); text-align: left; font-weight: 400; cursor: pointer; transition: transform 0.28s cubic-bezier(0.3, 1.5, 0.5, 1), background 0.2s ease; }
+.settings-sub-row:active { transform: scale(0.98); background: rgb(var(--ink) / 0.09); }
+.settings-sub-row b { font-size: 15px; font-weight: 600; }
+.settings-sub-row .settings-icon { width: 34px; height: 34px; border-radius: 11px; }
+.settings-sub-row .menu-emblem { width: 20px; height: 20px; }
+.settings-page .settings-tips { gap: 0; }
+.settings-tips div { display: grid; gap: 2px; padding: 11px 4px; border-top: 1px solid rgb(var(--ink) / 0.07); }
+.settings-tips b { font-size: 15px; font-weight: 600; }
+.settings-tips span { font-size: 13px; color: var(--muted-text); }
+
+/* Pop-ups, the same look everywhere: rounded sheet on a soft blurred page, grab bar, solid main button, quiet second one */
+.date-cover, html[data-mode="light"] .category-picker { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* The dimmed page is a layer of its own, so it can fade while the sheet stays solid */
+.date-cover::before { content: ""; position: fixed; inset: 0; z-index: -1; opacity: var(--dim-left, 1); transition: opacity 0.2s ease; background: var(--sheet-dim); -webkit-backdrop-filter: blur(14px) saturate(1.3); backdrop-filter: blur(14px) saturate(1.3); }
+.leaving-sheet { pointer-events: none; }
+.date-box { border-radius: 26px; }
+.category-picker { padding-bottom: var(--keyboard-height, 0px); }
+.category-picker .date-box, html[data-mode="light"] .category-picker .date-box { border-radius: 32px 32px 0 0; max-height: calc(100dvh - env(safe-area-inset-top) - 40px - var(--keyboard-height, 0px)); box-shadow: inset 0 1px 0 rgb(var(--ink) / 0.1), 0 -16px 50px var(--lift-shadow); }
+.category-picker .date-box::before { width: 44px; margin-bottom: 16px; }
+.category-picker .date-question { font-size: 21px; }
+.sheet-badge { width: 44px; height: 44px; border-radius: 15px; font-size: 22px; box-shadow: none; }
+.category-picker .choice-button { transition: transform 0.28s cubic-bezier(0.3, 1.5, 0.5, 1), background 0.2s ease, border-color 0.2s ease; }
+.category-picker .choice-button:active { transform: scale(0.965); transition-duration: 0.09s; }
+.category-picker .choice-button.is-wide { border: 1px solid transparent; background: rgb(var(--ink) / 0.06); }
+.filter-sheet .choice-button.is-apply { min-height: 54px; background: var(--accent); }
+.filter-sheet .choice-button.is-apply b { font-size: 16px; font-weight: 700; color: var(--on-accent); }
+html[data-style="classic"][data-mode="dark"] :is(.category-picker, .settings-page) { --on-accent: #fff; }
+.filter-sheet .choice-button.is-wide:not(.is-apply) b { color: var(--main-text); }
+.date-cover :is(button, summary):focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+/* While a pop-up is open its buttons are at the bottom, so messages come in at the top */
+html.sheet-open #toast { top: calc(12px + env(safe-area-inset-top)); bottom: auto; transform: translateY(-160%); }
+html.sheet-open #toast.toast-show { transform: none; }
+/* ================= End of Settings restyle ================= */

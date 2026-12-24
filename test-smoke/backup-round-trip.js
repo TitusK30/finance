@@ -85,7 +85,7 @@ async function runEveryStep(browser, appAddress, today, problems) {
     return after;
   };
   const backUp = async (page, { withConnection = true } = {}) => {
-    await page.evaluate(() => { showPage("settings"); document.getElementById("export-backup-button").click(); });
+    await page.evaluate(() => { showPage("settings"); openSettingsPart("backups"); document.getElementById("export-backup-button").click(); });
     const connectionSwitch = page.locator('[data-backup-action="connection"]');
     expect(await connectionSwitch.getAttribute("aria-checked") === "true" && /Keep it private/.test(await connectionSwitch.innerText()), "the connection switch is not on, or has no warning");
     if (!withConnection) await connectionSwitch.click();
@@ -229,6 +229,7 @@ async function runEveryStep(browser, appAddress, today, problems) {
   const { page } = oldPhone;
   await page.evaluate(() => { document.querySelectorAll(".date-cover").forEach((sheet) => sheet.remove()); const settings = loadSettings(); settings.savings_goals = [{ name: "Newer goal", target: 5, saved: 1 }]; saveSettings(settings); showEverything(); });
   const newerEntries = await storageOf(page);
+  await page.evaluate(() => { showPage("settings"); openSettingsPart("backups"); });
   await page.click("#restore-backup-button");
   await chooseFile(page, plainFile.text);
   expect(/1 thing is different/.test(await page.locator(".backup-verdict").innerText()), "the review said: " + await page.locator(".backup-verdict").innerText());

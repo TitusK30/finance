@@ -149,7 +149,7 @@ function pushHintText(device) {
   if (pushSupport() === "install-first") return "Add the app to your Home Screen first: Share, then Add to Home Screen. Open it from there and come back here.";
   if (pushSupport() === "unsupported") return "This phone or browser can't receive notifications. iPhone needs iOS 16.4 or newer.";
   if (pushIsBlocked()) return "Notifications are blocked. Allow them in iPhone Settings, Notifications, then this app.";
-  if (!localStorage.getItem(RELAY_ADDRESS_KEY)) return "Connect to the relay first (Settings, Connect to relay). It sends the notifications.";
+  if (!localStorage.getItem(RELAY_ADDRESS_KEY)) return "Connect to the relay first (Settings, Bank and sync, Relay). It sends the notifications.";
   if (pushProblem) return pushProblem;
   const timerIsLate = device.is_on && pushTimerLastRanMs !== undefined && Date.now() - (pushTimerLastRanMs || 0) > PUSH_TIMER_LATE_MS;
   return timerIsLate ? "The relay's 5-minute timer has not run lately. If you just turned this on, give it a few minutes; otherwise add the Cron Trigger in Cloudflare." : "";

@@ -665,6 +665,7 @@ function showEverything() {
   applyMenu(settings);
   for (const pageKey of Object.keys(PAGE_BLOCKS)) applyPageLayout(pageKey, settings);
   refreshAlerts(settings);
+  if (pageIsOpen("settings")) showSettingsSummary();
   updatePushSoon();
   if (firstRunIsOpen()) drawFirstRun(); // an answer or an edit shows on the summary right away
 }
@@ -936,7 +937,7 @@ async function testRelayConnection() {
     else if (result.client_id_length !== 24 || result.secret_length < 20) say("Connected, but the Plaid keys in Cloudflare look wrong or missing.");
     else {
       const linkedCount = ((await askRelayFor("/logins").catch(() => ({}))).logins || []).length; // logins live on the relay: a reinstalled phone must not link them twice
-      say(linkedCount ? `Connected. ${plural(linkedCount, "bank login")} already linked: just tap Refresh.` : "Connected (" + result.plaid_env + "). Next: Link a bank in Set up.");
+      say(linkedCount ? `Connected. ${plural(linkedCount, "bank login")} already linked: just tap Refresh.` : "Connected (" + result.plaid_env + "). Next: Link a bank in Settings, Bank and sync.");
     }
   } catch (error) {
     say("Could not reach that address. Check it, and that ALLOWED_ORIGIN in Cloudflare is this site's address.");
@@ -1006,7 +1007,7 @@ const RELAY_ERROR_WORDS = {
   PUSH_NOT_SET_UP: "Your relay has no PUSH_DB database yet (the README's Phone notifications part has the steps)",
   PHONE_NOT_REGISTERED: "The relay does not know this phone. Turn notifications off and on again",
   NOT_YOUR_DEVICE: "The relay did not accept this phone. Turn notifications off and on again",
-  ITEM_LOGIN_REQUIRED: "the bank wants you to sign in again (Settings > Linked bank logins > Choose accounts)",
+  ITEM_LOGIN_REQUIRED: "the bank wants you to sign in again (Settings > Bank and sync > Linked logins > Choose accounts)",
 };
 function relayErrorText(code, requestId) {
   return (RELAY_ERROR_WORDS[code] || code || "Relay said no") + (requestId ? ` (ref ${requestId})` : "");
@@ -1202,6 +1203,7 @@ document.addEventListener("click", (event) => {
 function showLiveBalancesLabel() {
   document.getElementById("settings-live-value").textContent = alwaysLiveBalances() ? "Every refresh" : "First refresh each day";
   document.getElementById("settings-live-switch").classList.toggle("is-on", alwaysLiveBalances());
+  document.getElementById("live-balances-button").setAttribute("aria-checked", String(alwaysLiveBalances()));
 }
 showLiveBalancesLabel();
 document.getElementById("live-balances-button").addEventListener("click", () => {
@@ -1269,6 +1271,7 @@ function showSyncLabel() {
   const state = readSyncState();
   document.getElementById("settings-sync-value").textContent = syncIsOn() ? (syncLastProblem ? `On · ${syncLastProblem}` : state ? `On · synced ${minutesAgoText((Date.now() - state.last_ms) / 60000)}` : "On · syncing...") : "Off · same relay and key on both phones";
   document.getElementById("settings-sync-switch").classList.toggle("is-on", syncIsOn());
+  document.getElementById("sync-button").setAttribute("aria-checked", String(syncIsOn()));
   document.getElementById("sync-now-button").hidden = !syncIsOn();
 }
 document.getElementById("sync-button").addEventListener("click", () => {
@@ -1322,67 +1325,7 @@ function refreshIfStale() {
 document.addEventListener("visibilitychange", refreshIfStale);
 refreshIfStale();
 
-// ---- Settings at a glance: the status pills up top and the small grey value under each row. Filled each time Settings opens.
-const LAST_BACKUP_KEY = "finance_os_last_backup_ms";
-
-function shortDateFromMs(milliseconds) {
-  return new Date(milliseconds).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-}
-
-function showSettingsSummary() {
-  const settings = loadSettings();
-  const setValue = (id, text) => { const element = document.getElementById(id); if (element) element.textContent = text; };
-  const relayAddress = localStorage.getItem(RELAY_ADDRESS_KEY);
-  const lastRefresh = Number(localStorage.getItem(LAST_REFRESH_KEY) || 0);
-  const lastBackup = Number(localStorage.getItem(LAST_BACKUP_KEY) || 0);
-  const pinIsOn = Boolean(localStorage.getItem("finance_os_pin"));
-  const daysSinceBackup = lastBackup ? Math.floor((Date.now() - lastBackup) / 86400000) : null;
-  const pills = [
-    ["&#127974;", relayAddress ? (lastRefresh ? `Bank · ${minutesAgoText((Date.now() - lastRefresh) / 60000)}` : "Bank connected") : "Bank not linked", relayAddress ? "good" : "quiet", "connect-relay-button"],
-    ["&#128230;", lastBackup ? `Backed up ${daysSinceBackup === 0 ? "today" : shortDateFromMs(lastBackup)}` : "No backup yet", lastBackup && daysSinceBackup < 30 ? "good" : "warn", "export-backup-button"],
-    ["&#128274;", pinIsOn ? "PIN on" : "No PIN", pinIsOn ? "good" : "quiet", "set-pin-button"],
-  ];
-  document.getElementById("settings-status").innerHTML = `<b class="settings-status-title">At a glance</b><div class="settings-pills">${pills.map(([icon, text, tone, target]) => `<button class="settings-pill is-${tone}" data-settings-jump="${target}"><span>${icon}</span>${text}</button>`).join("")}</div>`;
-  setValue("settings-refresh-value", !relayAddress ? "Connect a relay first" : lastRefresh ? `Last ${minutesAgoText((Date.now() - lastRefresh) / 60000)}` : "Not refreshed yet");
-  setValue("settings-relay-value", relayAddress ? "Connected" : "Not connected · optional");
-  for (const bankOnlyRow of document.querySelectorAll("#page-settings .needs-relay")) bankOnlyRow.hidden = !relayAddress; // refresh, logins and live balances wait for a relay
-  document.getElementById("copy-app-key-button").hidden = (loadSettings() || {}).bank_reading !== 2; // the first phone made the key itself, so nobody has it written down
-  showLiveBalancesLabel();
-  showSyncLabel();
-  if (settings) {
-    const essentials = setupEssentials(settings);
-    const doneCount = essentials.filter((item) => item.done).length;
-    setValue("settings-setup-value", doneCount === essentials.length ? "All basics done" : `${doneCount} of ${essentials.length} basics done`);
-    const theme = settings.theme || {};
-    setValue("settings-theme-value", `${({ dark: "Dark", light: "Light", auto: "Matches your phone" })[theme.mode] || "Dark"} · ${theme.style === "classic" ? "Classic" : "Playful"}`);
-    setValue("settings-menu-value", settings.hidden_tabs.length ? `${plural(settings.hidden_tabs.length, "tab")} hidden` : "All tabs shown");
-    const kindsOn = Object.values(notificationPrefs(settings).kinds).filter((kind) => kind.on).length;
-    setValue("settings-alerts-value", `${kindsOn} of ${Object.keys(ALERT_KINDS).length} alerts on`);
-  } else {
-    for (const id of ["settings-setup-value", "settings-theme-value", "settings-menu-value", "settings-alerts-value"]) setValue(id, "Start set-up first");
-  }
-  setValue("settings-push-value", pushStatusText());
-  setValue("settings-pin-title", pinIsOn ? "Change PIN" : "Set a PIN");
-  setValue("settings-pin-value", pinIsOn ? "Asked each time the app opens" : "Keep the app private on this phone");
-  document.getElementById("remove-pin-button").hidden = !pinIsOn;
-  const lastCloudBackup = Number(localStorage.getItem(CLOUD_BACKUP_MS_KEY) || 0);
-  setValue("relay-restore-value", lastCloudBackup ? `Saved automatically · last ${shortDateFromMs(lastCloudBackup)}` : "Saved automatically after a refresh");
-  document.getElementById("undo-restore-button").hidden = !localStorage.getItem(RESTORE_UNDO_KEY);
-  setValue("settings-backup-value", lastBackup ? `Last ${shortDateFromMs(lastBackup)}${daysSinceBackup >= 30 ? " · time for a new one" : ""}` : "Save one file to Files or iCloud");
-  const versionTag = ((document.querySelector('script[src*="app.js"]') || {}).src || "").split("v=")[1] || "";
-  setValue("settings-version-value", versionTag ? `Get the newest files · ${versionTag}` : "Get the newest files");
-}
-
-// A status pill jumps to its row and gives it a short glow.
-document.addEventListener("click", (event) => {
-  const pill = event.target.closest("[data-settings-jump]");
-  if (!pill) return;
-  const row = document.getElementById(pill.dataset.settingsJump);
-  row.scrollIntoView({ behavior: "smooth", block: "center" });
-  row.classList.remove("is-glowing");
-  void row.offsetWidth;
-  row.classList.add("is-glowing");
-});
+const LAST_BACKUP_KEY = "finance_os_last_backup_ms"; // shown by the Settings page (settings-nav.js)
 
 // Top bar: always reachable. It slides away while you scroll down a long page and comes back when you scroll up
 // a little or tap an empty part of the page, like most phone apps.

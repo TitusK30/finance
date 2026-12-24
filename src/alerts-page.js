@@ -1,6 +1,6 @@
 // The bell in the top bar: an inbox of alerts, worked out each time the app shows its numbers (alerts.js does the math).
 // Tap an alert to go to its page, swipe it to dismiss it, hold it to change that kind of alert.
-// Settings > Notifications (or the gear in the inbox) is the Notification Center: a switch and a number for each kind,
+// Settings > Notifications > In the app (or the gear in the inbox) is the Notification Center: a switch and a number for each kind,
 // and the number on the app icon. These alerts show up when the app is opened. The ones that reach a closed phone are
 // separate (push-page.js); the Notification Center has a row that opens them.
 
