@@ -1,0 +1,1 @@
+Guide: a copy-ready answer for Plaid's "what are you building" question, a small sketch on each step, and a mention of the new check page. Relay: opening /hello in a browser now shows a plain checklist (Plaid keys, storage, database; never a value); the app still gets the data form. Tag 20261224h. Public tests pass. Waiting: real screenshots after a real run of the button.

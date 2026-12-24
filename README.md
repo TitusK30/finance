@@ -301,7 +301,7 @@ Category names for rules: `FOOD_AND_DRINK`, `GROCERIES`, `AMAZON`, `TOLLS`, `GEN
 | Your phone | Settings, transactions, relay address, app key, PIN hash |
 
 - Secrets go only into Cloudflare's secrets boxes. Never into code, GitHub, chat or screenshots.
-- Before it has a key, a relay tells a caller only that it is one and which setting is empty (`/hello`). The first phone locks it (`/claim`); a relay that holds a bank login can never be claimed.
+- Before it has a key, a relay tells a caller only that it is one and which setting is empty (`/hello`). Opening `/hello` in a browser shows a plain set-up checklist (what is ready, what is missing, never a value). The first phone locks it (`/claim`); a relay that holds a bank login can never be claimed.
 - The relay rejects any request without the right key and allows browser calls only from your own site. Ten wrong keys from one address lock that address out for 15 minutes, and (with the automatic deploy) each address is limited to 120 requests a minute.
 - Plaid's webhook calls are accepted only when Plaid's signature checks out, so nobody else can poke your relay. The bank link page only runs its own script and Plaid's.
 - Read-only Plaid products cannot move money.

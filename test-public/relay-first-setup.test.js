@@ -136,3 +136,14 @@ test("the app hears whether a new login's history has arrived, and loans carry t
   const [loan] = (await world.ask("/refresh", { key: "k" })).accounts;
   assert.deepEqual([loan.loan_rate_percent, loan.loan_payment, loan.next_due_date], [6.1, 1500, "2026-02-01"]);
 });
+
+test("opening /hello in a browser gives a plain checklist, and never a value", async (t) => {
+  const world = await makeWorld(t, { PLAID_SECRET: undefined });
+  const relay = (await relayReady).default;
+  const response = await relay.fetch(new Request("https://relay.example.test/hello", { headers: { accept: "text/html,application/xhtml+xml" } }), world.env, { waitUntil() {} });
+  const page = await response.text();
+  assert.match(response.headers.get("content-type"), /text\/html/);
+  assert.match(page, /Add a Secret named PLAID_SECRET/);
+  assert.ok(!page.includes("c".repeat(24)));
+  assert.equal((await world.ask("/hello")).finance_relay, true); // the app still gets the data form
+});

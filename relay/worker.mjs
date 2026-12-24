@@ -261,6 +261,20 @@ async function helloReply(env) {
   return { finance_relay: true, missing, can_claim: Boolean(hasNoKey && env.TOKENS && env.PUSH_DB && !hasLogins) };
 }
 
+// A person who opens the address plus /hello in a browser gets a plain checklist instead of raw data. The app asks for the data form.
+function helloPageHtml(env, hello) {
+  const rows = [
+    ["Plaid client_id", Boolean(env.PLAID_CLIENT_ID), "Add a Secret named PLAID_CLIENT_ID"],
+    ["Plaid secret", Boolean(env.PLAID_SECRET), "Add a Secret named PLAID_SECRET"],
+    ["Storage for your bank links", Boolean(env.TOKENS), "Redeploy; the storage is made by the Deploy button"],
+    ["Lock and notifications database", Boolean(env.PUSH_DB), "Redeploy; the database is made by the Deploy button"],
+  ];
+  const lines = rows.map(([label, isThere, fix]) => `<p class="${isThere ? "ok" : "no"}">${isThere ? "&#10003;" : "&#10007;"} ${label}${isThere ? "" : `<br><small>${fix}</small>`}</p>`).join("");
+  const isReady = rows.every(([, isThere]) => isThere);
+  const verdict = isReady ? (hello.can_claim ? "Ready. Open this address in Safari on your iPhone and add it to your Home Screen." : "Ready, and already locked to a phone.") : "Almost. Fix what has a cross, then tap Deploy in Cloudflare and refresh this page.";
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Finance OS: set-up check</title><style>body{font:17px -apple-system,system-ui,sans-serif;background:#0d0e11;color:#ececf0;max-width:440px;margin:0 auto;padding:28px 22px}h1{font-size:24px}p{background:#1a1c21;border-radius:14px;padding:14px 16px;margin:10px 0}.ok{border-left:4px solid #4ade80}.no{border-left:4px solid #f87171}small{color:#9a9eaa}.verdict{background:none;padding:6px 0;color:#9a9eaa}</style></head><body><h1>Set-up check</h1>${lines}<p class="verdict">${verdict}</p></body></html>`;
+}
+
 // Plaid's hosted page needs no address typed into Plaid's settings, and banks that sign in on their own site work there.
 // The answer comes from /link/token/get, so the app only has to ask "is it done?" when the person is back.
 async function startHostedLink(env, kind, relayAddress) {
@@ -1030,7 +1044,11 @@ export default {
     }
     const callerAddress = request.headers.get("cf-connecting-ip") || "unknown";
     if (env.RELAY_LIMITER && !(await env.RELAY_LIMITER.limit({ key: callerAddress })).success) return reply({ error: "TOO_MANY_REQUESTS" }, 429);
-    if (request.method === "GET" && path === "/hello") return reply(await helloReply(env));
+    if (request.method === "GET" && path === "/hello") {
+      const hello = await helloReply(env);
+      if ((request.headers.get("accept") || "").includes("text/html")) return new Response(helloPageHtml(env, hello), { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY" } });
+      return reply(hello);
+    }
     if (request.method === "POST" && path === "/claim") {
       const { data, status } = await claimRelay(env, (await request.json().catch(() => ({}))).app_key);
       return reply(data, status);
