@@ -1,0 +1,1 @@
+Removed the Calendar tab and the task list (menu button, page, task add/edit/tick/remove, task dots and the "+ Task" button on the calendar). The month calendar stays on Home exactly as it looked, minus tasks. Older saved tasks stay in settings and backups, unseen, so nothing is lost and restores still work. Tag 20261224i. Waiting: nothing.

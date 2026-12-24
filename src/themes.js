@@ -36,7 +36,6 @@ const CLASSIC_ICON_PATHS = {
   cards: "M3 6h18v12H3z M3 10h18 M7 15h4",
   bills: "M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6",
   car: "M3 10l9-6 9 6 M5 10v8 M10 10v8 M14 10v8 M19 10v8 M3 20h18",
-  todo: "M4 6h16v14H4z M4 10h16 M8 3v5 M16 3v5 M8 14h.01 M12 14h.01 M16 14h.01",
   budget: "M5 4h14v16H5z M8 8h8 M8 12h8 M8 16h5",
   earnings: "M12 3v18 M16 7c0-1.7-1.8-3-4-3s-4 1.3-4 3 1.8 3 4 3 4 1.3 4 3-1.8 3-4 3-4-1.3-4-3",
   goals: "M12 3a9 9 0 1 0 .01 0z M12 8a4 4 0 1 0 .01 0z M12 12h.01",

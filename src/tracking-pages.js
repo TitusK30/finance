@@ -1,4 +1,4 @@
-// Tasks (Calendar tab), the Home credit score, shared history rows, and the shared pop-ups askForDate and askChoice.
+// The Home credit score, shared history rows, and the shared pop-ups askForDate and askChoice.
 // The Goals tab is in goals-page.js.
 
 function netWorthSparkline(history) {
@@ -99,54 +99,6 @@ function openScoreSheet() {
   }, () => saveAndRefresh(settings));
 }
 
-const URGENCY_WORDS = { overdue: "overdue", soon: "due soon", upcoming: "coming up", later: "later", none: "no date" };
-
-// One task tile (Calendar tab): tick it off, tap the date to change it, hold to edit, swipe to delete.
-function todoTileHtml(item, today = todayText()) {
-  const { level, daysLeft } = item.done ? { level: "done", daysLeft: null } : dueUrgency(item.due_date, today);
-  const when = item.done ? "" : daysLeft === null ? "" : daysLeft < 0 ? `${-daysLeft}d late` : daysLeft === 0 ? "Today" : daysLeft === 1 ? "Tomorrow" : daysLeft <= 7 ? `${daysLeft} days` : shortMonthDay(item.due_date);
-  return `<div class="todo-tile todo-row swipe-item todo-${level}" data-item-hold="todo:${item.position}">
-      <button class="todo-check ${item.done ? "is-done" : ""}" data-toggle-todo="${item.position}" aria-label="${item.done ? "Mark not done" : "Mark done"}"><span>&#10003;</span></button>
-      <div class="todo-body"><b class="todo-name ${item.done ? "todo-finished" : ""}">${escapeHtml(item.name)}</b>
-        <span class="todo-date" data-todo-date="${item.position}">${item.due_date ? formatDate(item.due_date) : "Add a date"}</span></div>
-      ${when ? `<span class="todo-when">${when}</span>` : ""}
-      <button class="remove-link" data-remove-todo="${item.position}">remove</button></div>`;
-}
-
-// The task list under the calendar: one short colour key line, open tasks in one card, a folded Done list and + Add task.
-// A finished task stays in Done for 24 hours, then clears. Tasks finished before this rule get their clock started on first sight.
-function clearOldDoneTasks(settings) {
-  const items = settings.todo_items || [];
-  const now = Date.now();
-  let changed = false;
-  for (const item of items) if (item.done && !item.done_ms) { item.done_ms = now; changed = true; }
-  const kept = items.filter((item) => !(item.done && now - item.done_ms >= 24 * 3600 * 1000));
-  if (kept.length !== items.length) { settings.todo_items = kept; changed = true; }
-  if (changed) saveSettings(settings);
-}
-
-function todoListBlocksHtml(settings, selectedDate) {
-  clearOldDoneTasks(settings);
-  const today = todayText();
-  const counts = { soon: 0, upcoming: 0, later: 0, none: 0 };
-  const items = sortedTodoItems(settings.todo_items);
-  for (const item of items.filter((entry) => !entry.done)) {
-    const level = dueUrgency(item.due_date, today).level;
-    counts[level === "overdue" ? "soon" : level] += 1;
-  }
-  const openRows = items.filter((item) => !item.done).map((item) => todoTileHtml(item, today)).join("");
-  const doneItems = items.filter((item) => item.done);
-  const openCount = items.length - doneItems.length;
-  const keyChip = (level, count, label) => `<span class="todo-key-chip todo-${level}${count ? "" : " is-zero"}"><i></i>${label} <b>${count}</b></span>`;
-  return `<div class="todo-key" data-page-block="key">${keyChip("soon", counts.soon, "This week")}${keyChip("upcoming", counts.upcoming, "This month")}${keyChip("later", counts.later, "Later")}${counts.none ? keyChip("none", counts.none, "No date") : ""}</div>
-    <div data-page-block="list"><div class="todo-head"><h2>Tasks</h2><span class="todo-count">${openCount ? `${openCount} open` : "All clear &#10024;"}</span></div>
-    ${openRows ? `<div class="todo-group">${openRows}</div>` : `<div class="tile small todo-empty">Nothing to do. Add something below.</div>`}
-    ${doneItems.length ? `<details class="todo-done-list"${todoDoneOpen ? " open" : ""}><summary>Done <b>${doneItems.length}</b></summary><div class="todo-group">${doneItems.map((item) => todoTileHtml(item, today)).join("")}</div></details>` : ""}
-    <button class="add-dashed" data-add-task="">+ Add task</button></div>`;
-}
-let todoDoneOpen = false; // the Done list stays open or closed while you use the page
-document.addEventListener("toggle", (event) => { if (event.target.classList && event.target.classList.contains("todo-done-list")) todoDoneOpen = event.target.open; }, true);
-
 // Opens the phone's own calendar picker. Resolves to "YYYY-MM-DD", null (clear the date), or undefined (cancelled).
 function askForDate(question, currentDate) {
   return new Promise((resolve) => {
@@ -189,42 +141,15 @@ function askChoice(question, choices, extraClass = "", headerAction = null) {
 }
 
 function showTrackingPages(settings) {
-  showCalendarPage(settings);
+  showHomeCalendar(settings);
   showGoalsPage(settings);
   showCreditScoreTile(settings);
 }
 
-// Ticking a task off: the circle fills and the name is struck through first, then the task moves to done.
-document.addEventListener("click", (event) => {
-  const checkButton = event.target.closest(".todo-check");
-  if (!checkButton || checkButton.classList.contains("is-done") || checkButton.dataset.ticked) return;
-  event.stopPropagation();
-  checkButton.dataset.ticked = "yes";
-  checkButton.closest(".todo-tile").classList.add("todo-ticking");
-  setTimeout(() => checkButton.click(), 380);
-}, true);
-
 document.addEventListener("click", async (event) => {
   const settings = loadSettings();
   if (!settings) return;
-  if (event.target.id === "add-todo-button") {
-    const name = prompt("What do you need to do?");
-    if (!name) return;
-    const dueDate = await askForDate("Due date?", "");
-    settings.todo_items.push({ name, due_date: dueDate === undefined ? null : dueDate, done: false });
-  } else if (event.target.closest("[data-todo-date]")) {
-    const item = settings.todo_items[Number(event.target.closest("[data-todo-date]").dataset.todoDate)];
-    const newDate = await askForDate(`Due date for "${item.name}"?`, item.due_date);
-    if (newDate === undefined) return;
-    item.due_date = newDate;
-  } else if (event.target.closest("[data-toggle-todo]")) {
-    const item = settings.todo_items[Number(event.target.closest("[data-toggle-todo]").dataset.toggleTodo)];
-    item.done = !item.done;
-    if (item.done) item.done_ms = Date.now(); else delete item.done_ms;
-  } else if (event.target.closest("[data-remove-todo]")) {
-    if (!confirm("Remove this item?")) return;
-    settings.todo_items.splice(Number(event.target.closest("[data-remove-todo]").dataset.removeTodo), 1);
-  } else if (event.target.closest("[data-remove-entry]")) {
+  if (event.target.closest("[data-remove-entry]")) {
     const [listName, position] = event.target.closest("[data-remove-entry]").dataset.removeEntry.split(":");
     if (!confirm("Remove this entry?")) return;
     settings[listName].splice(Number(position), 1);
@@ -235,8 +160,8 @@ document.addEventListener("click", async (event) => {
   showEverything();
 });
 
-// Hold a task, a goal, a "money coming in or going out" item (Goals or HSA tab) or a time-off bucket to edit it in a sheet (the same sheet Set up uses).
-// holdKey is "kind:position", for example "todo:2".
+// Hold a goal, a "money coming in or going out" item (Goals or HSA tab) or a time-off bucket to edit it in a sheet (the same sheet Set up uses).
+// holdKey is "kind:position", for example "goal:2".
 function editTrackedItem(holdKey) {
   const [kind, positionText] = holdKey.split(":");
   const position = Number(positionText);
@@ -248,14 +173,6 @@ function editTrackedItem(holdKey) {
   const settings = loadSettings();
   if (!settings) return;
   const editors = {
-    todo: (task = settings.todo_items[position]) => ({
-      title: "Edit task",
-      fields: [{ id: "name", label: "Task", value: task.name }, { id: "date", label: "Due date (optional)", type: "date", value: task.due_date || "" }],
-      save: (values) => {
-        if (!values.name) return "Give the task a name.";
-        settings.todo_items[position] = { ...task, name: values.name, due_date: values.date || null };
-      },
-    }),
     hsa: (item = settings.hsa.expected_items[position]) => ({
       title: "Edit HSA money",
       fields: [{ id: "label", label: "What is it (optional)", value: item.label || "" },

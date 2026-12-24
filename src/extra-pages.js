@@ -1,6 +1,6 @@
 // Tab bar, plus the Subscriptions, Rewards and HSA pages. Taps on dotted numbers edit them.
 
-const PAGE_NAMES = ["home", "spending", "budget", "earnings", "bills", "cards", "car", "retire", "goals", "hsa", "todo", "setup", "settings"];
+const PAGE_NAMES = ["home", "spending", "budget", "earnings", "bills", "cards", "car", "retire", "goals", "hsa", "setup", "settings"];
 
 const DEFAULT_EXTRA_SETTINGS = {
   rewards: {},

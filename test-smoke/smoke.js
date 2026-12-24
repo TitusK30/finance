@@ -33,6 +33,10 @@ function sampleSettings(today) {
   settings.account_masks = { checking: "1111", savings: "2222" };
   settings.card_masks = { example_card_a: "3333", example_card_b: "4444" };
   for (const card of Object.values(settings.credit_cards)) Object.assign(card, { current_balance: 0, balances_by_statement: [] });
+  // A phone from before the Calendar tab and tasks were removed still has them in its menu, hidden tabs and saved tasks.
+  settings.menu_order = ["home", "todo", "spending"];
+  settings.hidden_tabs = ["todo"];
+  settings.todo_items = [{ name: "Old task", due_date: today, done: false }];
   return settings;
 }
 

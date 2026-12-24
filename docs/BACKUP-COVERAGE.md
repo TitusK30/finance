@@ -130,7 +130,7 @@ Bank logins (Plaid tokens, the retirement login too), the shared household set-u
 | `savings_goals` | Goals | yes | yes | yes |
 | `expected_money` | Money coming and going, typed paychecks | yes | yes | yes |
 | `wishlist` | Things to buy | yes | yes | yes |
-| `todo_items` | Tasks | yes | yes | yes |
+| `todo_items` | Old tasks (the task list was removed; the data is still kept and backed up) | yes | yes | yes |
 | `credit_scores` | Credit scores | yes | yes | yes |
 | `net_worth_history` | Net worth per day | yes | yes | yes |
 | `manual_assets` | Assets and debts you typed | yes | yes | yes |
