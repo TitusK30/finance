@@ -24,6 +24,16 @@ const CATEGORY_NAMES = {
   OTHER: "Other",
 };
 
+// Two ways to read a bank line. 2 = the newer way, on phones first set up with it (settings.bank_reading); 1 = how the app always
+// read, kept for everyone set up before, so nobody's months change under them.
+let bankReading = 1;
+function setBankReading(version) {
+  bankReading = version === 2 ? 2 : 1;
+}
+function readsTheNewWay() {
+  return bankReading === 2;
+}
+
 function roundCents(amount) {
   return Math.round(amount * 100) / 100;
 }
@@ -217,6 +227,35 @@ function spendingCategoryChoices(settings) {
   return [...builtIn, ...typedNames, "OTHER"];
 }
 
+// The newer way: the bank's own category decides, a few of its groups are filed where a person looks for them, and the words on
+// the line are read only when the bank sent no category.
+const CATEGORY_WORDS = [
+  ["GROCERIES", /grocer|supermarket|supermercado|\bmercado\b|food (mart|lion|city)|fresh market|farmers market|\baldi\b|\blidl\b|kroger|safeway|publix|\bheb\b|wegmans|sprouts|trader joe|whole ?f(oo)?ds|meijer|winco|giant eagle|stop shop|piggly|albertsons|instacart/],
+  ["TOLLS", /\btolls?\b|tollway|\btxtag\b|e ?z ?pass|sunpass|fastrak/],
+  ["RENT_AND_UTILITIES", /\brent\b|apartment|\bapts?\b|townho(me|use)s?|\bcondos?\b|residences|\blofts?\b|property (mgmt|management)|electric|\benergy\b|power (and )?light|utilit|\bwater\b|sewer|natural gas|internet|wireless|broadband|xfinity|comcast|spectrum|verizon|t ?mobile|\batt\b/],
+  ["ENTERTAINMENT", /cinema|theat(er|re)|\bamc\b|movie|netflix|hulu|spotify|disney|peacock|paramount|\bhbo\b|youtube|siriusxm|\bsteam\b|playstation|\bxbox\b|nintendo|ticketmaster|concert|museum|bowling|\btv\b|\bmaxcom\b|\bhbomax\b|prime video|sling tv|fubo|audible/],
+  ["TRAVEL", /air ?lines?|airways|ryanair|easyjet|hotel|\binn\b|resort|airbnb|vrbo|expedia|booking com|marriott|hilton|hyatt|rent a car|hertz|\bavis\b|amtrak/],
+  ["TRANSPORTATION", /\bshell\b|exxon|chevron|\bbp\b|texaco|valero|mobil\b|marathon|sunoco|quiktrip|racetrac|gas station|\bfuel\b|parking|\buber\b(?! ?eats)|\blyft\b|transit|\bmetro\b|auto (parts|repair)|autozone|o ?reilly auto|jiffy lube|discount tire|\btires?\b|car wash|\bbuc ?ees\b|\bwawa\b|sheetz|speedway|circle k|conoco|phillips 66|kwik trip|\barco\b/],
+  ["MEDICAL", /pharma|dental|dentist|doctor|clinic|hospital|medical|urgent care|optical|vision|orthodont|\bcvs\b|walgreens|rite aid|therapy/],
+  ["PERSONAL_CARE", /salon|barber|supercuts|great clips|hair|nails?\b|\bspa\b|\bgym\b|fitness|ymca|sephora|ulta/],
+  ["FOOD_AND_DRINK", /restaurant|\bcafe\b|coffee|starbucks|dunkin|\bgrill\b|pizza|burger|taco|taqueria|sushi|bakery|diner|bistro|\bbbq\b|kitchen|chipotle|mcdonald|chick ?fil|subway|panera|wendys|doordash|grubhub|uber ?eats|brewing|brewery|\bbar\b|\bpub\b|liquor|panda express|wingstop|popeyes|\bkfc\b|\barbys\b|dairy queen|jack in the box|five guys|shake shack|in ?n ?out|whataburger|culvers|\bsonic\b|jimmy johns|jersey mikes|olive garden|applebees|\bihop\b|dennys|waffle house|roadhouse|steak|seafood|\bcrab\b|\bwings?\b|noodle|ramen|\bdeli\b|ice cream|creamery|do(ugh)?nuts?|smoothie|juice|tea house/],
+  ["BANK_FEES", /maintenance fee|service fee|overdraft|\bnsf\b|foreign transaction|atm fee|late fee|interest charge|annual fee|membership fee/],
+  ["GENERAL_SERVICES", /insurance|geico|progressive|state farm|allstate|storage|childcare|daycare|tuition|school|\busps\b|\bups\b|fedex|lawn|pest|plumb|cleaning|church|donation|\bdmv\b|\birs\b/],
+  ["GENERAL_MERCHANDISE", /walmart|wal mart|\btarget\b|costco|sams club|best buy|home depot|\blowes\b|\bikea\b|etsy|ebay|macys|kohls|old navy|tj ?maxx|ross stores|marshalls|dollar (general|tree)|hardware|bookstore|boutique|clothing|shoes|pet ?smart|\bpetco\b|bath and body|staples|office depot|michaels|hobby lobby|gamestop|\bnike\b|\bnordstrom\b|jcpenney|wayfair|\bshein\b|\btemu\b|\bzara\b|uniqlo|sporting goods/],
+];
+function categoryFromBank(transaction) {
+  const detail = String(transaction.category_detail || "");
+  const text = plainMerchantText(transaction);
+  if (/GROCERIES/.test(detail)) return "GROCERIES";
+  if (/TOLLS/.test(detail)) return "TOLLS";
+  if (/amazon|\bamzn/.test(text) && !/^(ENTERTAINMENT|FOOD_AND_DRINK|GENERAL_SERVICES)/.test(transaction.category || "")) return "AMAZON";
+  if (transaction.category === "HOME_IMPROVEMENT") return /REPAIR|SECURITY/.test(detail) ? "GENERAL_SERVICES" : "GENERAL_MERCHANDISE";
+  if (transaction.category === "GOVERNMENT_AND_NON_PROFIT") return "GENERAL_SERVICES";
+  if (transaction.category && transaction.category !== "OTHER" && CATEGORY_NAMES[transaction.category]) return transaction.category;
+  const byWords = CATEGORY_WORDS.find(([, words]) => words.test(text));
+  return byWords ? byWords[0] : "OTHER";
+}
+
 function categoryOf(transaction) {
   const chosen = savedFor(transactionCategoryOverrides, transaction);
   if (chosen) return chosen;
@@ -224,6 +263,7 @@ function categoryOf(transaction) {
   const text = plainMerchantText(transaction);
   const customRule = customMerchantRules.find((rule) => rule.text && text.includes(rule.text));
   if (customRule) return customRule.category;
+  if (readsTheNewWay()) return categoryFromBank(transaction);
   if (/amazon|amzn/.test(text)) return "AMAZON";
   if (/TOLL/.test(String(transaction.category_detail || "")) || TOLL_TEXT.test(text)) return "TOLLS";
   if (GROCERY_STORES.test(text)) return "GROCERIES";
@@ -245,7 +285,14 @@ function setSavingsAccountWords(words) {
   savingsAccountWords = (words || []).map((word) => String(word).toLowerCase().replace(/[^a-z0-9 ]/g, "").trim()).filter(Boolean);
 }
 const CARD_PAYMENT_TEXT = /credit crd|credit card|crd pmt|card pmt|card payment|payment thank you|(capital one|citi|chase|discover|amex|american express|barclays|synchrony|bank of america|wells fargo)\b.*\b(pmt|payment|autopay|epay)\b/;
+// Paying a mortgage, a car or a student loan is not paying a credit card, even when the lender is also a card bank.
+const OTHER_LOAN_TEXT = /mortgage|\bmtg\b|auto (loan|finance|payment)|car (loan|payment)|student|personal loan|home equity|heloc|\bloan (pmt|pymt|payment)/;
+function isOtherLoanPayment(transaction) {
+  const detail = String(transaction.category_detail || "");
+  return /^LOAN_PAYMENTS_/.test(detail) ? !detail.includes("CREDIT_CARD") : OTHER_LOAN_TEXT.test(plainMerchantText(transaction));
+}
 function isCardPayment(transaction) {
+  if (readsTheNewWay() && isOtherLoanPayment(transaction)) return false;
   return String(transaction.category_detail || "").includes("CREDIT_CARD_PAYMENT") || CARD_PAYMENT_TEXT.test(plainMerchantText(transaction));
 }
 function isSavingsMove(transaction) {
@@ -257,7 +304,34 @@ function isTransferCountedAsSpending(transaction) {
   return transaction.category === "TRANSFER_OUT" && transaction.amount > 0 && Boolean(savedFor(transactionCategoryOverrides, transaction));
 }
 function isMoneyMovedNotSpent(transaction) {
-  return isCardPayment(transaction) || isSavingsMove(transaction);
+  return isCardPayment(transaction) || isSavingsMove(transaction) || ownTransferIds.has(transaction.transaction_id);
+}
+
+// The newer way also spots moves between your own accounts by their two sides: the same amount leaves one bank account and lands in
+// another within 4 days, and either line reads like a transfer.
+let ownTransferIds = new Set();
+const TRANSFER_TEXT = /transfer|\bxfer\b|\btrnsfr\b|sweep|round ?up/;
+function setOwnTransferPairs(store) {
+  ownTransferIds = new Set();
+  if (!readsTheNewWay()) return;
+  const isBankAccount = (transaction) => (store.accounts[transaction.account_id] || {}).type === "depository";
+  const looksLikeTransfer = (transaction) => /^TRANSFER/.test(String(transaction.category || "")) || TRANSFER_TEXT.test(plainMerchantText(transaction));
+  const landedByAmount = {};
+  const bankLines = Object.values(store.transactions).filter((transaction) => isBankAccount(transaction) && !isPeerTransfer(transaction));
+  for (const landed of bankLines) if (landed.amount < 0) (landedByAmount[(-landed.amount).toFixed(2)] = landedByAmount[(-landed.amount).toFixed(2)] || []).push(landed);
+  for (const left of bankLines) {
+    if (!(left.amount > 0)) continue;
+    const landed = (landedByAmount[left.amount.toFixed(2)] || []).find((other) => other.account_id !== left.account_id && !ownTransferIds.has(other.transaction_id) && daysApartOf(left.date, other.date) <= 4 && (looksLikeTransfer(left) || looksLikeTransfer(other)));
+    if (landed) { ownTransferIds.add(left.transaction_id); ownTransferIds.add(landed.transaction_id); }
+  }
+}
+
+// A bank line with no category that is plainly not a purchase: a transfer, a loan payment, or money coming in that is not a refund.
+function isUnlabeledMoneyMove(transaction, store) {
+  if (!readsTheNewWay() || (transaction.category && transaction.category !== "OTHER") || savedFor(transactionCategoryOverrides, transaction)) return false;
+  if ((store.accounts[transaction.account_id] || {}).type !== "depository") return false;
+  if (transaction.amount < 0) return !isRefund(transaction);
+  return isPeerTransfer(transaction) || TRANSFER_TEXT.test(plainMerchantText(transaction)) || OTHER_LOAN_TEXT.test(plainMerchantText(transaction)) || /\batm\b|cash withdrawal/.test(plainMerchantText(transaction));
 }
 
 // Everything that counts as spending (card and bank purchases, refunds as negatives), newest first.
@@ -265,7 +339,7 @@ function isMoneyMovedNotSpent(transaction) {
 // A charge you marked as a duplicate, or one paid back in full, is left out.
 function spendingCharges(store) {
   const charges = Object.values(store.transactions)
-    .filter((transaction) => (!NOT_SPENDING_CATEGORIES.includes(transaction.category) || isTransferCountedAsSpending(transaction)) && !isMoneyMovedNotSpent(transaction) && !chargeFlagOf(transaction).duplicate)
+    .filter((transaction) => (!NOT_SPENDING_CATEGORIES.includes(transaction.category) || isTransferCountedAsSpending(transaction)) && !isMoneyMovedNotSpent(transaction) && !isUnlabeledMoneyMove(transaction, store) && !chargeFlagOf(transaction).duplicate)
     .map((transaction) => {
       const theirShare = paybackShareOf(transaction);
       const purchaseDate = purchaseDateOf(transaction);
@@ -298,6 +372,8 @@ function refundsInMonth(store, yearMonth) {
 // Money to or from a friend through a payment app (Zelle, Venmo, Cash App, PayPal, Apple Cash). Never a paycheck.
 const PEER_TRANSFER_TEXT = /\bzelle\b|\bvenmo\b|cash ?app|square cash|\bpaypal\b|apple cash|google pay|\bp2p\b|person to person/;
 function isPeerTransfer(transaction) {
+  // "PAYPAL *STORE", or a payment-app line the bank files under a real category, is a purchase, not a friend.
+  if (readsTheNewWay() && transaction.amount > 0 && (/(paypal|venmo) ?\*/i.test(String(transaction.name || "")) || (transaction.category && !/^(TRANSFER|OTHER)/.test(transaction.category)))) return false;
   const text = (String(transaction.merchant_name || "") + " " + String(transaction.name || "")).toLowerCase();
   return PEER_TRANSFER_TEXT.test(text);
 }
@@ -323,7 +399,7 @@ function payDeposits(store, settings, isWanted) {
   return Object.values(store.transactions).filter((transaction) => {
     if (transaction.amount >= 0 || !isWanted(transaction)) return false; // a pending paycheck counts: it is already in the bank's available balance
     const account = store.accounts[transaction.account_id];
-    if (!account || account.type !== "depository" || isSavingsMove(transaction) || isRefund(transaction) || isInterest(transaction) || isPeerTransfer(transaction)) return false; // money back (savings, refunds) and interest are not pay
+    if (!account || account.type !== "depository" || ownTransferIds.has(transaction.transaction_id) || isSavingsMove(transaction) || isRefund(transaction) || isInterest(transaction) || isPeerTransfer(transaction)) return false; // money back (savings, refunds) and interest are not pay
     const text = (String(transaction.merchant_name || "") + " " + String(transaction.name || "")).toLowerCase();
     return transaction.category === "INCOME" || /payroll|direct dep/.test(text) || hintWords.some((word) => text.includes(word));
   }).sort((first, second) => second.date.localeCompare(first.date));
@@ -615,7 +691,7 @@ function mergeReplacedCardAccount(store, oldMask, newMask) {
   return updated;
 }
 
-if (typeof module !== "undefined") module.exports = {
+if (typeof module !== "undefined") module.exports = { setBankReading, readsTheNewWay, categoryFromBank, setOwnTransferPairs, isOtherLoanPayment,
   // Moved to bank-timing.js; tests that still ask here are passed on (looked up late, because that file needs this one).
   get paymentsAlreadyLeftChecking() { return require("./bank-timing.js").paymentsAlreadyLeftChecking; },
   get unclearedCardPaymentsFromChecking() { return require("./bank-timing.js").unclearedCardPaymentsFromChecking; },

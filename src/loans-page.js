@@ -471,12 +471,13 @@ document.getElementById("car-summary").addEventListener("animationstart", (event
 new ResizeObserver(placeLoanSwitch).observe(document.getElementById("car-summary")); // the tab has no width until it is opened
 
 // The add / edit sheet. position null = a new loan.
-function openLoanEditor(position) {
+// startValues: what is already known about a new loan (a payment the bank shows), to save typing.
+function openLoanEditor(position, startValues = {}) {
   const settings = loadSettings();
   if (!settings) return;
   const existing = position === null ? {} : loansOf(settings)[position];
   if (!existing) return;
-  const values = { name: existing.name || "", kind: existing.kind || "car", amount: existing.amount ?? "", rate: existing.annual_rate_percent ?? "", payment: existing.payment ?? "", first: existing.first_payment_date || "", words: (existing.payment_text_contains || []).join(", ") };
+  const values = { name: existing.name || "", kind: existing.kind || "car", amount: existing.amount ?? "", rate: existing.annual_rate_percent ?? "", payment: existing.payment ?? "", first: existing.first_payment_date || "", words: (existing.payment_text_contains || []).join(", "), ...startValues };
   const cover = document.createElement("div");
   cover.className = "date-cover category-picker filter-sheet bill-editor loan-editor";
   let errorText = "";

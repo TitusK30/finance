@@ -34,12 +34,13 @@ function calendarEventsInMonth(settings, yearMonth) {
       add(date, { kind: "pay", title: "Payday", detail: "take-home", amount: (paycheck.one_time_amount_overrides || {})[date] ?? paycheck.usual_take_home_amount });
     }
   }
+  for (const other of settings.other_paychecks || []) for (let day = 1; day <= daysInMonth; day++) if (isPaydayOn(other, dateOf(day))) add(dateOf(day), { kind: "pay", title: "Payday", detail: escapeHtml(other.name || "second paycheck"), amount: other.usual_take_home_amount });
   for (const entry of typedPay) add(entry.date, { kind: "pay", title: "Paycheck", detail: "you typed it", amount: entry.amount });
   // Bills and subscriptions on their day (an amount you typed for this month wins). Refill-style items have no fixed day.
   for (const tab of ["subscriptions", "expenses"]) {
     for (const item of monthlyItemsForTab(settings, tab, yearMonth)) {
       if (item.refillsPerMonth || !item.dayOfMonth) continue;
-      add(dateOf(item.dayOfMonth), { kind: "bill", title: item.name, detail: `${item.knownAmount ? "known amount" : item.isEstimate ? "estimate" : "usual amount"} &middot; ${escapeHtml(payerName(settings, item.paidFrom))}`, amount: -item.monthlyAmount, bill: `${item.source}:${item.index}` });
+      for (const day of item.everyDays ? item.daysOfMonth : [item.dayOfMonth]) add(dateOf(day), { kind: "bill", title: item.name, detail: `${item.knownAmount ? "known amount" : item.isEstimate ? "estimate" : "usual amount"} &middot; ${escapeHtml(payerName(settings, item.paidFrom))}`, amount: -(item.everyDays ? item.amountEach : item.monthlyAmount), bill: `${item.source}:${item.index}` });
     }
   }
   for (const [cardKey, card] of Object.entries(settings.credit_cards || {})) {

@@ -15,6 +15,7 @@ const BEFORE_AUTO_SETUP_KEY = "finance_before_auto_setup"; // settings just befo
 function blankSettings() {
   return {
     starting_balances: { as_of_date: todayText(), checking_balance: 0, savings_balance: 0 },
+    bank_reading: 2, // a new phone reads bank lines the newer way (spending.js); a phone set up before has no such part and keeps the old one
     minimum_checking_floor: 500,
     paycheck: { usual_take_home_amount: 0, pay_weekday: "Friday", one_time_amount_overrides: {} },
     credit_cards: {},
@@ -152,7 +153,8 @@ function editSetupItem(holdKey) {
     menu: () => openMenuAndPages(),
     alerts: () => openNotificationCenter(),
     relay: () => openRelaySheet(),
-    linkbank: () => openBankLink(),
+    linkbank: () => (setupSettings().bank_reading === 2 ? linkMoreBanks() : openBankLink()),
+    copykey: () => copyAppKey(),
     logins: () => openLinkedLogins(),
     guided: () => startGuidedSetup(),
     review: () => openReviewSheet(),
@@ -212,6 +214,20 @@ function setupEditorFor(kind, key, settings) {
           paid_days_after_period_ends: values.days >= 0 ? values.days : 7, gross_hourly_rate: values.gross > 0 ? values.gross : null };
       },
       savedText: () => { const saved = takeHomeRatesOf(settings); return saved.perHour ? `Saved: ${formatMoney(saved.perHour)} an hour, ${formatMoney(saved.perOvertimeHour)} overtime.` : "Saved."; },
+    }),
+    otherpay: (other = key === "" ? { name: "", frequency: "biweekly", pay_weekday: "Friday" } : settings.other_paychecks[Number(key)]) => ({
+      title: key === "" ? "Add a paycheck" : other.name, icon: "&#128101;", accent: "#34d399", saveLabel: key === "" ? "Add" : "Save",
+      fields: [{ id: "name", label: "Whose pay, or where from", placeholder: "for example: Second job", value: other.name },
+        { id: "takeHome", label: "Lands in checking each time", isMoney: true, prefix: "$", placeholder: "0.00", value: other.usual_take_home_amount || "" }, ...payScheduleFields(other)],
+      save: (values) => {
+        if (!values.name) return "Give it a name.";
+        if (!(values.takeHome > 0)) return "Type how much lands in checking.";
+        const updated = { ...other, name: values.name, usual_take_home_amount: Math.round(values.takeHome * 100) / 100 };
+        const problem = applyPaySchedule(updated, values);
+        if (problem) return problem;
+        settings.other_paychecks = [...(settings.other_paychecks || [])];
+        if (key === "") settings.other_paychecks.push(updated); else settings.other_paychecks[Number(key)] = updated;
+      },
     }),
     override: () => ({
       title: key ? "One-time paycheck" : "Add a one-time paycheck", icon: "&#127873;", accent: "#4ade80", saveLabel: key ? "Save" : "Add",
@@ -481,6 +497,7 @@ function showSetupPage(settings) {
   const bills = settings.monthly_bills_paid_from_checking;
   const subscriptions = settings.subscriptions_charged_to_cards;
   const loans = loansOf(settings);
+  const otherPay = settings.other_paychecks || [];
   const overrides = Object.entries(paycheck.one_time_amount_overrides || {}).sort(([first], [second]) => first.localeCompare(second));
   const monthlyTotal = (items) => formatMoney(items.reduce((sum, item) => sum + monthlyAmountOfSubscription(item), 0)).replace(/\.00$/, "");
   const relayAddress = localStorage.getItem("finance_relay_address");
@@ -492,7 +509,9 @@ function showSetupPage(settings) {
       setupRowHtml("paycheck", "&#128181;", "#4ade80", "Paycheck", paycheck.usual_take_home_amount ? `${formatMoney(paycheck.usual_take_home_amount)} ${payScheduleText(paycheck)}${splitToSavingsAmount(paycheck) ? ` · ${formatMoney(splitToSavingsAmount(paycheck))} to savings` : ""}` : "Not set yet", paycheck.usual_take_home_amount ? "" : " is-missing")
       + setupRowHtml("hours", "&#9201;&#65039;", "#f87171", "Hours and overtime", rates.perHour ? `${formatMoney(rates.perHour)} an hour · ${formatMoney(rates.perOvertimeHour)} overtime` : `${(settings.overtime || {}).regular_hours_per_week ?? 40} hrs a week`)
       + setupListHtml("overrides", "&#127873;", "#86efac", "One-time paychecks", overrides.length ? plural(overrides.length, "payday") : "A bonus or a short check",
-        overrides.map(([date, amount]) => setupItemHtml(`override:${date}`, formatDate(date), "instead of your usual pay", formatMoney(amount), `data-setup-remove-override="${date}"`)).join(""), "override", "Add a one-time paycheck"))}
+        overrides.map(([date, amount]) => setupItemHtml(`override:${date}`, formatDate(date), "instead of your usual pay", formatMoney(amount), `data-setup-remove-override="${date}"`)).join(""), "override", "Add a one-time paycheck")
+      + (settings.bank_reading === 2 || otherPay.length ? setupListHtml("otherpay", "&#128101;", "#34d399", "Other paychecks", otherPay.length ? otherPay.map((other) => escapeHtml(other.name)).join(", ") : "A second job or a partner's pay",
+        otherPay.map((other, position) => setupItemHtml(`otherpay:${position}`, other.name, payScheduleText(other), formatMoney(other.usual_take_home_amount), `data-setup-remove-otherpay="${position}"`)).join(""), "otherpay:", "Add a paycheck") : ""))}
     ${setupGroupHtml("Checking and savings",
       setupRowHtml("balances", "&#127974;", "#5aa2ff", "Balances", `Checking ${formatMoney(settings.starting_balances.checking_balance || 0)}${settings.starting_balances.savings_balance ? ` · Savings ${formatMoney(settings.starting_balances.savings_balance)}` : ""}${relayAddress ? " · from your bank" : ""}`)
       + setupRowHtml("floor", "&#128735;&#65039;", "#fbbf24", "Safety floor", `Warn me below ${formatMoney(settings.minimum_checking_floor ?? 0)}`)
@@ -507,9 +526,9 @@ function showSetupPage(settings) {
         settings.other_cards.map((otherCard, position) => setupItemHtml(`othercard:${position}`, otherCard.name, otherCard.expires ? `expires ${otherCard.expires}` : "no expiry", "", `data-setup-remove-othercard="${position}"`)).join(""), "newothercard", "Add a card"))}
     ${setupGroupHtml("Bills and subscriptions",
       setupListHtml("bills", "&#129534;", "#fbbf24", "From checking", bills.length ? `${plural(bills.length, "bill")} · ${monthlyTotal(bills)} a month` : "Rent, power, phone",
-        bills.map((bill, position) => setupItemHtml(`bill:${position}`, bill.name, `day ${bill.day_of_month || (bill.assumed_days_of_month || []).join(", ")}${bill.amount_changes_every_month ? " · changes" : ""}`, formatMoney(bill.amount), `data-setup-remove-bill="${position}"`)).join(""), "addbill:checking", "Add a bill")
+        bills.map((bill, position) => setupItemHtml(`bill:${position}`, bill.name, `${bill.every_days ? whenWordsOf(bill) : `day ${bill.day_of_month || (bill.assumed_days_of_month || []).join(", ")}`}${bill.amount_changes_every_month ? " · changes" : ""}`, formatMoney(bill.amount), `data-setup-remove-bill="${position}"`)).join(""), "addbill:checking", "Add a bill")
       + setupListHtml("subs", "&#128257;", "#2dd4bf", "On cards", subscriptions.length ? `${plural(subscriptions.length, "subscription")} · ${monthlyTotal(subscriptions)} a month` : "Streaming, gym, apps",
-        subscriptions.map((subscription, position) => setupItemHtml(`sub:${position}`, subscription.name, `${escapeHtml((settings.credit_cards[subscription.card] || {}).display_name || "card")} · day ${subscription.day_of_month || (subscription.assumed_days_of_month || []).join(", ")}`, formatMoney(subscription.amount), `data-setup-remove-subscription="${position}"`)).join(""), cards.length ? "addbill:card" : "addcard", cards.length ? "Add a subscription" : "Add a card first"))}
+        subscriptions.map((subscription, position) => setupItemHtml(`sub:${position}`, subscription.name, `${escapeHtml((settings.credit_cards[subscription.card] || {}).display_name || "card")} · ${subscription.every_days ? whenWordsOf(subscription) : `day ${subscription.day_of_month || (subscription.assumed_days_of_month || []).join(", ")}`}`, formatMoney(subscription.amount), `data-setup-remove-subscription="${position}"`)).join(""), cards.length ? "addbill:card" : "addcard", cards.length ? "Add a subscription" : "Add a card first"))}
     ${setupGroupHtml("Loans",
       setupListHtml("loans", "&#128663;", "#94a3b8", "Your loans", loans.length ? plural(loans.length, "loan") : "Car, mortgage, student",
         loans.map((loan, position) => setupItemHtml(`loan:${position}`, loan.name, `${loan.annual_rate_percent}% interest`, `${formatMoney(loan.payment)}/mo`, `data-setup-remove-loan="${position}"`)).join(""), "addloan", "Add a loan"))}
@@ -587,7 +606,7 @@ function wizardStepBody(step, settings) {
     return wizardMoneyHtml("wizard-checking", settings.starting_balances.checking_balance || "", "0.00");
   }
   if (step.key === "cards") return wizardListHtml(cards.map(([cardKey, card]) => setupItemHtml(`card:${cardKey}`, card.display_name, `closes ${card.statement_close_day} · due ${card.payment_due_day}`, formatMoney(card.credit_limit).replace(/\.00$/, ""), `data-setup-remove-card="${cardKey}"`)).join(""), "No cards yet.", "addcard", cards.length ? "Add another card" : "Add a card");
-  if (step.key === "bills") return wizardListHtml(settings.monthly_bills_paid_from_checking.map((bill, position) => setupItemHtml(`bill:${position}`, bill.name, `day ${bill.day_of_month || (bill.assumed_days_of_month || []).join(", ")}`, formatMoney(bill.amount), `data-setup-remove-bill="${position}"`)).join(""), "No bills yet.", "addbill:checking", "Add a bill");
+  if (step.key === "bills") return wizardListHtml(settings.monthly_bills_paid_from_checking.map((bill, position) => setupItemHtml(`bill:${position}`, bill.name, `${bill.every_days ? whenWordsOf(bill) : `day ${bill.day_of_month || (bill.assumed_days_of_month || []).join(", ")}`}`, formatMoney(bill.amount), `data-setup-remove-bill="${position}"`)).join(""), "No bills yet.", "addbill:checking", "Add a bill");
   if (step.key === "subs") {
     if (!cards.length) return `<div class="wizard-empty">Add a card first, then its subscriptions.</div><button class="add-dashed" data-setup-open="addcard">+ Add a card</button>`;
     return wizardListHtml(settings.subscriptions_charged_to_cards.map((subscription, position) => setupItemHtml(`sub:${position}`, subscription.name, escapeHtml((settings.credit_cards[subscription.card] || {}).display_name || ""), formatMoney(subscription.amount), `data-setup-remove-subscription="${position}"`)).join(""), "No subscriptions yet.", "addbill:card", "Add a subscription");
@@ -609,7 +628,7 @@ function wizardStepBody(step, settings) {
     return hasRelay()
       ? `<div class="wizard-done-line">&#9989; Your relay is connected.</div><button class="add-dashed" data-setup-open="linkbank">+ Link a bank</button>`
       : `<button class="wizard-option" data-setup-open="relay"><span>&#128279;</span><span><b>I have a relay</b><em>Paste its address and key</em></span></button>
-        <a class="wizard-option" href="guide.html" target="_blank"><span>&#128214;</span><span><b>Show me how</b><em>The step-by-step guide, about 15 minutes</em></span></a>`;
+        <a class="wizard-option" href="guide.html" target="_blank"><span>&#128214;</span><span><b>Show me how</b><em>Four short steps in the guide</em></span></a>`;
   }
   return "";
 }
@@ -724,6 +743,10 @@ async function removeSetupItem(target, settings) {
     delete settings.paycheck.one_time_amount_overrides[data.setupRemoveOverride];
     return saveAndRefresh(settings, "One-time paycheck removed.");
   }
+  if (data.setupRemoveOtherpay !== undefined) {
+    const [removed] = settings.other_paychecks.splice(Number(data.setupRemoveOtherpay), 1);
+    return saveAndRefresh(settings, `${removed ? removed.name : "Paycheck"} removed.`);
+  }
   if (data.setupRemoveLoan !== undefined) {
     const loans = loansOf(settings);
     const [removed] = loans.splice(Number(data.setupRemoveLoan), 1);
@@ -735,7 +758,7 @@ async function removeSetupItem(target, settings) {
 document.addEventListener("click", (event) => {
   const target = event.target;
   if (target.id === "open-setup-button" || target.id === "start-setup-button") return openSetupPage();
-  if (target.id === "start-from-bank-button") return localStorage.getItem("finance_relay_address") ? openBankLink() : openRelaySheet();
+  if (target.id === "start-from-bank-button") return startFirstRun();
   const removeButton = target.closest(".setup-remove");
   if (removeButton) { event.stopPropagation(); return removeSetupItem(removeButton, setupSettings()); }
   const opener = target.closest("[data-setup-open]");

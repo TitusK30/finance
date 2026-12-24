@@ -139,8 +139,8 @@ function showMonthlyItemsPage(settings, tabName, pageTitle) {
   const rows = items
     .map((item) => {
       const verb = item.paidFrom === "checking" ? "paid" : "charged";
-      const whenText = (item.refillsPerMonth ? `about ${item.refillsPerMonth}x a month, ${formatMoney(item.amountEach)} each` : `${verb} on the ${item.dayOfMonth}${ordinalEnding(item.dayOfMonth)}`) + (item.lastMonth ? ` \u00b7 stops after ${monthLabel(item.lastMonth).split(" ")[0].slice(0, 3)}` : "") + (item.notStarted ? ` \u00b7 starts ${monthLabel(item.firstMonth).split(" ")[0].slice(0, 3)}` : "");
-      const amountText = `${formatMoney(item.monthlyAmount)} / month${item.isEstimate ? " (est.)" : ""}`;
+      const whenText = (item.refillsPerMonth ? `about ${item.refillsPerMonth}x a month, ${formatMoney(item.amountEach)} each` : item.everyDays ? `${formatMoney(item.amountEach)} ${item.everyDays === 7 ? "every week" : "every 2 weeks"}` : `${verb} on the ${item.dayOfMonth}${ordinalEnding(item.dayOfMonth)}`) + (item.lastMonth ? ` \u00b7 stops after ${monthLabel(item.lastMonth).split(" ")[0].slice(0, 3)}` : "") + (item.onlyMonths ? ` \u00b7 only ${reviewMonthNames(item.onlyMonths)}` : item.notStarted ? ` \u00b7 starts ${monthLabel(item.firstMonth).split(" ")[0].slice(0, 3)}` : "");
+      const amountText = item.onlyMonths ? `${formatMoney(item.monthlyAmount)} each time` : `${formatMoney(item.monthlyAmount)} / month${item.isEstimate ? " (est.)" : ""}`;
       const knownTags = Object.entries(item.knownAmounts || {}).filter(([month]) => month >= todayText().slice(0, 7)).sort()
         .map(([month, known]) => `<span class="known-tag">${monthLabel(month).split(" ")[0].slice(0, 3)} ${formatMoney(known)} known</span>`).join("");
       return `<div class="tile bill-tile" data-bill-source="${item.source}" data-bill-index="${item.index}" style="--tile-accent:${payerColor(settings, item.paidFrom)}"><div class="tile-row"><b class="logo-title">${logoBadgeHtml(item.name, logosByBill[item.name])}${escapeHtml(item.name)}</b><b>${amountText}</b></div>
@@ -931,8 +931,9 @@ function editBillItem(source, index) {
   const edited = {
     name: original.name, amount: String(original.amount ?? ""), days: refillDays ? [...refillDays] : [original.day_of_month].filter(Boolean),
     words: (original.charge_text_contains || []).join(", "), payer: source === "bill" ? "checking" : original.card, tab: startingTab,
-    startMonth: original.first_month || "", knownMonth: knownMonths.find((month) => knownAmounts[month]) || knownMonths[0],
+    often: original.only_months || original.every_days ? "some" : "", startMonth: original.first_month || "", knownMonth: knownMonths.find((month) => knownAmounts[month]) || knownMonths[0],
   };
+  const oftenWords = original.every_days ? (original.every_days === 7 ? "Every week" : "Every 2 weeks") : original.only_months ? reviewMonthNames(original.only_months) : "";
   const typedAmount = (text) => parseFloat(String(text).replace(/[$,]/g, ""));
   const nudgeStep = typedAmount(edited.amount) >= 100 ? 5 : 1;
   const store = loadTransactionStore();
@@ -963,7 +964,8 @@ function editBillItem(source, index) {
       </div>
       <div class="bill-sheet-list">
         <div class="bill-sheet-item bill-sheet-row is-plain"><span>Shows under</span>${billSheetTrack("tab", "Shows under", [["subscriptions", "Subscriptions", "Subscriptions"], ["expenses", "Expenses", "Expenses"]], "is-segment")}</div>
-        ${refillDays ? "" : billSheetRow("start", "Starts", startPanel) + billSheetRow("known", "One month only", knownPanel) + billSheetRow("bank", "Bank matching", bankPanel)}
+        ${oftenWords ? `<div class="bill-sheet-item bill-sheet-row is-plain"><span>How often</span>${billSheetTrack("often", "How often", [["some", oftenWords, oftenWords], ["", "Monthly", "Every month"]], "is-segment")}</div>` : ""}
+        ${refillDays ? "" : billSheetRow("start", "Starts", startPanel) + (original.every_days ? "" : billSheetRow("known", "One month only", knownPanel)) + billSheetRow("bank", "Bank matching", bankPanel)}
       </div></div>
     <div class="bill-sheet-actions"><div class="bill-sheet-error" role="alert"></div><button class="bill-sheet-save" data-edit-save>Save</button><button class="bill-sheet-cancel" data-edit-cancel>Cancel</button></div></div>`;
   const find = (selector) => cover.querySelector(selector);
@@ -974,7 +976,7 @@ function editBillItem(source, index) {
     const knownList = Object.keys(knownAmounts).sort();
     const typedWords = wordsFromText(edited.words), matchWords = typedWords.length ? typedWords : nameWords(edited.name);
     return {
-      when: !days.length ? "Pick a day" : days.length > 3 ? `${days.length} days a month` : `The ${days.map(dayWithEnding).join(", ")}`,
+      when: original.every_days && edited.often ? oftenWords : !days.length ? "Pick a day" : days.length > 3 ? `${days.length} days a month` : `The ${days.map(dayWithEnding).join(", ")}`,
       payer: payer === "checking" || settings.credit_cards[payer] ? payerName(settings, payer) : "Pick a card",
       start: startMonth > thisMonth ? monthLabel(startMonth) : "Already started",
       known: !knownList.length ? "Usual amount" : knownList.length === 1 ? `${formatMoney(knownAmounts[knownList[0]])} in ${threeLetterMonth(knownList[0])}` : `${knownList.length} months set`,
@@ -982,7 +984,7 @@ function editBillItem(source, index) {
     };
   };
   const isChosen = (field, value) => ({
-    day: edited.days.includes(Number(value)), payer: edited.payer === value, tab: edited.tab === value, known: edited.knownMonth === value,
+    day: edited.days.includes(Number(value)), payer: edited.payer === value, tab: edited.tab === value, known: edited.knownMonth === value, often: edited.often === value,
     start: value === (edited.startMonth > thisMonth ? edited.startMonth : ""),
   })[field];
   // Only touches what changed, so the small "pop" plays on the changed part alone.
@@ -1005,7 +1007,7 @@ function editBillItem(source, index) {
     drawInto(find(".bill-sheet-amount-shown"), amount > 0 ? moneyHtml(amount) : "$0");
     amountInput.style.width = Math.max(1, edited.amount.length) + "ch";
     nameInput.size = Math.max(4, edited.name.length);
-    find(".bill-sheet-caption").textContent = refillDays ? `each time, about ${edited.days.length}x a month` : edited.payer === "checking" ? "paid monthly" : "charged monthly";
+    find(".bill-sheet-caption").textContent = refillDays ? `each time, about ${edited.days.length}x a month` : edited.often ? (original.every_days ? oftenWords.toLowerCase() : `each time, in ${oftenWords}`) : edited.payer === "checking" ? "paid monthly" : "charged monthly";
     for (const [key, summary] of Object.entries(summaries())) { const place = find(`[data-summary="${key}"]`); if (place) drawInto(place, escapeHtml(summary)); }
     for (const button of cover.querySelectorAll("[data-choose], [data-pick-charge]")) {
       const chosen = button.dataset.choose ? isChosen(button.dataset.choose, button.dataset.value) : Boolean(edited.words) && button.dataset.chargeWords === edited.words;
@@ -1036,8 +1038,9 @@ function editBillItem(source, index) {
   const choose = (field, value) => {
     if (field === "day") {
       const day = Number(value);
+      if (original.every_days) edited.often = ""; // a day of the month means monthly
       edited.days = !refillDays ? [day] : edited.days.includes(day) ? edited.days.filter((other) => other !== day) : [...edited.days, day].sort((first, second) => first - second);
-    } else edited[{ payer: "payer", tab: "tab", start: "startMonth", known: "knownMonth" }[field]] = value;
+    } else edited[{ payer: "payer", tab: "tab", start: "startMonth", known: "knownMonth", often: "often" }[field]] = value;
     if (field === "known") showKnownMonth();
   };
   const save = () => {
@@ -1047,6 +1050,7 @@ function editBillItem(source, index) {
     find(".bill-sheet-error").textContent = errorText;
     if (errorText) { if (name && amount > 0) openPanel("when"); return; }
     applyBillEdit(settings, source, index, { name, amount, days, payer, knownAmounts: refillDays ? null : knownAmounts, words: refillDays ? null : wordsFromText(edited.words), expenseChoice: tab === startingTab ? undefined : tab === "expenses", firstMonth: refillDays ? undefined : edited.startMonth });
+    if (oftenWords && !edited.often) for (const list of [settings.monthly_bills_paid_from_checking, settings.subscriptions_charged_to_cards]) for (const item of list) if (item.name === name) { delete item.only_months; delete item.every_days; delete item.counted_from; }
     saveSettings(settings);
     cover.remove();
     showEverything();

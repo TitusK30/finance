@@ -226,6 +226,85 @@ async function rememberWebhook(env, bodyText) {
   return webhook_type === "TRANSACTIONS" ? item_id : null;
 }
 
+// ---- First set-up: the first phone locks the relay, and Plaid's own hosted page links a bank ----
+// A relay made with the Deploy button has no APP_KEY secret. The first phone makes a key and /claim keeps only its hash.
+// D1 is used because it is exact: two phones claiming at the same moment can never both win. An APP_KEY secret always wins.
+const CLAIM_TABLE = "CREATE TABLE IF NOT EXISTS relay_key (id INTEGER PRIMARY KEY CHECK (id = 1), key_hash TEXT NOT NULL, made_ms INTEGER NOT NULL)";
+async function claimedKeyHash(env) {
+  if (!env.PUSH_DB) return null;
+  try { return (await env.PUSH_DB.prepare("SELECT key_hash FROM relay_key WHERE id = 1").first())?.key_hash || null; } catch (error) {
+    if (/no such table/i.test(String(error && error.message))) return null; // never claimed
+    throw error;
+  }
+}
+
+// Only a relay with no key and no bank login yet can be claimed, so a relay that lost its key never opens up to a stranger.
+async function claimRelay(env, givenKey) {
+  if (env.APP_KEY) return { data: { error: "ALREADY_LOCKED" }, status: 409 };
+  if (!env.PUSH_DB) return { data: { error: "APP_KEY_NOT_SET" }, status: 500 };
+  if (!/^[a-f0-9]{48}$/.test(String(givenKey || ""))) return { data: { error: "BAD_REQUEST" }, status: 400 };
+  if ((await env.TOKENS.list({ prefix: "item:" })).keys.length) return { data: { error: "ALREADY_LOCKED" }, status: 409 };
+  await env.PUSH_DB.prepare(CLAIM_TABLE).run();
+  const keyHash = await secretHash(givenKey);
+  const claimed = await env.PUSH_DB.prepare("INSERT OR IGNORE INTO relay_key (id, key_hash, made_ms) VALUES (1, ?, ?) RETURNING id").bind(keyHash, Date.now()).all();
+  if (claimed.results.length) return { data: { ok: true }, status: 200 };
+  // The same phone asking again (its first answer got lost) is fine; anyone else is not.
+  return sameText(await claimedKeyHash(env), keyHash) ? { data: { ok: true }, status: 200 } : { data: { error: "ALREADY_LOCKED" }, status: 409 };
+}
+
+// What a phone may know before it has a key: this is a relay, and which part is still missing (names only, never values).
+async function helloReply(env) {
+  const missing = [!env.TOKENS && "TOKENS", !env.PLAID_CLIENT_ID && "PLAID_CLIENT_ID", !env.PLAID_SECRET && "PLAID_SECRET"].filter(Boolean);
+  const hasNoKey = !env.APP_KEY && !(await claimedKeyHash(env));
+  const hasLogins = hasNoKey && env.TOKENS && (await env.TOKENS.list({ prefix: "item:" })).keys.length > 0;
+  if (hasNoKey && (!env.PUSH_DB || hasLogins)) missing.push("APP_KEY");
+  return { finance_relay: true, missing, can_claim: Boolean(hasNoKey && env.TOKENS && env.PUSH_DB && !hasLogins) };
+}
+
+// Plaid's hosted page needs no address typed into Plaid's settings, and banks that sign in on their own site work there.
+// The answer comes from /link/token/get, so the app only has to ask "is it done?" when the person is back.
+async function startHostedLink(env, kind, relayAddress) {
+  const { redirect_uri, ...request } = linkTokenRequest(kind, relayAddress);
+  const { link_token, hosted_link_url } = await callPlaid(env, "/link/token/create", { ...request, hosted_link: { completion_redirect_uri: relayAddress + "/linked" } });
+  return { link_token, hosted_link_url };
+}
+
+// Saves every bank linked with this link token. Safe to ask many times: each public token is exchanged once.
+async function finishHostedLink(env, linkToken, relayAddress) {
+  if (!/^link-[a-z]+-[A-Za-z0-9-]{10,80}$/.test(linkToken)) throw new Error("BAD_LINK_TOKEN");
+  const { link_sessions = [] } = await callPlaid(env, "/link/token/get", { link_token: linkToken });
+  const results = link_sessions.flatMap((session) => session.results?.item_add_results || []);
+  const doneKey = "linkdone:" + linkToken;
+  const done = JSON.parse((await env.TOKENS.get(doneKey)) || "{}");
+  for (const result of results) {
+    const tokenHash = await secretHash(result.public_token);
+    if (done[tokenHash]) continue;
+    const { access_token, item_id } = await callPlaid(env, "/item/public_token/exchange", { public_token: result.public_token });
+    const label = String(result.institution?.name || "Bank").slice(0, 40);
+    const accounts = (result.accounts || []).filter((account) => account.mask).map((account) => `${account.mask}:${account.subtype}`);
+    const twin = await loginWithSameAccounts(env, result.institution?.institution_id, accounts);
+    if (twin) await callPlaid(env, "/item/remove", { access_token }).catch(() => {}); // the same accounts twice would count every charge twice
+    else await env.TOKENS.put("item:" + item_id, JSON.stringify({ access_token, label, webhook_url: relayAddress + "/plaid-webhook", ...(result.institution?.institution_id ? { institution_id: result.institution.institution_id } : {}), accounts }));
+    done[tokenHash] = { label, already_linked: Boolean(twin) };
+    await env.TOKENS.put(doneKey, JSON.stringify(done), { expirationTtl: 86400 });
+  }
+  if (results.length) await env.TOKENS.delete("cache:refresh");
+  return { linked: Object.values(done), is_finished: link_sessions.some((session) => session.finished_at) };
+}
+
+async function loginWithSameAccounts(env, institutionId, accounts) {
+  if (!institutionId || !accounts.length) return null;
+  for (const entry of (await env.TOKENS.list({ prefix: "item:" })).keys) {
+    const item = JSON.parse(await env.TOKENS.get(entry.name));
+    if (item.institution_id === institutionId && accounts.every((account) => (item.accounts || []).includes(account))) return item; // a login that brings anything new is kept
+  }
+  return null;
+}
+
+const LINKED_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Back to Finance OS</title>
+<style>body{background:#0d0f14;color:#e8eaf0;font-family:-apple-system,system-ui,sans-serif;margin:0;min-height:100vh;display:grid;place-items:center;text-align:center}p{color:#8b92a1}</style></head>
+<body><main><h1>You can go back now</h1><p>Close this page (Done or the x at the top)<br>and open Finance OS again.</p></main></body></html>`;
+
 // "bank" covers checking, savings and credit cards. "investments" covers retirement.
 function linkTokenRequest(kind, relayAddress) {
   const base = { client_name: "Finance OS", language: "en", country_codes: ["US"], user: { client_user_id: "owner" }, redirect_uri: relayAddress + "/link", webhook: relayAddress + "/plaid-webhook" };
@@ -284,8 +363,10 @@ async function removeLogin(env, itemId) {
 
 async function cardDetailsByAccount(env, accessToken) {
   try {
-    const credit = (await callPlaid(env, "/liabilities/get", { access_token: accessToken })).liabilities?.credit || [];
-    return Object.fromEntries(credit.map((card) => [card.account_id, {
+    const { credit = [], mortgage = [], student = [] } = (await callPlaid(env, "/liabilities/get", { access_token: accessToken })).liabilities || {};
+    const loans = [...(mortgage || []).map((loan) => [loan, loan.interest_rate?.percentage, loan.next_monthly_payment]), ...(student || []).map((loan) => [loan, loan.interest_rate_percentage, loan.minimum_payment_amount])];
+    const loanDetails = loans.map(([loan, rate, payment]) => [loan.account_id, { loan_rate_percent: rate ?? null, loan_payment: payment || loan.last_payment_amount || null, next_due_date: loan.next_payment_due_date || null }]);
+    const cardDetails = (credit || []).map((card) => [card.account_id, {
       statement_balance: card.last_statement_balance,
       statement_issue_date: card.last_statement_issue_date,
       next_due_date: card.next_payment_due_date,
@@ -293,7 +374,8 @@ async function cardDetailsByAccount(env, accessToken) {
       is_overdue: card.is_overdue,
       last_payment_date: card.last_payment_date,
       last_payment_amount: card.last_payment_amount,
-    }]));
+    }]);
+    return Object.fromEntries([...cardDetails, ...loanDetails]);
   } catch (error) {
     return {}; // this login has no cards, or the bank doesn't share card details
   }
@@ -422,6 +504,7 @@ async function transactionChanges(env, accessToken, startingCursor, withBalances
         changes.accounts = reply.accounts.map((account) => ({ account_id: account.account_id, mask: account.mask, name: account.name, type: account.type, subtype: account.subtype }));
         if (withBalances) changes.balances = Object.fromEntries(reply.accounts.map((account) => [account.account_id, account.balances?.available ?? account.balances?.current]).filter(([, balance]) => typeof balance === "number"));
         changes.next_cursor = reply.next_cursor;
+        changes.history_status = reply.transactions_update_status || null; // a new login's older charges arrive a few minutes later
         if (!reply.has_more) return changes;
       }
       return changes; // very large backlog: the next refresh continues from this cursor
@@ -934,6 +1017,7 @@ export default {
     if (request.method === "OPTIONS") return reply({});
     const path = new URL(request.url).pathname;
     if (request.method === "GET" && path === "/link") return linkPageReply();
+    if (request.method === "GET" && path === "/linked") return new Response(LINKED_PAGE, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'" } });
     if (request.method === "GET" && path === "/.well-known/apple-app-site-association") return appleAppSiteAssociation(env);
     // Plaid calls this one itself, so it carries no app key; its signature is checked instead.
     if (request.method === "POST" && path === "/plaid-webhook") {
@@ -946,9 +1030,16 @@ export default {
     }
     const callerAddress = request.headers.get("cf-connecting-ip") || "unknown";
     if (env.RELAY_LIMITER && !(await env.RELAY_LIMITER.limit({ key: callerAddress })).success) return reply({ error: "TOO_MANY_REQUESTS" }, 429);
-    if (!env.APP_KEY) return reply({ error: "APP_KEY_NOT_SET" }, 500);
+    if (request.method === "GET" && path === "/hello") return reply(await helloReply(env));
+    if (request.method === "POST" && path === "/claim") {
+      const { data, status } = await claimRelay(env, (await request.json().catch(() => ({}))).app_key);
+      return reply(data, status);
+    }
+    const claimedHash = env.APP_KEY ? null : await claimedKeyHash(env);
+    if (!env.APP_KEY && !claimedHash) return reply({ error: "APP_KEY_NOT_SET" }, 500);
     if (await isLockedOut(env, callerAddress)) return reply({ error: "LOCKED" }, 429);
-    if (!sameText(request.headers.get("x-finance-key"), env.APP_KEY)) {
+    const givenKey = request.headers.get("x-finance-key");
+    if (!(env.APP_KEY ? sameText(givenKey, env.APP_KEY) : sameText(await secretHash(String(givenKey || "")), claimedHash))) {
       await countWrongKey(env, callerAddress);
       return reply({ error: "WRONG_KEY" }, 401);
     }
@@ -960,6 +1051,8 @@ export default {
         const { link_token } = await callPlaid(env, "/link/token/create", linkRequest);
         return reply({ link_token });
       }
+      if (path === "/link-start" && request.method === "POST") return reply(await startHostedLink(env, (await request.json()).kind, new URL(request.url).origin));
+      if (path === "/link-finish" && request.method === "POST") return reply(await finishHostedLink(env, String((await request.json()).link_token || ""), new URL(request.url).origin));
       if (path === "/exchange" && request.method === "POST") {
         const { public_token, label } = await request.json();
         const { access_token, item_id } = await callPlaid(env, "/item/public_token/exchange", { public_token });

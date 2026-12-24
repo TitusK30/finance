@@ -56,6 +56,8 @@ Also in the file, outside the entries: `notification_choices` (the switches, rem
 | `finance_settings_damaged_copy` | Scratch copy of unreadable settings |
 | `finance_backup_phone_id` | Names this phone's own backup slot on the relay; two phones must not share one |
 | `finance_cloud_backup_ms` | When this phone last saved to the relay; a reinstalled phone should save again soon |
+| `finance_link_started` | A bank sign-in open right now; over in hours |
+| `finance_history_loading_ms` | A new login's older charges are still on their way to this phone |
 | `finance_update_tried` | The last app update this phone tried |
 | `finance_restore_undo_ms` | An Undo last restore copy exists on this phone |
 | `finance_push_link`, `finance_restore_result` (sessionStorage) | Live for one reload |
@@ -109,6 +111,8 @@ Bank logins (Plaid tokens, the retirement login too), the shared household set-u
 | `card_masks` | Which bank card is which (last 4 digits) | yes | yes | yes |
 | `bank_seen_keys` | Bank finds already handled, so a deleted one stays gone | yes | yes | yes |
 | `bank_suggestions` | New recurring charges waiting for an answer | yes | yes | yes |
+| `bank_reading` | Which way bank lines are read (2 on a phone set up with the newer first set-up; absent before it) | yes | yes | yes |
+| `other_paychecks` | A second job or a partner's pay | yes | yes | yes |
 | `merchant_rules` | Keyword rules | yes | yes | yes |
 | `transaction_categories` | Charges moved to another category | yes | yes | yes |
 | `charge_splits` | Split charges | yes | yes | yes |

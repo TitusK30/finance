@@ -65,6 +65,7 @@ function sampleFullSettings(today) {
     account_masks: { checking: "1111", savings: "2222" },
     card_masks: { example_card_a: "3333", example_card_b: "4444" },
     bank_seen_keys: ["sample gym|15"],
+    bank_reading: 1, other_paychecks: [{ name: "Sample second job", usual_take_home_amount: 300, frequency: "weekly", pay_weekday: "Friday" }],
     bank_suggestions: [{ key: "sample club", name: "Sample Club", amount: 17.99, day: 5, detected: { varies: false, accountType: "credit" } }],
     merchant_rules: [{ text: "sample kiosk", category: "Snacks 🍪" }],
     transaction_categories: { moved: "GROCERIES" },
@@ -119,7 +120,7 @@ function sampleStoredEntries(today) {
     finance_outlook_mode: "budget", finance_outlook_open: "yes", finance_playbook_open: "yes", finance_review_hidden_month: today.slice(0, 7), finance_os_hide_start_here: "yes", finance_always_live_balances: "off",
     finance_sync_on: "no", finance_relay_address: "https://relay.example.test", finance_relay_key: "sample-app-key-never-shown", finance_os_settings_file_name: "sample.json", finance_os_setup_done: "yes", finance_auto_setup_ms: String(savedMs - 9000),
     finance_auto_maintain_day: today, finance_last_refresh_ms: String(savedMs), finance_last_live_balance_day: today, finance_logos_backfilled: String(savedMs), finance_os_last_backup_ms: String(savedMs - 86400000),
-    finance_settings_damaged_copy: "{damaged", finance_backup_phone_id: "sample-phone-id", finance_cloud_backup_ms: String(savedMs), finance_update_tried: "20260101a", finance_restore_undo_ms: String(savedMs),
+    finance_settings_damaged_copy: "{damaged", finance_backup_phone_id: "sample-phone-id", finance_cloud_backup_ms: String(savedMs), finance_update_tried: "20260101a", finance_link_started: { token: "link-sample", ms: savedMs }, finance_history_loading_ms: String(savedMs), finance_restore_undo_ms: String(savedMs),
   };
   return { ...Object.fromEntries(Object.entries(json).map(([key, value]) => [key, JSON.stringify(value)])), ...text };
 }

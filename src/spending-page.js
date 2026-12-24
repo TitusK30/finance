@@ -112,6 +112,7 @@ function paydaysAhead(settings, store, yearMonth) {
   for (let day = Number(todayText().slice(8, 10)) + 1; day <= lastDayOfMonth; day++) {
     const dateText = `${yearMonth}-${String(day).padStart(2, "0")}`;
     if (isPaydayOn(settings.paycheck, dateText) && !paidEarly.includes(dateText)) { result.count++; result.amount += (settings.paycheck.one_time_amount_overrides || {})[dateText] ?? usualPay; }
+    for (const other of settings.other_paychecks || []) if (isPaydayOn(other, dateText)) { result.count++; result.amount += other.usual_take_home_amount; }
   }
   return result;
 }

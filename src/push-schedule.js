@@ -1,6 +1,6 @@
 // What the relay needs to know to send notifications while the app is closed: what is due in the next two weeks, the money
 // the forecast expects in and out of checking, and today's balance. Math only: everything is passed in (push-page.js sends it).
-const pushScheduleTools = typeof module !== "undefined" ? { ...require("./forecast.js"), ...require("./bills.js") } : { knownAmountFor, dueDateInMonth };
+const pushScheduleTools = typeof module !== "undefined" ? { ...require("./forecast.js"), ...require("./bills.js") } : { knownAmountFor, dueDateInMonth, itemComesOn };
 const PUSH_SCHEDULE_DAYS = 14;
 
 const pushShiftDate = (dateText, days) => new Date(Date.parse(dateText + "T00:00:00Z") + days * 86400000).toISOString().slice(0, 10);
@@ -14,8 +14,8 @@ function checkingItemsDue(settings, today, paidAlready = new Set()) {
     const date = pushShiftDate(today, daysAhead);
     const yearMonth = date.slice(0, 7);
     for (const item of settings.monthly_bills_paid_from_checking || []) {
-      if (item.refills_when_needed || !item.day_of_month || pushScheduleTools.dueDateInMonth(yearMonth, item.day_of_month) !== date) continue;
-      if ((item.first_month && yearMonth < item.first_month) || (item.last_month && yearMonth > item.last_month) || paidAlready.has(`${item.name}|${yearMonth}`)) continue;
+      if (item.refills_when_needed || !item.day_of_month || (item.every_days ? !pushScheduleTools.itemComesOn(item, date) : pushScheduleTools.dueDateInMonth(yearMonth, item.day_of_month) !== date)) continue;
+      if ((item.first_month && yearMonth < item.first_month) || (item.last_month && yearMonth > item.last_month) || (item.only_months && !item.only_months.includes(Number(yearMonth.slice(5, 7)))) || (!item.every_days && paidAlready.has(`${item.name}|${yearMonth}`))) continue;
       due.push({ date, kind: "bill_due", label: item.name, amount: pushScheduleTools.knownAmountFor(item, date) });
     }
   }

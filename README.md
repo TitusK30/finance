@@ -102,6 +102,7 @@ Tap **↻** (or open the app after 30 minutes away).
 | Net worth | Recalculated from your accounts |
 | Transactions | Saved on the phone, used by the Spending page |
 | Set-up (first refresh) | Read from your bank history: pay (how often, which day, the regular check, the payroll words, and any part your employer sends straight to savings; Zelle, Venmo and other friend transfers never count as pay), cards (limit, close and due days, annual fee), expenses (rent, utilities, phone, insurance, loans, tolls, child care, payments to a person) and subscriptions (streaming, apps, gyms, memberships), each with name, amount, day and the words the bank uses, and savings transfers. Restaurants, coffee, groceries, gas and shopping trips are never treated as bills, however regular. Only empty parts are filled; a summary shows what was found, with Undo. Set up → Read my bank again does it again for anything new |
+| New phones: the newer reading | A phone set up for the first time from version 20261224d on also finds bills that come every week or two weeks, every 3, 6 or 12 months, a second job or a partner's pay, the loans your bank shares (balance and, for mortgages and student loans, the rate), and which of several checking accounts is the main one. It trusts the bank's own category first and reads the words on a line only when there is none. Phones set up before keep reading the bank the way they always did, so nobody's months change |
 | Keeping up with changes | Once a day after a refresh, items the bank found follow the bank (a raise, a price change, a moved bill or card day); new monthly charges are suggested, never added on their own; bills that stopped are flagged. Anything you typed or edited is never changed. Less certain finds show under Set up > Is this right? |
 | Logos | Store logos on charges and bills, sent by Plaid. Anything without a logo keeps its usual look. Cards keep the purple card chip |
 
@@ -354,7 +355,7 @@ relay/worker.mjs         the Cloudflare relay (Plaid keys, bank links, sync, bac
 push-worker.js           shows phone notifications and opens what they are about (keeps no app files)
 relay/wrangler.toml      config for the automatic relay deploy (filled in from GitHub secrets)
 .github/workflows/check.yml  checks on every push and pull request, with the browser smoke test
-test-smoke/              opens every page in headless Chrome with made-up data and runs a pretend refresh
+test-smoke/              opens every page in headless Chrome with made-up data and runs a pretend refresh; first-run.js sets up a brand-new app from a pretend bank
 test-public/             unit tests with made-up data (`node --test test-public/*.test.js`, Node 22 or newer)
 .github/workflows/deploy-relay.yml  deploys the relay on every push once its secrets exist
 src/forecast.js          day-by-day cash forecast
@@ -369,6 +370,7 @@ src/auto-review.js       Card statement days when the bank sends none, daily upk
 src/auto-setup.js        Set up from the bank: pay (with split deposits), cards, annual fees, expenses, subscriptions and savings words read from the history (math)
 src/spending-extras.js   Their tiles and sheets on the Spending page
 src/setup-page.js        Set up page and guided set-up
+src/first-run.js         the first set-up of a brand-new phone: connect, link banks, read them, "Here is what I found"
 src/plaid-sync.js        turns relay data into your settings
 src/app.js               pages, storage, refresh, auto-refresh
 src/lock.js              4-digit PIN lock

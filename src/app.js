@@ -616,6 +616,8 @@ document.addEventListener("click", (event) => {
 
 function showEverything() {
   const settings = loadSettings();
+  setBankReading(settings && settings.bank_reading);
+  setOwnTransferPairs(loadTransactionStore());
   setMerchantRules(settings && settings.merchant_rules);
   setSavingsAccountWords(settings && settings.transfers_ignore_text);
   setTransactionCategories(settings && settings.transaction_categories);
@@ -664,6 +666,7 @@ function showEverything() {
   for (const pageKey of Object.keys(PAGE_BLOCKS)) applyPageLayout(pageKey, settings);
   refreshAlerts(settings);
   updatePushSoon();
+  if (firstRunIsOpen()) drawFirstRun(); // an answer or an edit shows on the summary right away
 }
 
 // The settings file holds set-up values only. Balances and statements (from the bank refresh) and savings (typed in the app) stay as they are on the phone.
@@ -798,7 +801,7 @@ function connectToRelay() {
   openRelaySheet();
 }
 
-function openRelaySheet() {
+function openRelaySheet(afterConnected = null) {
   const savedAddress = localStorage.getItem(RELAY_ADDRESS_KEY) || "";
   const savedKey = localStorage.getItem(RELAY_APP_KEY_KEY) || "";
   let madeNewKey = false;
@@ -818,8 +821,15 @@ function openRelaySheet() {
   }, async () => {
     showEverything();
     if (madeNewKey) await showNewAppKey(localStorage.getItem(RELAY_APP_KEY_KEY));
-    testRelayConnection();
+    if (afterConnected) afterConnected(); else testRelayConnection();
   });
+}
+
+// The key a second phone (or a new one) needs. Copied, never shown on the screen.
+async function copyAppKey() {
+  const appKey = localStorage.getItem(RELAY_APP_KEY_KEY);
+  if (!appKey) { showToast("Connect the relay first."); return; }
+  try { await navigator.clipboard.writeText(appKey); showToast("App key copied. Keep it in your password manager."); } catch (error) { showToast("Could not copy it on this phone."); }
 }
 
 // ---- Automatic backup to your own relay ----
@@ -991,6 +1001,7 @@ const RELAY_ERROR_WORDS = {
   TOO_MANY_REQUESTS: "Too many requests at once. Wait a minute",
   PLAID_UNREACHABLE: "Plaid did not answer. Try again in a minute",
   PLAID_UNAVAILABLE: "Plaid is having trouble. Try again later",
+  INVALID_API_KEYS: "Plaid did not accept the keys. In Cloudflare, check PLAID_CLIENT_ID and PLAID_SECRET (use the Production secret)",
   APP_KEY_NOT_SET: "The relay has no APP_KEY secret yet",
   PUSH_NOT_SET_UP: "Your relay has no PUSH_DB database yet (the README's Phone notifications part has the steps)",
   PHONE_NOT_REGISTERED: "The relay does not know this phone. Turn notifications off and on again",
@@ -1010,6 +1021,8 @@ function refreshErrorText(error) {
   const isUnreachable = error instanceof TypeError || error instanceof SyntaxError;
   return isUnreachable ? "Could not reach your relay. Check your connection, the relay address, and ALLOWED_ORIGIN in Cloudflare." : error.message;
 }
+
+const foundNothingNew = (found) => !found.paycheck && !found.cards.length && !found.expenses.length && !found.subscriptions.length && !(found.loans || []).length;
 
 const REFRESH_GIVE_UP_AFTER_MS = 120000;
 async function refreshFromBankOnce(quiet) {
@@ -1031,6 +1044,7 @@ async function refreshFromBankOnce(quiet) {
   // Transactions come in a second call. If it fails, balances still refresh and pending falls back to the bank's available credit.
   let transactionStore = loadTransactionStore();
   let transactionProblems = [];
+  let historyIsStillLoading = false;
   try {
     // The relay skips logins Plaid has said nothing new about since this phone's last pull (at most a day old).
     const pullStartedMs = Date.now();
@@ -1047,6 +1061,7 @@ async function refreshFromBankOnce(quiet) {
       localStorage.setItem(TRANSACTIONS_PULLED_KEY, JSON.stringify(pulledMsByItem));
       markLogosBackfilledIfDone(transactionReply);
       transactionProblems = transactionReply.problems || [];
+      historyIsStillLoading = historyIsLoading(transactionReply);
     } else {
       transactionProblems = [{ login: "Transactions", error: transactionReply.error || "relay said " + transactionResponse.status }];
     }
@@ -1057,11 +1072,19 @@ async function refreshFromBankOnce(quiet) {
   const pendingTotals = pendingTotalsByAccount(transactionStore);
 
   // A phone with no set-up yet starts blank: the bank fills it in below.
-  const settings = loadSettings() || blankSettings();
+  const settings = loadSettings() || addMissingExtraSettings(blankSettings());
+  const readsNewWay = settings.bank_reading === 2;
+  setBankReading(settings.bank_reading);
+  setOwnTransferPairs(transactionStore);
   localStorage.setItem(BEFORE_REFRESH_KEY, JSON.stringify(settings));
   // Set up from the bank: the first refresh with charges (or "Read my bank again") reads the history and fills in the rest.
-  const autoSetupIsDue = !localStorage.getItem(AUTO_SETUP_DONE_KEY) && Object.keys(transactionStore.transactions || {}).length > 0;
+  // A new login's older charges can arrive after that first read; then the history is read once more, still filling only what is empty.
+  const historyLoadingMs = readsNewWay ? Number(localStorage.getItem(HISTORY_LOADING_KEY)) || 0 : 0;
+  const historyIsIn = !historyIsStillLoading || Date.now() - historyLoadingMs > 2 * 86400000;
+  const readsOnceMore = Boolean(historyLoadingMs && historyIsIn && localStorage.getItem(AUTO_SETUP_DONE_KEY));
+  const autoSetupIsDue = (!localStorage.getItem(AUTO_SETUP_DONE_KEY) || readsOnceMore) && Object.keys(transactionStore.transactions || {}).length > 0;
   let cardsAddedFromBank = [];
+  if (readsNewWay && autoSetupIsDue) pickAccountsFromBank(settings, refresh.accounts, transactionStore, todayText());
   if (autoSetupIsDue) {
     localStorage.setItem(BEFORE_AUTO_SETUP_KEY, JSON.stringify(settings));
     cardsAddedFromBank = addCardsFromBank(settings, refresh.accounts, (account) => inferCardCycle(Object.values(transactionStore.transactions || {}), account, todayText()), Date.now());
@@ -1069,6 +1092,7 @@ async function refreshFromBankOnce(quiet) {
   const unclearedCardPayments = cardPaymentsStillHeld(transactionStore, settings, refresh.accounts);
   const cardStatementEstimates = statementEstimatesFor(settings, refresh.accounts, Object.values(transactionStore.transactions || {}), todayText());
   let result = applyRefresh(settings, refresh, todayText(), pendingTotals, unclearedCardPayments, cardStatementEstimates);
+  if (readsNewWay) result.needChoice = result.needChoice.filter((question) => question.maskGroup === "card_masks"); // checking and savings were picked by what they do
   if (result.needChoice.length > 0 && !quiet) {
     // Ask once which account is which. The answer is remembered by last four digits.
     const withAnswers = structuredClone(settings);
@@ -1090,8 +1114,9 @@ async function refreshFromBankOnce(quiet) {
   let foundInBank = null;
   if (autoSetupIsDue) {
     const alreadyBilled = new Set(Object.keys(matchBills(result.settings, transactionStore, loadBillMarks(), todayText()).billCharges));
-    foundInBank = { ...autoSetupFromBank(result.settings, transactionStore, todayText(), alreadyBilled), cards: cardsAddedFromBank };
+    foundInBank = { ...autoSetupFromBank(result.settings, transactionStore, todayText(), alreadyBilled, { bankAccounts: refresh.accounts, skipSeen: readsOnceMore }), cards: cardsAddedFromBank };
     localStorage.setItem(AUTO_SETUP_DONE_KEY, String(Date.now()));
+    if (historyIsIn) localStorage.removeItem(HISTORY_LOADING_KEY); else if (readsNewWay && !historyLoadingMs) localStorage.setItem(HISTORY_LOADING_KEY, String(Date.now()));
     localStorage.setItem(SETUP_DONE_KEY, "yes");
   }
   // Once a day (and not on the first read): bank-found values follow the bank, new recurring charges appear, old ones are flagged.
@@ -1110,7 +1135,7 @@ async function refreshFromBankOnce(quiet) {
     + (problems.length ? " Problems: " + problems.join(", ") + "." : "")
     + (refresh.relayIsOld ? " Your relay is older than the app: redeploy it." : ""));
   showEverything();
-  if (foundInBank) showAutoSetupSummary(foundInBank);
+  if (foundInBank && !firstRunIsOpen() && !(readsOnceMore && foundNothingNew(foundInBank))) showAutoSetupSummary(foundInBank);
   backUpToRelay().catch(() => {}); // quiet: it simply tries again after the next refresh
 }
 
@@ -1321,6 +1346,7 @@ function showSettingsSummary() {
   setValue("settings-refresh-value", !relayAddress ? "Connect a relay first" : lastRefresh ? `Last ${minutesAgoText((Date.now() - lastRefresh) / 60000)}` : "Not refreshed yet");
   setValue("settings-relay-value", relayAddress ? "Connected" : "Not connected · optional");
   for (const bankOnlyRow of document.querySelectorAll("#page-settings .needs-relay")) bankOnlyRow.hidden = !relayAddress; // refresh, logins and live balances wait for a relay
+  document.getElementById("copy-app-key-button").hidden = (loadSettings() || {}).bank_reading !== 2; // the first phone made the key itself, so nobody has it written down
   showLiveBalancesLabel();
   showSyncLabel();
   if (settings) {

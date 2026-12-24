@@ -1,7 +1,7 @@
 // Plain math for the Subscriptions, Rewards and HSA pages. No screen code in here.
 
 // In the browser forecast.js is already loaded; in the tests it is pulled in here.
-if (typeof require !== "undefined" && typeof isPaydayOn === "undefined") { var { isPaydayOn } = require("./forecast.js"); }
+if (typeof require !== "undefined" && typeof isPaydayOn === "undefined") { var { isPaydayOn, itemComesOn, itemDaysInMonth } = require("./forecast.js"); }
 
 function roundMoney(amount) {
   return Math.round(amount * 100) / 100;
@@ -9,6 +9,7 @@ function roundMoney(amount) {
 
 // The toll tag refills about 3 times a month, so its monthly cost is amount x refills.
 function monthlyAmountOfSubscription(subscription) {
+  if (subscription.every_days) return roundMoney((subscription.amount * 365.25) / 12 / subscription.every_days); // weekly: a bit more than 4 a month
   const chargesPerMonth = subscription.assumed_days_of_month ? subscription.assumed_days_of_month.length : 1;
   return roundMoney(subscription.amount * chargesPerMonth);
 }
@@ -21,35 +22,38 @@ const EXPENSE_ITEM_NAMES = ["Auto/Renters insurance", "Toll tag (auto refill)", 
 function monthlyItemsForTab(settings, tabName, yearMonth, includeNotStarted = false) {
   // The amount the bank really charged that month wins, then one you typed for it, else the usual amount.
   const knownIn = (item) => {
-    if (!yearMonth || item.assumed_days_of_month) return null;
+    if (!yearMonth || item.assumed_days_of_month || item.every_days) return null;
     const actual = typeof actualAmountFor === "function" ? actualAmountFor(item.name, yearMonth) : null;
     if (actual > 0) return actual;
     return (item.known_amounts || {})[yearMonth] > 0 ? item.known_amounts[yearMonth] : null;
   };
+  // A weekly item: its days this month, and what they add up to (an average month when no month is asked for).
+  const daysOf = (item) => itemDaysInMonth(item, yearMonth || new Date().toISOString().slice(0, 7));
+  const monthAmountOf = (item) => (item.every_days && yearMonth ? roundMoney(item.amount * daysOf(item).length) : monthlyAmountOfSubscription(item));
   const itemsOnCards = settings.subscriptions_charged_to_cards.map((subscription, index) => ({
     source: "sub", index, isExpense: Boolean(subscription.is_expense), expenseSetting: subscription.is_expense,
     name: subscription.name,
     paidFrom: subscription.card,
-    monthlyAmount: knownIn(subscription) ?? monthlyAmountOfSubscription(subscription),
+    monthlyAmount: knownIn(subscription) ?? monthAmountOf(subscription),
     amountEach: subscription.amount, usualAmount: monthlyAmountOfSubscription(subscription), knownAmount: knownIn(subscription), knownAmounts: subscription.known_amounts || {},
     dayOfMonth: subscription.day_of_month || null,
     refillsPerMonth: subscription.assumed_days_of_month ? subscription.assumed_days_of_month.length : null,
     firstAssumedDay: subscription.assumed_days_of_month ? subscription.assumed_days_of_month[0] : null,
-    daysOfMonth: subscription.assumed_days_of_month || [subscription.day_of_month],
+    daysOfMonth: daysOf(subscription), everyDays: subscription.every_days || null,
     isEstimate: Boolean(subscription.assumed_days_of_month),
-    lastMonth: subscription.last_month || null, firstMonth: subscription.first_month || null,
+    lastMonth: subscription.last_month || null, firstMonth: subscription.first_month || null, onlyMonths: subscription.only_months || null,
   }));
   const itemsFromChecking = settings.monthly_bills_paid_from_checking.map((bill, index) => ({
     source: "bill", index, isExpense: Boolean(bill.is_expense), expenseSetting: bill.is_expense,
     name: bill.name,
     paidFrom: "checking",
-    monthlyAmount: knownIn(bill) ?? bill.amount,
-    amountEach: bill.amount, usualAmount: bill.amount, knownAmount: knownIn(bill), knownAmounts: bill.known_amounts || {},
+    monthlyAmount: knownIn(bill) ?? (bill.every_days ? monthAmountOf(bill) : bill.amount),
+    amountEach: bill.amount, usualAmount: bill.every_days ? monthlyAmountOfSubscription(bill) : bill.amount, knownAmount: knownIn(bill), knownAmounts: bill.known_amounts || {},
     dayOfMonth: bill.day_of_month,
-    daysOfMonth: [bill.day_of_month],
+    daysOfMonth: daysOf(bill), everyDays: bill.every_days || null,
     refillsPerMonth: null,
     isEstimate: Boolean(bill.is_estimate) && !knownIn(bill),
-    lastMonth: bill.last_month || null, firstMonth: bill.first_month || null,
+    lastMonth: bill.last_month || null, firstMonth: bill.first_month || null, onlyMonths: bill.only_months || null,
   }));
   // Sorted by day of the month. The toll tag has no fixed day, so it sits at its first assumed refill day.
   const dayToSortBy = (item) => item.dayOfMonth || item.firstAssumedDay;
@@ -57,7 +61,7 @@ function monthlyItemsForTab(settings, tabName, yearMonth, includeNotStarted = fa
   const monthAsked = yearMonth || new Date().toISOString().slice(0, 7);
   return [...itemsOnCards, ...itemsFromChecking]
     .filter((item) => !item.lastMonth || monthAsked <= item.lastMonth)
-    .map((item) => ({ ...item, notStarted: Boolean(item.firstMonth && monthAsked < item.firstMonth) }))
+    .map((item) => ({ ...item, notStarted: Boolean((item.firstMonth && monthAsked < item.firstMonth) || (item.onlyMonths && !item.onlyMonths.includes(Number(monthAsked.slice(5, 7))))) }))
     .filter((item) => includeNotStarted || !item.notStarted) // the Bills tab keeps not-started items visible (so you can hold them); every total skips them
     // An item you moved by hand (is_expense true or false) goes where you put it; otherwise the usual names and flag decide.
     .filter((item) => (item.expenseSetting === false ? false : EXPENSE_ITEM_NAMES.includes(item.name) || item.isExpense) === (tabName === "expenses"))
@@ -150,9 +154,8 @@ function cardChargesBetween(settings, cardKey, afterDateText, throughDateText) {
   const charges = [];
   for (let date = addDaysToDateText(afterDateText, 1); date <= throughDateText; date = addDaysToDateText(date, 1)) {
     for (const subscription of settings.subscriptions_charged_to_cards) {
-      if (subscription.card !== cardKey || (subscription.last_month && date.slice(0, 7) > subscription.last_month) || (subscription.first_month && date.slice(0, 7) < subscription.first_month)) continue;
-      const chargeDays = subscription.assumed_days_of_month || [subscription.day_of_month];
-      if (chargeDays.some((chargeDay) => chargeDay && isDayOfMonth(date, chargeDay))) charges.push({ date, name: subscription.name, isRefill: Boolean(subscription.assumed_days_of_month), amount: (subscription.known_amounts || {})[date.slice(0, 7)] > 0 ? subscription.known_amounts[date.slice(0, 7)] : subscription.amount });
+      if (subscription.card !== cardKey || (subscription.last_month && date.slice(0, 7) > subscription.last_month) || (subscription.first_month && date.slice(0, 7) < subscription.first_month) || (subscription.only_months && !subscription.only_months.includes(Number(date.slice(5, 7))))) continue;
+      if (itemComesOn(subscription, date)) charges.push({ date, name: subscription.name, isRefill: Boolean(subscription.assumed_days_of_month), amount: (subscription.known_amounts || {})[date.slice(0, 7)] > 0 ? subscription.known_amounts[date.slice(0, 7)] : subscription.amount });
     }
     for (const fee of settings.annual_card_fees || []) {
       if (fee.card === cardKey && Number(date.slice(5, 7)) === fee.month && isDayOfMonth(date, fee.day)) charges.push({ date, name: "Annual fee", amount: fee.amount });

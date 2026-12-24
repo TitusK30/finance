@@ -69,6 +69,8 @@ const BACKUP_REGISTRY = [
   { key: "finance_settings_damaged_copy", travels: false, why: "Scratch copy of unreadable settings" },
   { key: "finance_backup_phone_id", travels: false, why: "Names this phone's own backup slot on the relay; two phones must not share one" },
   { key: "finance_cloud_backup_ms", travels: false, why: "When this phone last saved to the relay; a reinstalled phone should save again soon" },
+  { key: "finance_link_started", travels: false, why: "A bank sign-in open right now; over in hours" },
+  { key: "finance_history_loading_ms", travels: false, why: "A new login's older charges are still on their way to this phone" },
   { key: "finance_update_tried", travels: false, why: "The last app update this phone tried" },
   { key: "finance_restore_undo_ms", travels: false, why: "An Undo last restore copy exists on this phone" },
 ];
@@ -108,6 +110,8 @@ const SETTINGS_REGISTRY = {
   account_masks: "Which bank account is checking and savings (last 4 digits)",
   card_masks: "Which bank card is which (last 4 digits)",
   bank_seen_keys: "Bank finds already handled, so a deleted one stays gone",
+  bank_reading: "Which way bank lines are read: 2 on a phone set up with the newer first set-up, absent on one set up before it",
+  other_paychecks: "A second job or a partner's pay: name, amount and schedule",
   bank_suggestions: "New recurring charges waiting for an answer",
   merchant_rules: "Keyword rules",
   transaction_categories: "Charges moved to another category",
@@ -410,7 +414,10 @@ function mergeSynced(localSettings, localStamps, remote, now) {
   const remoteSettings = (remote && remote.settings) || {};
   const remoteStamps = (remote && remote.stamps) || {};
   let phoneChanged = false, relayNeedsUpdate = false;
-  const sections = new Set([...syncedSections(localSettings), ...syncedSections(remoteSettings)]);
+  // A household set up before the newer way of reading the bank keeps the old one: a new phone that joins follows it, never the reverse.
+  const followsOlderHousehold = Boolean(remote && remote.settings && "bank_reading" in localSettings && !("bank_reading" in remoteSettings));
+  if (followsOlderHousehold) { delete mergedSettings.bank_reading; phoneChanged = true; }
+  const sections = new Set([...syncedSections(mergedSettings), ...syncedSections(remoteSettings)]);
   for (const section of sections) {
     const hasLocal = section in localSettings, hasRemote = section in remoteSettings;
     const localStamp = localStamps[section] || 0, remoteStamp = remoteStamps[section] || 0;

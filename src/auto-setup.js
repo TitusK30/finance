@@ -5,7 +5,7 @@
 // Math only, no network, no screen. It only fills what is empty and never changes what the person typed.
 // Uses only the free transaction feed (no paid Plaid recurring product).
 
-const autoTools = typeof module !== "undefined" ? require("./spending.js") : { isPeerTransfer, isCardPayment, isRefund, isInterest };
+const autoTools = typeof module !== "undefined" ? require("./spending.js") : { isPeerTransfer, isCardPayment, isRefund, isInterest, readsTheNewWay, categoryFromBank };
 
 const AUTO_WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const AUTO_HISTORY_DAYS = 200; // about six and a half months of bank history is read
@@ -101,14 +101,25 @@ function autoWordsOf(text) {
 }
 
 // Who a deposit or charge is from or to: Plaid's cleaned merchant name when it has one, otherwise the first words of the line.
+// Small banks start every line with how the money moved: "WITHDRAWAL ACH CEDAR POINT TYPE: LOAN PMT" is about Cedar Point.
+const BANK_WORDS_IN_FRONT = /^\s*(?:external |electronic |preauthorized |recurring )*(?:withdrawal|deposit|debit|credit|payment)?\s*(?:ach|pos|debit card|check ?card|bill ?pay(?:ment)?|point of sale)\s*(?:withdrawal|deposit|debit|credit|purchase|payment|pmt)?\s*[-:*]?\s+(?=[a-z]{3})/i;
+const withoutBankWords = (name) => String(name || "").replace(BANK_WORDS_IN_FRONT, "");
+
+// "PAYPAL *SPOTIFY" and "SQ *TINY LETTERS" are about the store after the star, not about the payment company.
+function autoMerchantText(transaction) {
+  const behindTheStar = autoTools.readsTheNewWay() && (!transaction.merchant_name || /^(paypal|square|toast|venmo)$/i.test(transaction.merchant_name)) && String(transaction.name || "").match(/^(?:paypal|venmo|sq|tst|sp|pp|py)\s?\*\s*(.+)/i);
+  if (!behindTheStar && !transaction.merchant_name && autoTools.readsTheNewWay()) return withoutBankWords(transaction.name);
+  return behindTheStar ? behindTheStar[1].replace(/\bgosq\.com\b/i, "").replace(/[0-9-]{5,}.*$/, "").trim() : transaction.merchant_name || transaction.name;
+}
+
 function autoSourceKey(transaction) {
-  const words = autoWordsOf(transaction.merchant_name || transaction.name);
+  const words = autoWordsOf(autoMerchantText(transaction));
   return words.slice(0, 4).join(" ");
 }
 
 // One or two words that identify the payer or merchant in the bank's text (what charge_text_contains needs).
 function autoTellingWords(transaction) {
-  const words = autoWordsOf(transaction.merchant_name || transaction.name).filter((word) => word.length >= 3 && !AUTO_NOISE_WORDS.has(word));
+  const words = autoWordsOf(autoMerchantText(transaction)).filter((word) => word.length >= 3 && !AUTO_NOISE_WORDS.has(word));
   return [...new Set(words)].slice(0, 2);
 }
 
@@ -117,6 +128,13 @@ function autoTitleCase(text) {
 }
 
 function autoNiceName(transaction) {
+  if (autoTools.readsTheNewWay()) {
+    if (/^\s*check\s*#?\s*\d*\s*$/i.test(transaction.name || "") && !transaction.merchant_name) return "Check you write monthly";
+    if (autoMerchantText(transaction) !== transaction.merchant_name) {
+      const storeWords = autoWordsOf(autoMerchantText(transaction)).filter((word) => !AUTO_NOISE_WORDS.has(word)).slice(0, 3).join(" ");
+      if (storeWords) return autoTitleCase(storeWords);
+    }
+  }
   if (transaction.merchant_name) return transaction.merchant_name;
   const words = autoWordsOf(transaction.name).filter((word) => !AUTO_NOISE_WORDS.has(word)).slice(0, 3).join(" ");
   return words ? autoTitleCase(words) : transaction.name || "Bill";
@@ -140,6 +158,12 @@ function recurringKindOf(transaction) {
   const text = autoLineText(transaction);
   const category = autoCategoryText(transaction);
   if (autoTools.isPeerTransfer(transaction)) return "peer";
+  if (autoTools.readsTheNewWay()) {
+    // Learning apps are filed under education next to tuition; a giving plan is a bill like any other.
+    if (/EDUCATION|OTHER_GENERAL_SERVICES/.test(category) && SUBSCRIPTION_TEXT.test(text)) return "subscription";
+    if (/^GOVERNMENT_AND_NON_PROFIT/.test(category)) return "essential";
+    if (!transaction.category && autoTools.categoryFromBank(transaction) === "RENT_AND_UTILITIES") return "essential";
+  }
   // The bank's own category is the strongest signal, then the words on the line.
   if (ESSENTIAL_CATEGORY.test(category)) return "essential";
   if (SUBSCRIPTION_CATEGORY.test(category)) return "subscription";
@@ -160,7 +184,9 @@ function payDepositCandidates(transactions, accounts, today) {
     const account = accounts[transaction.account_id];
     if (!account || account.type !== "depository" || -transaction.amount < 100) return false;
     const text = autoLineText(transaction);
-    if (autoTools.isPeerTransfer(transaction) || autoTools.isRefund(transaction) || autoTools.isInterest(transaction) || ONE_OFF_DEPOSIT_TEXT.test(text)) return false;
+    if (autoTools.isPeerTransfer(transaction) || autoTools.isRefund(transaction) || autoTools.isInterest(transaction)) return false;
+    const isSteadyIncome = autoTools.readsTheNewWay() && STEADY_INCOME_CATEGORY.test(String(transaction.category_detail || "")); // Social Security comes from the Treasury, like a tax refund does
+    if (ONE_OFF_DEPOSIT_TEXT.test(text) && !isSteadyIncome) return false;
     const isWages = /INCOME_WAGES/.test(String(transaction.category_detail || "")) || PAY_TEXT.test(text);
     if (autoIsTransferCategory(transaction) && !isWages) return false; // money from your own savings or another bank
     return true;
@@ -173,6 +199,15 @@ function autoWeekdayAgreement(dates) {
   return { weekday: common.value, share: dates.length ? common.count / dates.length : 0 };
 }
 
+// The newer way: counted in 14-day steps, every-other-week paydays stay in place (a day early for a holiday is fine) while
+// twice-a-month ones drift.
+function keepsATwoWeekBeat(dates) {
+  if (!autoTools.readsTheNewWay() || dates.length < 5) return false;
+  const places = dates.map((date) => ((autoDaysBetween(dates[0], date) % 14) + 14) % 14);
+  const usual = autoMostCommon(places).value;
+  return places.filter((place) => [0, 1, 13].includes(Math.abs(place - usual))).length >= dates.length * 0.9;
+}
+
 function cadenceOf(dates) {
   const gaps = [];
   for (let position = 1; position < dates.length; position++) gaps.push(autoDaysBetween(dates[position - 1], dates[position]));
@@ -183,7 +218,7 @@ function cadenceOf(dates) {
     // Every other week lands on one weekday (a holiday may move one check a day); twice a month follows the calendar instead.
     const exactlyTwoWeeks = gaps.filter((gap) => gap === 14).length;
     const sameWeekday = dates.length >= 5 && autoWeekdayAgreement(dates).share >= 0.8;
-    frequency = exactlyTwoWeeks >= gaps.length * 0.6 || sameWeekday ? "biweekly" : "semimonthly"; expected = frequency === "biweekly" ? 14 : 15;
+    frequency = exactlyTwoWeeks >= gaps.length * 0.6 || sameWeekday || keepsATwoWeekBeat(dates) ? "biweekly" : "semimonthly"; expected = frequency === "biweekly" ? 14 : 15;
   } else if (typicalGap >= 27 && typicalGap <= 33) { frequency = "monthly"; expected = 30; }
   if (!frequency) return null;
   const slack = frequency === "weekly" ? 1 : frequency === "biweekly" ? 2 : 4;
@@ -234,12 +269,13 @@ function autoHasOwnTransferPartner(deposit, transactions, accounts) {
 // and it is not a transfer you made from checking.
 function detectPaySplits(transactions, accounts, paydays, primaryAccountIds, today) {
   if (paydays.length < 3) return [];
+  const isHealthAccount = (account) => autoTools.readsTheNewWay() && account.subtype === "hsa"; // money for the doctor, not savings from the check
   const since = autoShiftDays(today, -AUTO_HISTORY_DAYS);
   const recentPaydays = paydays.slice(-8);
   const byAccount = {};
   for (const deposit of transactions) {
     const account = accounts[deposit.account_id];
-    if (!account || account.type !== "depository" || primaryAccountIds.has(deposit.account_id)) continue;
+    if (!account || account.type !== "depository" || primaryAccountIds.has(deposit.account_id) || isHealthAccount(account)) continue;
     if (!(deposit.amount < 0) || deposit.pending || deposit.date < since || deposit.date > today || -deposit.amount < 5) continue;
     if (autoTools.isPeerTransfer(deposit) || autoTools.isRefund(deposit) || autoTools.isInterest(deposit) || ONE_OFF_DEPOSIT_TEXT.test(autoLineText(deposit))) continue;
     const payday = recentPaydays.find((date) => Math.abs(autoDaysBetween(date, deposit.date)) <= 1);
@@ -261,31 +297,50 @@ function detectPaySplits(transactions, accounts, paydays, primaryAccountIds, tod
   return splits;
 }
 
-// checkingMask: the account the forecast follows. Pay that lands elsewhere is reported as a split, not as checking pay.
-function detectPaycheck(transactions, accounts, today, checkingMask) {
-  const checkingIds = new Set(Object.entries(accounts).filter(([, account]) => checkingMask && account.mask === checkingMask && account.type === "depository").map(([accountId]) => accountId));
+// Regular income that is not wages by name: a pension or benefits.
+const STEADY_INCOME_CATEGORY = /INCOME_(WAGES|SALARY|RETIREMENT|PENSION|MILITARY|UNEMPLOYMENT|LONG_TERM|GOVERNMENT|CHILD)/;
+const PAYDAYS_A_MONTH = { weekly: 4.33, biweekly: 2.17, semimonthly: 2, monthly: 1 };
+// The newer way: a new account shows only a month of charges, so two paychecks have to be enough (the person is asked to confirm).
+function autoHistoryIsShort(transactions, today) {
+  const oldest = transactions.reduce((first, transaction) => (transaction.date < first ? transaction.date : first), today);
+  return autoTools.readsTheNewWay() && autoDaysBetween(oldest, today) <= 45;
+}
+
+// Everyone who pays you on a steady rhythm, best first. ignoredKeys: payers already used.
+function steadyPayers(transactions, accounts, today, checkingIds, ignoredKeys = []) {
+  const newWay = autoTools.readsTheNewWay();
+  const paydaysNeeded = autoHistoryIsShort(transactions, today) ? 2 : 3;
   const groups = {};
   for (const deposit of payDepositCandidates(transactions, accounts, today)) {
     const key = autoSourceKey(deposit);
-    if (key) (groups[key] = groups[key] || []).push(deposit);
+    if (key && !ignoredKeys.includes(key)) (groups[key] = groups[key] || []).push(deposit);
   }
-  let best = null;
+  const payers = [];
   for (const [key, deposits] of Object.entries(groups)) {
     // Two deposits on one day from one payer (a split paycheck) count as one payday.
     const byDate = {};
     for (const deposit of deposits) byDate[deposit.date] = (byDate[deposit.date] || 0) - deposit.amount;
     const dates = Object.keys(byDate).sort();
-    if (dates.length < 3) continue;
+    const isWages = deposits.some((deposit) => /INCOME_WAGES/.test(String(deposit.category_detail || "")) || (newWay && STEADY_INCOME_CATEGORY.test(String(deposit.category_detail || ""))) || PAY_TEXT.test(autoLineText(deposit)));
+    if (dates.length < (isWages ? paydaysNeeded : 3)) continue;
     const cadence = cadenceOf(dates);
-    if (!cadence || cadence.steady < 0.6) continue;
+    if (!cadence || cadence.steady < (newWay && !isWages ? 0.8 : 0.6)) continue;
     const lastDate = dates[dates.length - 1];
     if (autoDaysBetween(lastDate, today) > cadence.expected * 2 + 5) continue; // a job you no longer have
-    const isWages = deposits.some((deposit) => /INCOME_WAGES/.test(String(deposit.category_detail || "")) || PAY_TEXT.test(autoLineText(deposit)));
     const landsInChecking = checkingIds.size > 0 && deposits.filter((deposit) => checkingIds.has(deposit.account_id)).length >= deposits.length / 2;
-    const amounts = dates.map((date) => autoCents(byDate[date]));
-    const score = dates.length * cadence.steady + (isWages ? 10 : 0) + (landsInChecking ? 5 : 0) + autoMedian(amounts) / 1000;
-    if (!best || score > best.score) best = { key, deposits, dates, cadence, score };
+    const typicalAmount = autoMedian(dates.map((date) => autoCents(byDate[date])));
+    // The newer way ranks payers by money a month, so a small weekly job never beats the main one.
+    const score = newWay ? (isWages ? 1000000 : 0) + (landsInChecking ? 1 : 0) + typicalAmount * PAYDAYS_A_MONTH[cadence.frequency]
+      : dates.length * cadence.steady + (isWages ? 10 : 0) + (landsInChecking ? 5 : 0) + typicalAmount / 1000;
+    payers.push({ key, deposits, dates, cadence, score, isWages });
   }
+  return payers.sort((first, second) => second.score - first.score);
+}
+
+// checkingMask: the account the forecast follows. Pay that lands elsewhere is reported as a split, not as checking pay.
+function detectPaycheck(transactions, accounts, today, checkingMask, ignoredKeys = []) {
+  const checkingIds = new Set(Object.entries(accounts).filter(([, account]) => checkingMask && account.mask === checkingMask && account.type === "depository").map(([accountId]) => accountId));
+  const [best] = steadyPayers(transactions, accounts, today, checkingIds, ignoredKeys);
   if (!best) return null;
   // The account that gets most of this pay is "checking" when checking is not known yet (or gets none of it).
   if (!best.deposits.some((deposit) => checkingIds.has(deposit.account_id))) {
@@ -298,7 +353,7 @@ function detectPaycheck(transactions, accounts, today, checkingMask) {
   const checkingByDate = {};
   for (const deposit of best.deposits) if (checkingIds.has(deposit.account_id)) checkingByDate[deposit.date] = (checkingByDate[deposit.date] || 0) - deposit.amount;
   const checkingDates = Object.keys(checkingByDate).sort();
-  if (checkingDates.length < 3) return null;
+  if (checkingDates.length < (autoHistoryIsShort(transactions, today) ? 2 : 3)) return null;
   const recentDates = best.dates.slice(-10);
   const recentAmounts = checkingDates.slice(-8).map((date) => autoCents(checkingByDate[date]));
   const usual = autoCents(autoMedian(recentAmounts.slice(-6)));
@@ -329,7 +384,22 @@ function detectPaycheck(transactions, accounts, today, checkingMask) {
   const paydaysNeeded = { weekly: 8, biweekly: 5, semimonthly: 6, monthly: 4 }[paycheck.frequency];
   const scheduleIsSure = best.dates.length >= paydaysNeeded && best.cadence.steady >= 0.8 && scheduleAgreement >= 0.75;
   const confidence = { schedule: scheduleIsSure ? "high" : "medium", regularCheck: regular.isSure ? "high" : "medium", paydaysSeen: best.dates.length };
-  return { paycheck, payerName: autoNiceName(newest), checksSeen: best.dates.length, confidence };
+  return { paycheck, payerName: autoNiceName(newest), checksSeen: best.dates.length, confidence, payerKey: best.key };
+}
+
+// A second job, a partner's pay or a pension landing in the same accounts: settings.other_paychecks, up to three. Only wages count
+// here, so money from a side gig that happens to come monthly is not promised to the forecast.
+function detectOtherPaychecks(transactions, accounts, today, checkingMask, mainPay) {
+  const found = [], usedKeys = [mainPay.payerKey];
+  const wagesOnly = transactions.filter((transaction) => transaction.amount > 0 || STEADY_INCOME_CATEGORY.test(String(transaction.category_detail || "")) || PAY_TEXT.test(autoLineText(transaction)));
+  while (found.length < 3) {
+    const pay = detectPaycheck(wagesOnly, accounts, today, checkingMask, usedKeys);
+    if (!pay) break;
+    usedKeys.push(pay.payerKey);
+    const { split_deposits, regular_take_home_amount, ...paycheck } = pay.paycheck;
+    found.push({ name: pay.payerName, ...paycheck, found_by_bank: true });
+  }
+  return found;
 }
 
 // ---- Bills, subscriptions and expenses. A bill is one charge a month from the same payee on the same account, about
@@ -410,6 +480,24 @@ function behavesLikeExpense(account, amounts, pattern) {
   return score >= 3;
 }
 
+// The newer way: charges that come every week or every two weeks (day care, some car loans, a meal box). 7, 14 or null.
+function steadyWeeksOf(charges) {
+  const dates = [...new Set(charges.map((charge) => charge.date))].sort();
+  if (dates.length < 4) return null;
+  const gaps = dates.slice(1).map((date, position) => autoDaysBetween(dates[position], date));
+  return [7, 14].find((days) => gaps.filter((gap) => Math.abs(gap - days) <= 1).length >= gaps.length * 0.8) || null;
+}
+// As a bill: only for a payee that sells by the week (never a store or a restaurant), one steady price, seen five times and still
+// going. Four payments and done (pay-later plans) is not a bill.
+function weeklyItemOf(charges, everyDays, kind, isExpense, account, today) {
+  const sorted = [...charges].sort((first, second) => second.date.localeCompare(first.date));
+  const newest = sorted[0], pattern = autoAmountPattern(sorted.map((charge) => charge.amount));
+  if (!["essential", "subscription", "billish", "peer"].includes(kind) || sorted.length < 5 || pattern === "varies" || autoDaysBetween(newest.date, today) > everyDays * 2) return null;
+  const isPeer = kind === "peer";
+  return { name: isPeer ? autoPeerName(newest) : autoNiceName(newest), amount: autoCents(newest.amount), day: Number(newest.date.slice(8, 10)), everyDays, countedFrom: newest.date, varies: false, isExpense, kind, words: autoTellingWords(newest),
+    accountType: account.type, accountMask: account.mask, ...(loanKindOf(newest) ? { loanKind: loanKindOf(newest) } : {}), monthsSeen: sorted.length, pattern, confidence: kind === "essential" || kind === "subscription" ? "high" : "medium" };
+}
+
 function detectRecurringCharges(transactions, accounts, today, alreadyBilledIds = new Set()) {
   const since = autoShiftDays(today, -AUTO_HISTORY_DAYS);
   const groups = {};
@@ -419,13 +507,13 @@ function detectRecurringCharges(transactions, accounts, today, alreadyBilledIds 
     if (!account || (account.type !== "depository" && account.type !== "credit")) continue;
     if (autoTools.isCardPayment(charge) || autoTools.isRefund(charge) || /CREDIT_CARD_PAYMENT/.test(autoCategoryText(charge))) continue;
     const isPeer = autoTools.isPeerTransfer(charge);
-    if (!isPeer && (autoIsTransferCategory(charge) || OWN_MONEY_TEXT.test(autoLineText(charge)))) continue; // moving your own money
+    if (!isPeer && (autoIsTransferCategory(charge) || OWN_MONEY_TEXT.test(autoTools.readsTheNewWay() ? withoutBankWords(autoLineText(charge).trim()) : autoLineText(charge)))) continue; // moving your own money
     const key = autoSourceKey(charge);
     if (!key) continue;
     const groupKey = charge.account_id + "|" + key;
     (groups[groupKey] = groups[groupKey] || []).push(charge);
   }
-  const found = [];
+  const found = autoTools.readsTheNewWay() ? [...detectSpacedCharges(transactions, accounts, today, alreadyBilledIds), ...firstMonthCharges(groups, transactions, accounts, today)] : [];
   for (const charges of Object.values(groups)) {
     const newestCharge = charges.reduce((newest, charge) => (charge.date > newest.date ? charge : newest));
     const account = accounts[newestCharge.account_id];
@@ -441,6 +529,14 @@ function detectRecurringCharges(transactions, accounts, today, alreadyBilledIds 
       found.push({ name: autoNiceName(newestCharge), amount: refill.amount, day: refill.days[0], refillDays: refill.days, varies: false, isExpense: true, kind,
         words: autoTellingWords(newestCharge), accountType: account.type, accountMask: account.mask, monthsSeen: new Set(charges.map((charge) => charge.date.slice(0, 7))).size });
       continue;
+    }
+    if (autoTools.readsTheNewWay()) {
+      const everyDays = steadyWeeksOf(charges);
+      if (everyDays) {
+        const item = weeklyItemOf(charges, everyDays, kind, isExpense, account, today);
+        if (item) found.push(item);
+        continue; // weekly charges also line up a month apart, which is not a monthly bill
+      }
     }
     const kept = [];
     for (const chain of monthlyChains(charges, kind)) {
@@ -473,6 +569,7 @@ function detectRecurringCharges(transactions, accounts, today, alreadyBilledIds 
         words: autoTellingWords(newest),
         accountType: account.type,
         accountMask: account.mask,
+        ...(autoTools.readsTheNewWay() && loanKindOf(newest) ? { loanKind: loanKindOf(newest) } : {}),
         monthsSeen: chain.length,
         pattern,
         // "high" for a payee the bank's own category or its words name (a streaming service, rent, power) seen long enough;
@@ -488,7 +585,139 @@ function detectRecurringCharges(transactions, accounts, today, alreadyBilledIds 
     }
     found.push(...kept.slice(0, 2));
   }
+  if (autoTools.readsTheNewWay()) keepTellingWordsApart(found);
   return found.sort((first, second) => second.amount - first.amount);
+}
+
+// "City Water" and "City Power" share a word that would match both: each keeps only the words that are its own.
+function keepTellingWordsApart(items) {
+  for (const item of items) {
+    const ownWords = item.words.filter((word) => !items.some((other) => other !== item && other.accountType === item.accountType && autoBaseName(other) !== autoBaseName(item) && other.words.includes(word)));
+    if (ownWords.length) item.ownWords = ownWords;
+  }
+  for (const item of items) if (item.ownWords) { item.words = item.ownWords; delete item.ownWords; }
+}
+const autoBaseName = (item) => item.name.replace(/ \((first|second) half\)$/, "");
+
+// What kind of loan a payment is for, from the bank's category first and the words second. null when it is not a loan payment.
+function loanKindOf(transaction) {
+  const category = autoCategoryText(transaction), text = autoLineText(transaction);
+  if (/CREDIT_CARD/.test(category)) return null;
+  if (/MORTGAGE/.test(category) || /mortgage|\bmtg\b/.test(text)) return "mortgage";
+  if (/CAR_PAYMENT/.test(category) || /auto (loan|finance)|car loan|\bauto\b.*\bloan\b/.test(text)) return "car";
+  if (/PERSONAL_LOAN/.test(category) || /personal loan/.test(text)) return "personal";
+  return /^LOAN_PAYMENTS/.test(category) || /student loan/.test(text) ? "other" : null;
+}
+
+// Loan accounts the bank shares: the balance, and for mortgages and student loans the rate, payment and next due date too.
+// Added only when no loan is tracked yet. The payment itself is already a bill, so the pair is marked as not a double.
+const LOAN_KIND_OF_ACCOUNT = { mortgage: "mortgage", "home equity": "mortgage", auto: "car", student: "other", consumer: "personal", loan: "personal" };
+function addLoansFromBank(settings, bankAccounts) {
+  if ((settings.loans || []).length || settings.car_loan) return [];
+  const payments = settings.monthly_bills_paid_from_checking.filter((bill) => (bill.bank_read || {}).loan_kind);
+  const added = [];
+  for (const account of bankAccounts.filter((entry) => entry.type === "loan" && entry.current > 0)) {
+    const kind = LOAN_KIND_OF_ACCOUNT[account.subtype] || "other";
+    const bill = payments.find((entry) => entry.bank_read.loan_kind === kind && !entry.bank_read.dup_ok && (!account.loan_payment || Math.abs(entry.amount - account.loan_payment) <= account.loan_payment * 0.1)) || null;
+    const payment = account.loan_payment || (bill && bill.amount);
+    if (!(payment > 0)) continue; // no payment known yet: nothing to work out
+    const today = settings.starting_balances.as_of_date;
+    const nextDue = account.next_due_date || autoNextDate(today, bill.day_of_month);
+    const rate = account.loan_rate_percent;
+    if (payment <= (account.current * (rate || 0)) / 1200) continue;
+    added.push({ name: account.name, kind, amount: autoCents(account.current), annual_rate_percent: rate ?? 0, payment: autoCents(payment), first_payment_date: nextDue, skipped_months: [],
+      ...(bill && bill.charge_text_contains ? { payment_text_contains: bill.charge_text_contains } : {}), found_by_bank: true, ...(rate == null ? { rate_missing: true } : {}) });
+    if (bill) bill.bank_read.dup_ok = true;
+  }
+  if (added.length) settings.loans = added;
+  return added;
+}
+// The next time a day of the month comes around, after today.
+function autoNextDate(today, day) {
+  for (let ahead = 1; ahead <= 31; ahead++) {
+    const date = autoShiftDays(today, ahead);
+    if (Number(date.slice(8, 10)) === day) return date;
+  }
+  return autoShiftDays(today, 30);
+}
+
+// Loan payments the app can see while the loan itself is missing or has no rate: the bank does not share that part.
+// Returns [{ billName, kind, payment, day, words }] and, for a tracked loan without its rate, { loanIndex }.
+function loansToFinish(settings) {
+  const tracked = settings.loans || [];
+  const missingLoans = (settings.monthly_bills_paid_from_checking || []).filter((bill) => (bill.bank_read || {}).loan_kind && !bill.bank_read.dup_ok
+    && !tracked.some((loan) => Math.abs(loan.payment - bill.amount) <= bill.amount * 0.02))
+    .map((bill) => ({ billName: bill.name, kind: bill.bank_read.loan_kind, payment: bill.every_days ? autoCents((bill.amount * 365.25) / 12 / bill.every_days) : bill.amount, day: bill.day_of_month, words: bill.charge_text_contains || [] }));
+  const missingRates = tracked.map((loan, loanIndex) => ({ loan, loanIndex })).filter(({ loan }) => loan.rate_missing && !loan.annual_rate_percent).map(({ loan, loanIndex }) => ({ billName: loan.name, kind: loan.kind, payment: loan.payment, loanIndex }));
+  return [...missingLoans, ...missingRates];
+}
+
+// ---- Bills that come every 3, 6 or 12 months (insurance, a yearly membership, pest control): the newer way only.
+// One payee, one account, about the same amount, and every gap the same length.
+const SPACED_HISTORY_DAYS = 800;
+const SPACED_PERIODS = [{ months: 3, days: 91, slack: 8, needed: 3 }, { months: 6, days: 182, slack: 12, needed: 2 }, { months: 12, days: 365, slack: 15, needed: 2 }];
+const YEARLY_PLAN_TEXT = /annual|yearly|renew|member|\bprime\b|subscription|\bplan\b|premium/;
+function detectSpacedCharges(transactions, accounts, today, alreadyBilledIds) {
+  const since = autoShiftDays(today, -SPACED_HISTORY_DAYS);
+  const groups = {};
+  for (const charge of transactions) {
+    const account = accounts[charge.account_id];
+    if (!account || !["depository", "credit"].includes(account.type) || !(charge.amount > 0) || charge.pending || charge.date < since || charge.date > today || alreadyBilledIds.has(charge.transaction_id)) continue;
+    if (autoTools.isCardPayment(charge) || autoTools.isRefund(charge) || autoTools.isPeerTransfer(charge) || autoIsTransferCategory(charge) || OWN_MONEY_TEXT.test(autoLineText(charge))) continue;
+    if (/annual (membership )?fee|membership fee|interest charge/.test(autoLineText(charge)) || /^BANK_FEES/.test(autoCategoryText(charge))) continue; // a card's own fee has its own place
+    const kind = recurringKindOf(charge);
+    if (kind === "visit") continue;
+    if (kind === "shop" && !YEARLY_PLAN_TEXT.test(autoLineText(charge))) continue; // shopping twice, half a year apart, is not a plan
+    const key = charge.account_id + "|" + autoSourceKey(charge);
+    (groups[key] = groups[key] || []).push(charge);
+  }
+  const found = [];
+  for (const charges of Object.values(groups)) {
+    charges.sort((first, second) => second.date.localeCompare(first.date));
+    const [newest] = charges;
+    const gaps = charges.slice(1).map((charge, position) => autoDaysBetween(charge.date, charges[position].date));
+    const isQuarterlyTax = /usataxpymt|\birs\b|estimated tax/.test(autoLineText(newest)) && charges.length >= 3 && charges.every((charge) => [1, 4, 6, 9].includes(Number(charge.date.slice(5, 7))));
+    const period = isQuarterlyTax ? { months: 3, days: 91, needed: 3 } : SPACED_PERIODS.find(({ days, slack }) => gaps.length && gaps.every((gap) => Math.abs(gap - days) <= slack));
+    if (!period || charges.length < period.needed || autoDaysBetween(newest.date, today) > period.days + 30) continue;
+    const amounts = charges.map((charge) => charge.amount);
+    if (Math.max(...amounts) > Math.min(...amounts) * 1.35) continue;
+    const kind = recurringKindOf(newest);
+    const newestMonth = Number(newest.date.slice(5, 7));
+    const onlyMonths = isQuarterlyTax ? [1, 4, 6, 9] : [...new Set(Array.from({ length: 12 / period.months }, (_, turn) => ((newestMonth - 1 + turn * period.months) % 12) + 1))].sort((first, second) => first - second);
+    const account = accounts[newest.account_id];
+    const isNamed = kind === "essential" || kind === "subscription" || YEARLY_PLAN_TEXT.test(autoLineText(newest));
+    found.push({ name: autoNiceName(newest), amount: autoCents(newest.amount), day: Number(newest.date.slice(8, 10)), onlyMonths, varies: false, isExpense: kind === "essential" || (kind === "other" && account.type === "depository") || /HOME_IMPROVEMENT/.test(autoCategoryText(newest)),
+      kind, words: autoTellingWords(newest), accountType: account.type, accountMask: account.mask, monthsSeen: charges.length, pattern: "fixed", confidence: isNamed ? "high" : "medium" });
+  }
+  return found;
+}
+
+// A brand-new account shows about a month, so a bill has come only once. The ones the bank itself names (rent, a phone, streaming)
+// are added and asked about; everything else waits until it repeats.
+const SURE_BILL_CATEGORY = /RENT_AND_UTILITIES|LOAN_PAYMENTS|INSURANCE|CHILDCARE|TV_AND_MOVIES|MUSIC_AND_AUDIO|GYMS_AND_FITNESS/;
+function firstMonthCharges(groups, transactions, accounts, today) {
+  if (!autoHistoryIsShort(transactions, today)) return [];
+  return Object.values(groups).filter((charges) => charges.length === 1 && SURE_BILL_CATEGORY.test(autoCategoryText(charges[0])) && ["essential", "subscription"].includes(recurringKindOf(charges[0]))).map(([charge]) => {
+    const account = accounts[charge.account_id], loanKind = loanKindOf(charge);
+    return { name: autoNiceName(charge), amount: autoCents(charge.amount), day: Number(charge.date.slice(8, 10)), varies: false, isExpense: recurringKindOf(charge) === "essential", kind: recurringKindOf(charge), words: autoTellingWords(charge),
+      accountType: account.type, accountMask: account.mask, ...(loanKind ? { loanKind } : {}), monthsSeen: 1, pattern: "fixed", confidence: "medium" };
+  });
+}
+
+// Which accounts the app follows, when a person has several: checking is where the pay lands (else the busiest one), savings is the
+// one that holds the most. Fills only what is empty; Set up can change it.
+function pickAccountsFromBank(settings, bankAccounts, store, today) {
+  const masks = settings.account_masks = settings.account_masks || {};
+  const transactions = Object.values(store.transactions || {});
+  const checkingAccounts = bankAccounts.filter((account) => account.type === "depository" && account.subtype === "checking");
+  if (!masks.checking && checkingAccounts.length > 1) {
+    const [payer] = steadyPayers(transactions, store.accounts || {}, today, new Set());
+    const since = autoShiftDays(today, -90);
+    const pointsOf = (account) => (payer ? payer.deposits.filter((deposit) => deposit.account_id === account.account_id).length * 1000 : 0) + transactions.filter((transaction) => transaction.account_id === account.account_id && transaction.date >= since).length;
+    masks.checking = [...checkingAccounts].sort((first, second) => pointsOf(second) - pointsOf(first))[0].mask;
+  }
+  const savingsAccounts = bankAccounts.filter((account) => account.type === "depository" && ["savings", "cash management", "money market"].includes(account.subtype));
+  if (!masks.savings && savingsAccounts.length > 1) masks.savings = [...savingsAccounts].sort((first, second) => (second.current || 0) - (first.current || 0))[0].mask;
 }
 
 // ---- Savings transfers: money leaving one of your accounts and landing in another of yours, same amount, within 3 days.
@@ -600,11 +829,13 @@ function autoAddRecurringItems(settings, items, found, options = {}) {
   const added = [];
   for (const item of items) {
     // Already in Bills under its own name (two halves of one payee are both new, so they are told apart by name).
-    if (item.words.some((word) => existingWords.includes(word)) && !addedNames.has(item.name.replace(/ \((first|second) half\)$/, ""))) continue;
+    const isKnown = autoTools.readsTheNewWay() ? item.words.length > 0 && item.words.every((word) => existingWords.includes(word)) : item.words.some((word) => existingWords.includes(word));
+    if (isKnown && !addedNames.has(item.name.replace(/ \((first|second) half\)$/, ""))) continue;
     if (item.words.length && item.words.every((word) => payWords.includes(word))) continue; // your employer, not a bill
     // Something you already track with the same amount, around the same day, on the same kind of account: it is that item.
     const sameKindList = item.accountType === "depository" ? settings.monthly_bills_paid_from_checking : settings.subscriptions_charged_to_cards;
-    if (!item.refillDays && sameKindList.some((existing) => existing.amount > 0 && Math.abs(existing.amount - item.amount) / existing.amount <= 0.02
+    const mayBeTheSame = (existing) => !autoTools.readsTheNewWay() || !existing.bank_read; // two plans the bank found on their own are two plans, even at one price on one day
+    if (!item.refillDays && sameKindList.some((existing) => mayBeTheSame(existing) && existing.amount > 0 && Math.abs(existing.amount - item.amount) / existing.amount <= 0.02
       && Math.abs(Math.min(existing.day_of_month || 0, 30) - Math.min(item.day || 0, 30)) <= 3)) continue;
     // A loan you already track (same payment, around the same day, or its payment words) is that payment, not a new bill.
     const trackedLoans = Array.isArray(settings.loans) ? settings.loans : (settings.car_loan ? [settings.car_loan] : []);
@@ -616,8 +847,8 @@ function autoAddRecurringItems(settings, items, found, options = {}) {
     })) continue;
     const seenKey = autoSeenKey(item);
     if (options.skipSeen && seenKeys.has(seenKey)) continue;
-    const bankRead = { amount: item.amount, ...(item.refillDays ? {} : { day_of_month: item.day }), varies: Boolean(item.varies), ms: options.nowMs || Date.now(), ...(item.confidence === "medium" || options.isNew ? { review: true } : {}), ...(options.isNew ? { is_new: true } : {}) };
-    const base = { name: item.name, amount: item.amount, day_of_month: item.day, ...(item.words.length ? { charge_text_contains: item.words } : {}), ...(item.isExpense ? { is_expense: true } : {}), found_by_bank: true, bank_read: bankRead };
+    const bankRead = { amount: item.amount, ...(item.refillDays ? {} : { day_of_month: item.day }), varies: Boolean(item.varies), ms: options.nowMs || Date.now(), ...(item.confidence === "medium" || options.isNew ? { review: true } : {}), ...(options.isNew ? { is_new: true } : {}), ...(item.loanKind ? { loan_kind: item.loanKind } : {}) };
+    const base = { name: item.name, amount: item.amount, day_of_month: item.day, ...(item.onlyMonths ? { only_months: item.onlyMonths } : {}), ...(item.everyDays ? { every_days: item.everyDays, counted_from: item.countedFrom } : {}), ...(item.words.length ? { charge_text_contains: item.words } : {}), ...(item.isExpense ? { is_expense: true } : {}), found_by_bank: true, bank_read: bankRead };
     const varying = item.varies ? { is_estimate: true, amount_changes_every_month: true } : {};
     if (item.accountType === "depository") {
       settings.monthly_bills_paid_from_checking.push({ ...base, ...varying });
@@ -632,7 +863,7 @@ function autoAddRecurringItems(settings, items, found, options = {}) {
     addedNames.add(item.name.replace(/ \((first|second) half\)$/, ""));
     seenKeys.add(seenKey);
     const paidFrom = item.accountType === "credit" ? ((settings.credit_cards || {})[cardKeyByMask[item.accountMask]] || {}).display_name || "card" : "checking";
-    const entry = { name: item.name, amount: item.refillDays ? autoCents(item.amount * item.refillDays.length) : item.amount, day: item.day, varies: item.varies, onCard: item.accountType === "credit", paidFrom, refills: Boolean(item.refillDays) };
+    const entry = { name: item.name, amount: item.refillDays ? autoCents(item.amount * item.refillDays.length) : item.amount, day: item.day, varies: item.varies, onCard: item.accountType === "credit", paidFrom, refills: Boolean(item.refillDays), ...(item.onlyMonths ? { onlyMonths: item.onlyMonths } : {}), ...(item.everyDays ? { everyDays: item.everyDays } : {}) };
     if (item.isExpense) found.expenses.push(entry);
     else found.subscriptions.push(entry);
     added.push(entry);
@@ -669,7 +900,13 @@ function autoSetupFromBank(settings, store, today, alreadyBilledIds = new Set(),
     }
   }
 
+  if (autoTools.readsTheNewWay() && pay && !(settings.other_paychecks || []).length) {
+    const others = detectOtherPaychecks(transactions, accounts, today, (settings.account_masks || {}).checking, pay);
+    if (others.length) { settings.other_paychecks = others; found.otherPaychecks = others; }
+  }
+
   autoAddRecurringItems(settings, detectRecurringCharges(transactions, accounts, today, alreadyBilledIds), found, { nowMs: options.nowMs });
+  if (autoTools.readsTheNewWay()) found.loans = addLoansFromBank(settings, options.bankAccounts || []);
 
   settings.annual_card_fees = settings.annual_card_fees || [];
   for (const fee of detectAnnualFees(transactions, accounts, settings, today)) {
@@ -685,4 +922,4 @@ function autoSetupFromBank(settings, store, today, alreadyBilledIds = new Set(),
   return found;
 }
 
-if (typeof module !== "undefined") module.exports = { detectPaycheck, detectPaySplits, detectRecurringCharges, detectSavingsWords, detectAnnualFees, addCardsFromBank, autoSetupFromBank, autoAddRecurringItems, autoSeenKey, autoPayBankRead, payDepositCandidates, autoSourceKey, autoTellingWords, recurringKindOf, autoShiftDays, autoDaysBetween, autoMedian, autoMostCommon, autoCents, autoLineText, autoWordsOf };
+if (typeof module !== "undefined") module.exports = { detectOtherPaychecks, pickAccountsFromBank, addLoansFromBank, loansToFinish, loanKindOf, detectPaycheck, detectPaySplits, detectRecurringCharges, detectSavingsWords, detectAnnualFees, addCardsFromBank, autoSetupFromBank, autoAddRecurringItems, autoSeenKey, autoPayBankRead, payDepositCandidates, autoSourceKey, autoTellingWords, recurringKindOf, autoShiftDays, autoDaysBetween, autoMedian, autoMostCommon, autoCents, autoLineText, autoWordsOf };

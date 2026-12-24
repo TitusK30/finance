@@ -38,6 +38,24 @@ function isPaydayOn(paycheck, dateText) {
   return true;
 }
 
+// A bill that comes only in some months (insurance twice a year, a yearly plan) lists them in only_months ([1, 7]). Without it, every month.
+function comesInMonth(item, dateText) {
+  return !item.only_months || item.only_months.includes(Number(dateText.slice(5, 7)));
+}
+
+// Does a bill or subscription come out on this day? Most come on a day of the month. A weekly or every-two-weeks one
+// (day care, some car loans) has every_days (7 or 14) and is counted from the date in counted_from.
+function itemComesOn(item, dateText) {
+  if (item.every_days) return Math.round((Date.parse(dateText + "T00:00:00Z") - Date.parse(item.counted_from + "T00:00:00Z")) / 86400000) % item.every_days === 0;
+  return (item.assumed_days_of_month || [item.day_of_month]).some((day) => day && dayOfMonthOn(dateText, day));
+}
+// The days of one month an item comes on: [15], or [2, 9, 16, 23, 30] for a weekly one.
+function itemDaysInMonth(item, yearMonth) {
+  if (!item.every_days) return item.assumed_days_of_month || [item.day_of_month];
+  const daysInMonth = new Date(Date.UTC(Number(yearMonth.slice(0, 4)), Number(yearMonth.slice(5, 7)), 0)).getUTCDate();
+  return Array.from({ length: daysInMonth }, (_, position) => position + 1).filter((day) => itemComesOn(item, `${yearMonth}-${String(day).padStart(2, "0")}`));
+}
+
 function paychecksPerYear(paycheck) {
   return { weekly: 52, biweekly: 26, semimonthly: 24, monthly: 12 }[paycheck.frequency || "weekly"] || 52;
 }
@@ -122,9 +140,7 @@ function buildForecast(settings, horizonDays, whatIfPurchases = []) {
   const subscriptions = settings.subscriptions_charged_to_cards || [];
   for (let date = addDays(startDate, 1); date <= lastDate; date = addDays(date, 1)) {
     for (const subscription of subscriptions) {
-      const chargeDays = subscription.assumed_days_of_month || [subscription.day_of_month];
-      const isChargedToday = chargeDays.some((day) => day && dayOfMonthOn(date, day));
-      if (!isChargedToday || (subscription.last_month && date.slice(0, 7) > subscription.last_month) || (subscription.first_month && date.slice(0, 7) < subscription.first_month)) continue;
+      if (!itemComesOn(subscription, date) || (subscription.last_month && date.slice(0, 7) > subscription.last_month) || (subscription.first_month && date.slice(0, 7) < subscription.first_month) || !comesInMonth(subscription, date)) continue;
       const card = settings.credit_cards[subscription.card];
       scheduleCardPayment(dueDateForCharge(card, date), knownAmountFor(subscription, date), card.display_name + " payment", true, card);
     }
@@ -172,12 +188,14 @@ function buildForecast(settings, horizonDays, whatIfPurchases = []) {
       const paycheckAmount = settings.paycheck.one_time_amount_overrides[date] ?? settings.paycheck.usual_take_home_amount;
       events.push({ label: "Paycheck", amount: paycheckAmount });
     }
+    // A second job or a partner's pay (settings.other_paychecks), each on its own schedule.
+    for (const other of settings.other_paychecks || []) if (other.usual_take_home_amount > 0 && isPaydayOn(other, date)) events.push({ label: other.name || "Second paycheck", amount: other.usual_take_home_amount });
     for (const typed of typedPaychecks) if (typed.date === date || (date === firstForecastDate && typed.date <= startDate)) events.push({ label: "Paycheck", amount: typed.amount });
 
     if (weeklyEverydaySpending > 0 && dayOfWeek === 0) events.push({ label: "Everyday spending", amount: -weeklyEverydaySpending, is_estimate: true });
 
     for (const bill of settings.monthly_bills_paid_from_checking) {
-      if (dayOfMonthOn(date, bill.day_of_month) && !(bill.last_month && date.slice(0, 7) > bill.last_month) && !(bill.first_month && date.slice(0, 7) < bill.first_month)) {
+      if (itemComesOn(bill, date) && !(bill.last_month && date.slice(0, 7) > bill.last_month) && !(bill.first_month && date.slice(0, 7) < bill.first_month) && comesInMonth(bill, date)) {
         const knownAmount = (bill.known_amounts || {})[date.slice(0, 7)];
         events.push({ label: bill.name, amount: -knownAmountFor(bill, date), is_estimate: Boolean(bill.is_estimate) && !(knownAmount > 0) });
       }
@@ -235,4 +253,4 @@ function paydaysInMonth(paycheck, yearMonth) {
   return count;
 }
 
-if (typeof module !== "undefined") module.exports = { knownAmountFor, paydaysInMonth, setUnpaidBillsDueToday, setCardPaymentsAlreadyInBalance, setGuessedStatementSplits, setTypedPaychecks, setPaidEarlyDates, buildForecast, cardRoom, balanceOn, dueDateForCharge, isPaydayOn, paychecksPerYear };
+if (typeof module !== "undefined") module.exports = { comesInMonth, itemComesOn, itemDaysInMonth, knownAmountFor, paydaysInMonth, setUnpaidBillsDueToday, setCardPaymentsAlreadyInBalance, setGuessedStatementSplits, setTypedPaychecks, setPaidEarlyDates, buildForecast, cardRoom, balanceOn, dueDateForCharge, isPaydayOn, paychecksPerYear };

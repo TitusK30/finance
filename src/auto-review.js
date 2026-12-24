@@ -223,7 +223,7 @@ function maintainItems(settings, detectedItems, transactions, today, nowMs, chan
         item.amount = detected.amount; read.amount = detected.amount;
       }
     }
-    if (item.day_of_month !== undefined && item.day_of_month === read.day_of_month && detected.day && reviewDayGap(detected.day, item.day_of_month) >= 2) {
+    if (!item.every_days && !detected.everyDays && item.day_of_month !== undefined && item.day_of_month === read.day_of_month && detected.day && reviewDayGap(detected.day, item.day_of_month) >= 2) {
       changes.push(`${item.name} moved to day ${detected.day}.`);
       item.day_of_month = detected.day; read.day_of_month = detected.day;
     }
@@ -231,7 +231,7 @@ function maintainItems(settings, detectedItems, transactions, today, nowMs, chan
   // A bank-found bill with no charge in 75 days (and read at least 40 days ago) is probably over: ask, never delete.
   for (const item of [...settings.monthly_bills_paid_from_checking, ...settings.subscriptions_charged_to_cards]) {
     const read = item.bank_read;
-    if (!read || seenItems.has(item) || read.refills || item.refills_when_needed) continue;
+    if (!read || seenItems.has(item) || read.refills || item.refills_when_needed || item.only_months) continue;
     const words = (item.charge_text_contains || []).map((word) => word.toLowerCase());
     if (!words.length || (nowMs - (read.ms || 0)) < 40 * 86400000) continue;
     const lastCharge = transactions.filter((charge) => charge.amount > 0 && !charge.pending && charge.date <= today && words.every((word) => reviewTools.autoLineText(charge).includes(word))).map((charge) => charge.date).sort().pop();
@@ -328,7 +328,8 @@ function trackedTwinOf(settings, listName, item) {
     if (loan) return loan.name || "your loan";
   }
   const list = listName === "bill" ? settings.monthly_bills_paid_from_checking : settings.subscriptions_charged_to_cards;
-  const twin = list.find((other) => other !== item && !(other.bank_read && !item.bank_read) && closeInMoney(item.amount, other.amount) && closeInDay(item.day_of_month, other.day_of_month) && (listName === "bill" || other.card === item.card));
+  const areBothFinds = (other) => settings.bank_reading === 2 && other.bank_read && item.bank_read; // two payees the bank named itself are two bills
+  const twin = list.find((other) => other !== item && !areBothFinds(other) && !(other.bank_read && !item.bank_read) && closeInMoney(item.amount, other.amount) && closeInDay(item.day_of_month, other.day_of_month) && (listName === "bill" || other.card === item.card));
   return twin ? twin.name : null;
 }
 
@@ -343,6 +344,14 @@ function reviewScheduleWords(paycheck) {
   if (paycheck.frequency === "biweekly") return `every other ${paycheck.pay_weekday || "week"}`;
   if (paycheck.frequency === "semimonthly") return `on the ${(paycheck.semimonthly_days || []).map((day) => (day >= 28 ? "last day" : reviewOrdinal(day))).join(" and ")}`;
   return `on the ${reviewOrdinal(paycheck.month_day || 1)}`;
+}
+const reviewMonthNames = (months) => months.map((month) => ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][month - 1]).join(", "); // [1, 7] -> "Jan, Jul"
+// "day 15", "refills", "every week", "day 5 in Jan, Jul". Takes a stored item or a fresh find.
+function whenWordsOf(item) {
+  const everyDays = item.every_days || item.everyDays, months = item.only_months || item.onlyMonths;
+  if (everyDays) return everyDays === 7 ? "every week" : "every 2 weeks";
+  if (item.refills_when_needed || item.refillDays) return "refills";
+  return `day ${item.day_of_month || item.day}${months ? " in " + reviewMonthNames(months) : ""}`;
 }
 const reviewDayWords = (day) => (day >= 28 ? "the last day" : "the " + reviewOrdinal(day));
 
@@ -367,13 +376,13 @@ function reviewItemsOf(settings) {
       items.push({ id: `cardcheck|${cardKey}`, icon: "&#128197;", title: `${card.display_name}: does it close on ${reviewDayWords(card.date_check.close_day)}?`, detail: `Your bank says so; you have ${reviewDayWords(card.statement_close_day)}.`, choices: [{ key: "use", label: "Use the bank's" }, { key: "keep", label: "Keep mine" }] });
   }
   for (const suggestion of settings.bank_suggestions || [])
-    items.push({ id: "new|" + suggestion.key, icon: "&#10024;", title: `New: ${suggestion.name}`, detail: `${suggestion.detected.varies ? "about " : ""}${reviewMoney(suggestion.amount)} · ${suggestion.detected.refillDays ? "refills" : "day " + suggestion.day} · ${suggestion.detected.accountType === "credit" ? "on a card" : "from checking"}`, choices: [{ key: "add", label: "Add it" }, { key: "skip", label: "Not a bill" }] });
+    items.push({ id: "new|" + suggestion.key, icon: "&#10024;", title: `New: ${suggestion.name}`, detail: `${suggestion.detected.varies ? "about " : ""}${reviewMoney(suggestion.amount)} · ${whenWordsOf(suggestion.detected)} · ${suggestion.detected.accountType === "credit" ? "on a card" : "from checking"}`, choices: [{ key: "add", label: "Add it" }, { key: "skip", label: "Not a bill" }] });
   const listed = [["bill", settings.monthly_bills_paid_from_checking || [], "from checking"], ["sub", settings.subscriptions_charged_to_cards || [], "on a card"]];
   for (const [listKind, list, where] of listed) {
     for (const item of list) {
       const itemRead = item.bank_read;
       if (!itemRead) continue;
-      const detail = `${item.amount_changes_every_month ? "about " : ""}${reviewMoney(item.amount)} · ${item.refills_when_needed ? "refills" : "day " + item.day_of_month} · ${where}`;
+      const detail = `${item.amount_changes_every_month ? "about " : ""}${reviewMoney(item.amount)} · ${whenWordsOf(item)} · ${where}`;
       const twinName = itemRead.dup_ok ? null : trackedTwinOf(settings, listKind, item);
       if (twinName) {
         items.push({ id: `${listKind}|${item.name}`, icon: "&#128257;", title: `Is ${item.name} the same as ${twinName}?`, detail, choices: [{ key: "dupremove", label: "Same, remove it" }, { key: "dupkeep", label: "No, keep both" }] });
@@ -381,7 +390,7 @@ function reviewItemsOf(settings) {
         items.push({ id: `${listKind}|${item.name}`, icon: "&#128564;", title: `Still paying ${item.name}?`, detail: typeof itemRead.stale === "string" ? `No charge since ${itemRead.stale}.` : "No charge found lately.", choices: [{ key: "yes", label: "Yes, keep it" }, { key: "remove", label: "It ended" }] });
       } else if (itemRead.review && item.amount === itemRead.amount) {
         const choices = [{ key: "yes", label: "Yes" }, item.is_expense ? { key: "tosub", label: "A subscription" } : { key: "toexpense", label: "An expense" }, { key: "remove", label: "Not a bill" }];
-        items.push({ id: `${listKind}|${item.name}`, icon: itemRead.is_new ? "&#10024;" : "&#129534;", title: itemRead.is_new ? `New: ${item.name}` : `Is ${item.name} a monthly ${item.is_expense ? "expense" : "subscription"}?`, detail, choices });
+        items.push({ id: `${listKind}|${item.name}`, icon: itemRead.is_new ? "&#10024;" : "&#129534;", title: itemRead.is_new ? `New: ${item.name}` : item.only_months || item.every_days ? `Is ${item.name} a ${item.is_expense ? "bill" : "subscription"}?` : `Is ${item.name} a monthly ${item.is_expense ? "expense" : "subscription"}?`, detail, choices });
       }
     }
   }

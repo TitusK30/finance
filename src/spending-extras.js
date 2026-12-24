@@ -537,6 +537,7 @@ function plannedPayForFutureMonth(settings, yearMonth, usualPayEach) {
     }
     if (closest) amountByPayday[closest.payday] = typed.amount; else extraTyped += typed.amount;
   }
+  for (const other of settings.other_paychecks || []) extraTyped += paydaysInMonth(other, yearMonth) * other.usual_take_home_amount;
   return Object.values(amountByPayday).reduce((sum, amount) => sum + amount, extraTyped);
 }
 
