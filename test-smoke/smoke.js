@@ -9,6 +9,8 @@ const { chromium } = require("playwright");
 const repoFolder = path.join(__dirname, "..");
 const RELAY_ADDRESS = "https://relay.example.test";
 const TODAYS_TO_TRY = ["2026-06-15", "2026-08-31"]; // a plain day, and the last day of a long month
+const SAMPLE_PUSH_KEY = "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8"; // the example public key in RFC 8291
+const pushRequests = []; // what the app sent to the pretend relay's /push/ routes
 const CONTENT_TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".json": "application/json" };
 
 const shiftDate = (dateText, days) => new Date(Date.parse(dateText + "T00:00:00Z") + days * 86400000).toISOString().slice(0, 10);
@@ -73,7 +75,9 @@ async function answerAsRelay(route, today) {
   const request = route.request();
   const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*", "access-control-expose-headers": "*", "x-relay-version": "2" };
   const relayPath = new URL(request.url()).pathname;
-  const answers = { "/refresh": sampleRefresh(today), "/transactions": sampleTransactions(today) };
+  const answers = { "/refresh": sampleRefresh(today), "/transactions": sampleTransactions(today),
+    "/push/key": { public_key: SAMPLE_PUSH_KEY }, "/push/save": { ok: true, public_key: SAMPLE_PUSH_KEY, timer_last_ran_ms: null }, "/push/remove": { ok: true }, "/push/test": { sent: true, status: 201, reason: "" } };
+  if (request.method() === "POST" && relayPath.startsWith("/push/")) pushRequests.push({ relayPath, body: request.postDataJSON() });
   await route.fulfill({ status: request.method() === "OPTIONS" ? 204 : 200, headers, contentType: "application/json", body: request.method() === "OPTIONS" ? "" : JSON.stringify(answers[relayPath] || {}) });
 }
 
@@ -157,6 +161,65 @@ async function runOneDay(browser, appAddress, today) {
   await page.evaluate(() => document.querySelectorAll(".date-cover").forEach((sheet) => sheet.remove()));
   await openEveryPage("after reading the bank");
 
+  step = "phone notifications";
+  await context.grantPermissions(["notifications"], { origin: appAddress });
+  // Headless Chrome has no push service to subscribe to, so only the subscription itself is pretend.
+  await page.evaluate(() => {
+    let subscription = null;
+    PushManager.prototype.getSubscription = async () => subscription;
+    PushManager.prototype.subscribe = async (options) => {
+      if (!options.userVisibleOnly || options.applicationServerKey.length !== 65) throw new Error("bad subscribe options");
+      const endpoint = "https://web.push.apple.com/sample";
+      return (subscription = { endpoint, options, toJSON: () => ({ endpoint, keys: { p256dh: "sample", auth: "sample" } }), unsubscribe: async () => { subscription = null; return true; } });
+    };
+    showPage("settings");
+  });
+  pushRequests.length = 0;
+  const pushSwitch = (key) => page.locator(`.push-sheet [data-push-switch="${key}"]`);
+  const toastSays = (text) => page.waitForFunction((wanted) => document.getElementById("toast").textContent.includes(wanted), text, { timeout: 5000 }).catch(async () => report(`expected the toast "${text}", got "${await page.locator("#toast").textContent()}"`));
+  await page.click("#push-settings-button");
+  await pushSwitch("master").click();
+  await toastSays("Notifications are on");
+  const firstSave = pushRequests.find((sent) => sent.relayPath === "/push/save");
+  expect(firstSave && firstSave.body.schedule.floor > 0 && firstSave.body.schedule.checking_account_id === "checking-1" && firstSave.body.time_zone === "America/New_York", "the relay did not get this phone's schedule");
+  await pushSwitch("billdue").click();
+  await toastSays("Bill from checking due: off");
+  await page.click(".push-sheet .push-more > summary");
+  await page.click('.push-sheet [data-push-edit="time"]');
+  await page.fill("#setup-sheet-time", "07:30");
+  await page.click("[data-setup-sheet-save]");
+  await toastSays("Reminders at 7:30 AM");
+  const { preferences } = pushRequests[pushRequests.length - 1].body;
+  expect(preferences.billdue === false && preferences.reminder_minute === 450, "the choices did not reach the relay");
+  await page.click('.push-sheet [data-push-edit="quiet"]');
+  await page.click('[data-sheet-chip="on"][data-chip-value="yes"]');
+  await page.click("[data-setup-sheet-save]");
+  await toastSays("Quiet hours are on");
+  await page.click(".push-sheet [data-push-test]");
+  await toastSays("Sent.");
+
+  step = "tapping a notification";
+  const worker = context.serviceWorkers()[0] || await context.waitForEvent("serviceworker", { timeout: 5000 });
+  // The real worker code: a push shows a notification, and a tap leaves its link and wakes the app.
+  const shown = await worker.evaluate(async () => {
+    const waiting = [];
+    const send = (type, more) => { const event = new Event(type); Object.assign(event, more, { waitUntil: (work) => waiting.push(work) }); self.dispatchEvent(event); };
+    send("push", { data: { json: () => ({ title: "New charge at Sample Cafe", body: "$12.50", tag: "charge-1", url: "./?open=charge&id=sample-31" }) } });
+    send("push", { data: null });
+    await Promise.all(waiting.splice(0));
+    const notifications = await self.registration.getNotifications();
+    send("notificationclick", { notification: notifications.find((one) => one.tag === "charge-1") });
+    await Promise.all(waiting).catch(() => {});
+    return notifications.map((one) => one.title).sort();
+  });
+  expect(JSON.stringify(shown) === '["Finance OS","New charge at Sample Cafe"]', "the notifications shown were " + JSON.stringify(shown));
+  const chargeRow = page.locator('#spending-main .charge-row.is-from-push[data-charge-id="sample-31"]');
+  await chargeRow.waitFor({ timeout: 5000 }).catch(() => report("the charge did not open"));
+  await page.goto(appAddress + "/index.html?open=charge&id=sample-31", { waitUntil: "load" });
+  await chargeRow.waitFor({ timeout: 5000 }).catch(() => report("the charge did not open from its address"));
+  expect(!(await page.evaluate(() => location.search)), "the link stayed in the address: " + page.url());
+  expect(await page.evaluate(() => !isBackedUpKey(PUSH_DEVICE_KEY)), "this phone's secret would go into backups");
+
   await context.close();
   return problems;
 }
@@ -170,7 +233,7 @@ async function main() {
   } finally { await browser.close(); server.close(); }
   for (const problem of problems) console.error("FAIL " + problem);
   if (problems.length) process.exit(1);
-  console.log(`Smoke test OK: every page and both refreshes, on ${TODAYS_TO_TRY.length} dates.`);
+  console.log(`Smoke test OK: every page, both refreshes and phone notifications, on ${TODAYS_TO_TRY.length} dates.`);
 }
 
 main().catch((error) => { console.error(error); process.exit(1); });

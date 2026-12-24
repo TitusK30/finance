@@ -212,7 +212,7 @@ async function plaidWebhookIsGenuine(env, request, bodyText) {
   return sameText(bodyHash, payload.request_body_sha256);
 }
 
-// Remembers, per login, that webhooks work and when Plaid last said there were new transactions.
+// Remembers, per login, that webhooks work and when Plaid last said there were new transactions. Returns the login's id when it has some.
 async function rememberWebhook(env, bodyText) {
   const { webhook_type, webhook_code, item_id } = JSON.parse(bodyText);
   if (!/^[A-Za-z0-9_-]{1,100}$/.test(String(item_id || "")) || !(await env.TOKENS.get("item:" + item_id))) return;
@@ -223,6 +223,7 @@ async function rememberWebhook(env, bodyText) {
   if (webhook_type === "ITEM") news.item_code = String(webhook_code || "").slice(0, 60);
   await env.TOKENS.put("news:" + item_id, JSON.stringify(news));
   await env.TOKENS.delete("cache:refresh");
+  return webhook_type === "TRANSACTIONS" ? item_id : null;
 }
 
 // "bank" covers checking, savings and credit cards. "investments" covers retirement.
@@ -277,6 +278,7 @@ async function removeLogin(env, itemId) {
     if (error.message !== "ITEM_NOT_FOUND") throw error; // already gone at Plaid: still clean up here
   }
   await env.TOKENS.delete("item:" + itemId);
+  if (env.PUSH_DB) await env.PUSH_DB.prepare("DELETE FROM push_logins WHERE item_id = ?").bind(itemId).run().catch(() => {}); // no table yet: nothing to forget
   return { removed: true, label: item.label };
 }
 
@@ -408,7 +410,7 @@ function slimTransaction(transaction) {
 }
 
 // Pulls everything new since the cursor the phone sends. Nothing is stored here: the phone keeps the history.
-async function transactionChanges(env, accessToken, startingCursor) {
+async function transactionChanges(env, accessToken, startingCursor, withBalances = false) {
   for (let attempt = 0; attempt < 2; attempt++) {
     const changes = { added: [], modified: [], removed: [], accounts: [], next_cursor: startingCursor || null };
     try {
@@ -418,6 +420,7 @@ async function transactionChanges(env, accessToken, startingCursor) {
         changes.modified.push(...reply.modified.map(slimTransaction));
         changes.removed.push(...reply.removed.map((entry) => entry.transaction_id));
         changes.accounts = reply.accounts.map((account) => ({ account_id: account.account_id, mask: account.mask, name: account.name, type: account.type, subtype: account.subtype }));
+        if (withBalances) changes.balances = Object.fromEntries(reply.accounts.map((account) => [account.account_id, account.balances?.available ?? account.balances?.current]).filter(([, balance]) => typeof balance === "number"));
         changes.next_cursor = reply.next_cursor;
         if (!reply.has_more) return changes;
       }
@@ -468,8 +471,465 @@ async function saveDailyBackupCopy(env, phoneId, backupText, metadata) {
   for (const oldName of days.slice(0, Math.max(0, days.length - BACKUP_DAYS_KEPT))) await env.TOKENS.delete(oldName);
 }
 
+// ---- Phone notifications (Web Push) ----
+// Optional: everything here waits for the PUSH_DB binding (a free D1 database) and does nothing without it.
+// Each phone registers itself with a random id and secret and keeps its own choices, so one phone never touches another's.
+// New charges are found by asking Plaid's /transactions/sync with a cursor of the relay's own (each phone's refresh keeps
+// its own cursors), when Plaid's webhook says so and every few minutes from the cron trigger. No billed Plaid call is made.
+const PUSH_TABLES = [
+  "CREATE TABLE IF NOT EXISTS push_config (name TEXT PRIMARY KEY, value TEXT NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS push_devices (device_id TEXT PRIMARY KEY, secret_hash TEXT NOT NULL, endpoint TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, time_zone TEXT NOT NULL, preferences TEXT NOT NULL, schedule TEXT NOT NULL, updated_ms INTEGER NOT NULL, last_test_ms INTEGER NOT NULL DEFAULT 0)",
+  "CREATE TABLE IF NOT EXISTS push_logins (item_id TEXT PRIMARY KEY, cursor TEXT NOT NULL, watching_since TEXT NOT NULL, balances TEXT NOT NULL, checked_ms INTEGER NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS push_seen (transaction_id TEXT PRIMARY KEY, account_id TEXT NOT NULL, amount REAL NOT NULL, date TEXT NOT NULL, first_seen_ms INTEGER NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS push_waiting (device_id TEXT NOT NULL, transaction_id TEXT NOT NULL, details TEXT NOT NULL, created_ms INTEGER NOT NULL, claimed_ms INTEGER, sent_ms INTEGER, PRIMARY KEY (device_id, transaction_id))",
+  "CREATE TABLE IF NOT EXISTS push_sent (device_id TEXT NOT NULL, sent_key TEXT NOT NULL, sent_ms INTEGER NOT NULL, PRIMARY KEY (device_id, sent_key))",
+];
+const PUSH_DEVICES_ALLOWED = 20;
+const PUSH_REMINDERS_PER_RUN = 15; // the rest go out on the next run, a few minutes later (free Workers allow 50 database calls a run)
+const PUSH_CLAIM_EXPIRES_MS = 600000; // a send that was cut off is tried again after this long
+const PUSH_WAITING_EXPIRES_MS = 2 * DAY_MS;
+const PUSH_TEST_EVERY_MS = 10000;
+const SCHEDULE_GOOD_FOR_MS = 14 * DAY_MS;
+const FLOOR_LOOKS_AHEAD_DAYS = 7;
+const OLDEST_NEW_CHARGE_DAYS = 14; // anything older that turns up is history loading, not news
+// Only the browser makers' own push services, so the relay can never be pointed at another address.
+const PUSH_SERVICE_HOSTS = /(^|\.)(push\.apple\.com|fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com)$/;
+
+const shiftDateText = (dateText, days) => new Date(Date.parse(dateText + "T00:00:00Z") + days * DAY_MS).toISOString().slice(0, 10);
+const isDateText = (text) => /^\d{4}-\d{2}-\d{2}$/.test(String(text)) && !Number.isNaN(Date.parse(text));
+const pushMoney = (amount) => "$" + Math.abs(amount).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const shortDate = (dateText) => new Date(dateText + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+
+function base64UrlText(bytes) {
+  let plain = "";
+  for (const byte of new Uint8Array(bytes)) plain += String.fromCharCode(byte);
+  return btoa(plain).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function joinBytes(...parts) {
+  const joined = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
+  let position = 0;
+  for (const part of parts) { joined.set(part, position); position += part.length; }
+  return joined;
+}
+const textBytes = (text) => new TextEncoder().encode(text);
+
+// The phone's own calendar day and minutes since its midnight, never the server's.
+function localClock(timeZone, nowMs) {
+  const parts = {};
+  const format = new Intl.DateTimeFormat("en-US", { timeZone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+  for (const part of format.formatToParts(new Date(nowMs))) parts[part.type] = part.value;
+  return { date: `${parts.year}-${parts.month}-${parts.day}`, minutes: Number(parts.hour) * 60 + Number(parts.minute) };
+}
+
+// ---- What a phone may store ----
+function cleanPushPreferences(given) {
+  const wanted = given && typeof given === "object" ? given : {};
+  const minuteOf = (value, fallback) => (Number.isInteger(value) && value >= 0 && value < 1440 ? value : fallback);
+  return {
+    transactions: wanted.transactions !== false, lowchecking: wanted.lowchecking !== false, carddue: wanted.carddue !== false, billdue: wanted.billdue !== false,
+    include_transfers: wanted.include_transfers === true, hide_amounts: wanted.hide_amounts === true, reminder_minute: minuteOf(wanted.reminder_minute, 540),
+    quiet_on: wanted.quiet_on === true, quiet_from: minuteOf(wanted.quiet_from, 1320), quiet_to: minuteOf(wanted.quiet_to, 420),
+  };
+}
+function cleanPushSchedule(given, nowMs) {
+  const sent = given && typeof given === "object" ? given : {};
+  const listOf = (value) => (Array.isArray(value) ? value.slice(0, 200) : []);
+  const numberOrNull = (value) => (typeof value === "number" && Number.isFinite(value) ? value : null);
+  return {
+    uploaded_ms: nowMs,
+    due: listOf(sent.due).filter((entry) => entry && isDateText(entry.date) && ["card_due", "bill_due"].includes(entry.kind) && numberOrNull(entry.amount) !== null)
+      .map((entry) => ({ date: entry.date, kind: entry.kind, label: String(entry.label || "Payment").slice(0, 60), amount: entry.amount })),
+    checking_events: listOf(sent.checking_events).filter((entry) => entry && isDateText(entry.date) && numberOrNull(entry.amount) !== null).map((entry) => ({ date: entry.date, amount: entry.amount })),
+    floor: numberOrNull(sent.floor),
+    checking_balance: numberOrNull(sent.checking_balance),
+    balance_date: isDateText(sent.balance_date) ? sent.balance_date : null,
+    balance_read_ms: Math.min(nowMs, numberOrNull(sent.balance_read_ms) || 0),
+    checking_account_id: String(sent.checking_account_id || "").slice(0, 100),
+    savings_words: listOf(sent.savings_words).map((word) => String(word).toLowerCase().replace(/[^a-z0-9 ]/g, "").trim().slice(0, 60)).filter(Boolean).slice(0, 20),
+  };
+}
+function cleanTimeZone(timeZone) {
+  try { new Intl.DateTimeFormat("en-US", { timeZone: String(timeZone) }); return String(timeZone); } catch (error) { return "UTC"; }
+}
+function cleanSubscription(subscription) {
+  const { endpoint, keys } = subscription || {};
+  let address;
+  try { address = new URL(endpoint); } catch (error) { throw new Error("BAD_SUBSCRIPTION"); }
+  const isKeyOf = (text, length) => /^[A-Za-z0-9_-]{16,120}$/.test(String(text)) && base64UrlBytes(text).length === length;
+  if (address.protocol !== "https:" || address.port || address.username || !PUSH_SERVICE_HOSTS.test(address.hostname) || endpoint.length > 1000
+    || !isKeyOf(keys?.p256dh, 65) || !isKeyOf(keys?.auth, 16)) throw new Error("BAD_SUBSCRIPTION");
+  return { endpoint, p256dh: keys.p256dh, auth: keys.auth };
+}
+
+// ---- Deciding what is worth a notification (plain logic, no storage) ----
+function isQuietNow(preferences, minutes) {
+  const { quiet_on, quiet_from, quiet_to } = preferences;
+  if (!quiet_on || quiet_from === quiet_to) return false;
+  return quiet_from < quiet_to ? minutes >= quiet_from && minutes < quiet_to : minutes >= quiet_from || minutes < quiet_to;
+}
+
+// Card payments and moves between your own accounts. Money sent to a person (Zelle, Venmo) is real money out, so it is not one.
+// The same idea as isCardPayment and isSavingsMove in the app (src/spending.js).
+const CARD_PAYMENT_WORDS = /credit crd|credit card|crd pmt|card pmt|card payment|payment thank you|(capital one|citi|chase|discover|amex|american express|barclays|synchrony|bank of america|wells fargo)\b.*\b(pmt|payment|autopay|epay)\b/;
+const PERSON_PAYMENT_WORDS = /\bzelle\b|\bvenmo\b|cash ?app|\bpaypal\b|apple cash|google pay/;
+function isMoneyMovedBetweenOwnAccounts(transaction, savingsWords) {
+  const text = `${transaction.merchant_name || ""} ${transaction.name || ""}`.toLowerCase().replace(/[^a-z0-9 ]/g, "").replace(/\s+/g, " ");
+  const detail = String(transaction.category_detail || "");
+  if (detail.includes("CREDIT_CARD_PAYMENT") || CARD_PAYMENT_WORDS.test(text)) return true;
+  if (savingsWords.some((word) => text.includes(word))) return true;
+  return /^TRANSFER_(IN|OUT)_(SAVINGS|ACCOUNT_TRANSFER|INVESTMENT_AND_RETIREMENT_FUNDS)/.test(detail) && !PERSON_PAYMENT_WORDS.test(text);
+}
+
+// The charges nobody was told about yet. A posted charge whose pending version was already seen is the same charge, not news;
+// so is one that was already pending before the relay started watching.
+function pickNewTransactions(added, seenIds, watchingSince, todayUtc) {
+  const known = new Set(seenIds);
+  return added.filter((transaction) => {
+    const isKnown = known.has(transaction.transaction_id) || (transaction.pending_transaction_id && known.has(transaction.pending_transaction_id));
+    known.add(transaction.transaction_id);
+    const happenedOn = transaction.pending_transaction_id ? transaction.authorized_date || transaction.date : transaction.date;
+    return !isKnown && happenedOn >= watchingSince && transaction.date >= shiftDateText(todayUtc, -OLDEST_NEW_CHARGE_DAYS);
+  });
+}
+
+function transactionLine(details, hidesAmounts) {
+  return details.name + (hidesAmounts ? "" : ` ${details.amount < 0 ? "+" : ""}${pushMoney(details.amount)}`);
+}
+// One new charge gets its own notification; several at once become one with a short list.
+function transactionsMessage(list, preferences) {
+  const hidesAmounts = preferences.hide_amounts;
+  if (list.length > 1) {
+    const shown = list.slice(0, 4).map((details) => transactionLine(details, hidesAmounts));
+    if (list.length > 4) shown.push(`and ${list.length - 4} more`);
+    return { title: `${list.length} new transactions`, body: shown.join("\n"), tag: "charges-" + list[0].id, url: "./?open=spending" };
+  }
+  const [details] = list;
+  const start = details.amount >= 0 ? "New charge at" : details.is_card ? "Money back from" : "Money in from";
+  return {
+    title: `${start} ${details.name}${hidesAmounts ? "" : " " + pushMoney(details.amount)}`,
+    body: details.account_name + (details.pending ? " · pending" : ""),
+    tag: "charge-" + details.id, url: "./?open=charge&id=" + encodeURIComponent(details.id),
+  };
+}
+
+// Checking, day by day for the next week: the newest balance known, then the amounts the app expected. An expected amount the
+// bank has shown since the phone's upload is already in the balance, so it is not taken off twice.
+// newerBalance: {available, read_ms, date} from the relay's own watch, or null. seenSince: [{amount, date}], positive = money out.
+function floorDip(schedule, newerBalance, seenSince, today, nowMs) {
+  if (schedule.floor === null || schedule.checking_balance === null || !schedule.balance_date || nowMs - schedule.uploaded_ms > SCHEDULE_GOOD_FOR_MS) return null;
+  const isNewer = newerBalance && newerBalance.read_ms > schedule.balance_read_ms;
+  let balance = isNewer ? newerBalance.available : schedule.checking_balance;
+  const balanceDate = isNewer ? newerBalance.date : schedule.balance_date;
+  const unmatched = [...seenSince];
+  const stillExpected = schedule.checking_events.filter((expected) => {
+    const position = unmatched.findIndex((seen) => Math.abs(seen.amount + expected.amount) <= Math.max(1, Math.abs(expected.amount) * 0.05)
+      && Math.abs(Date.parse(seen.date) - Date.parse(expected.date)) <= 5 * DAY_MS);
+    if (position === -1) return expected.date >= balanceDate;
+    unmatched.splice(position, 1);
+    return false;
+  });
+  for (let date = today, lastDate = shiftDateText(today, FLOOR_LOOKS_AHEAD_DAYS); date <= lastDate; date = shiftDateText(date, 1)) {
+    for (const expected of stillExpected) if (expected.date === date || (date === today && expected.date < today)) balance += expected.amount;
+    if (Math.round(balance * 100) < Math.round(schedule.floor * 100)) return { date, balance };
+  }
+  return null;
+}
+
+// Everything due on this phone right now, each with the key that makes sure it goes out once.
+function remindersFor(device, clock, dip) {
+  const { preferences, schedule } = device;
+  if (isQuietNow(preferences, clock.minutes) || clock.minutes < preferences.reminder_minute) return [];
+  const tomorrow = shiftDateText(clock.date, 1);
+  const hidesAmounts = preferences.hide_amounts;
+  const reminders = [];
+  for (const entry of schedule.due || []) {
+    if (entry.date !== tomorrow) continue;
+    const isCard = entry.kind === "card_due";
+    if (!(isCard ? preferences.carddue : preferences.billdue)) continue;
+    const key = `${entry.kind}:${entry.label}:${entry.date}`;
+    reminders.push({ key, message: {
+      title: isCard ? `${entry.label} payment due tomorrow` : `${entry.label} comes out tomorrow`,
+      body: hidesAmounts ? (isCard ? "Card statement" : "From checking") : `${pushMoney(entry.amount)}${isCard ? "" : " from checking"}`,
+      tag: key, url: isCard ? "./?open=cards" : "./?open=bills",
+    } });
+  }
+  if (preferences.lowchecking && dip) {
+    reminders.push({ key: `floor:${dip.date}:${clock.date}`, message: {
+      title: "Checking may dip below your floor",
+      body: `${hidesAmounts ? "Around" : `About ${dip.balance < 0 ? "-" : ""}${pushMoney(dip.balance)} on`} ${shortDate(dip.date)}. Based on the last time you opened the app.`,
+      tag: "floor", url: "./?open=home",
+    } });
+  }
+  return reminders;
+}
+
+// ---- Sending: Web Push encryption (RFC 8291, aes128gcm) and the relay's signature (RFC 8292, VAPID) ----
+async function hkdfBytes(salt, inputKey, info, length) {
+  const key = await crypto.subtle.importKey("raw", inputKey, "HKDF", false, ["deriveBits"]);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt, info }, key, length * 8));
+}
+async function encryptForPhone(plainText, device, senderKeys = null, salt = crypto.getRandomValues(new Uint8Array(16))) {
+  const curve = { name: "ECDH", namedCurve: "P-256" };
+  const sender = senderKeys || await crypto.subtle.generateKey(curve, true, ["deriveBits"]);
+  const phonePublic = base64UrlBytes(device.p256dh);
+  const senderPublic = new Uint8Array(await crypto.subtle.exportKey("raw", sender.publicKey));
+  const phoneKey = await crypto.subtle.importKey("raw", phonePublic, curve, false, []);
+  const sharedSecret = new Uint8Array(await crypto.subtle.deriveBits({ name: "ECDH", public: phoneKey }, sender.privateKey, 256));
+  const inputKey = await hkdfBytes(base64UrlBytes(device.auth), sharedSecret, joinBytes(textBytes("WebPush: info\0"), phonePublic, senderPublic), 32);
+  const contentKey = await hkdfBytes(salt, inputKey, textBytes("Content-Encoding: aes128gcm\0"), 16);
+  const nonce = await hkdfBytes(salt, inputKey, textBytes("Content-Encoding: nonce\0"), 12);
+  const aesKey = await crypto.subtle.importKey("raw", contentKey, "AES-GCM", false, ["encrypt"]);
+  const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce }, aesKey, joinBytes(textBytes(plainText), new Uint8Array([2]))));
+  return joinBytes(salt, new Uint8Array([0, 0, 16, 0, senderPublic.length]), senderPublic, sealed); // record size 4096
+}
+
+// The relay makes its own signing keys the first time and keeps the private one in its own database; it never leaves the relay.
+async function pushSigningKeys(env) {
+  const read = () => env.PUSH_DB.prepare("SELECT value FROM push_config WHERE name = 'signing_keys'").first();
+  let stored = await read();
+  if (!stored) {
+    const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+    const made = JSON.stringify({ public_key: base64UrlText(await crypto.subtle.exportKey("raw", pair.publicKey)), private_jwk: await crypto.subtle.exportKey("jwk", pair.privateKey) });
+    await env.PUSH_DB.prepare("INSERT OR IGNORE INTO push_config (name, value) VALUES ('signing_keys', ?)").bind(made).run();
+    stored = await read();
+  }
+  return JSON.parse(stored.value);
+}
+async function pushAuthorization(env, signingKeys, endpoint, nowMs) {
+  const contact = env.PUSH_CONTACT || env.ALLOWED_ORIGIN || ALLOWED_ORIGIN_FALLBACK; // push services want a mailto: or https: contact
+  const encodePart = (part) => base64UrlText(textBytes(JSON.stringify(part)));
+  const unsigned = encodePart({ typ: "JWT", alg: "ES256" }) + "." + encodePart({ aud: new URL(endpoint).origin, exp: Math.floor(nowMs / 1000) + 12 * 3600, sub: contact });
+  const { kty, crv, x, y, d } = signingKeys.private_jwk;
+  const privateKey = await crypto.subtle.importKey("jwk", { kty, crv, x, y, d }, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  const signature = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, privateKey, textBytes(unsigned));
+  return `vapid t=${unsigned}.${base64UrlText(signature)}, k=${signingKeys.public_key}`;
+}
+
+// Returns {ok, status, reason}. A phone whose subscription is gone (404 or 410) is forgotten with everything kept for it.
+async function sendPush(env, signingKeys, device, message, nowMs) {
+  try {
+    const response = await fetch(device.endpoint, {
+      method: "POST",
+      headers: { "Authorization": await pushAuthorization(env, signingKeys, device.endpoint, nowMs), "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", "TTL": "43200", "Urgency": "high" },
+      body: await encryptForPhone(JSON.stringify(message), device),
+      signal: AbortSignal.timeout(10000),
+    });
+    const answer = await response.text().catch(() => "");
+    if (response.status === 404 || response.status === 410) await forgetDevice(env, device.device_id);
+    const reason = (answer.match(/"reason"\s*:\s*"([A-Za-z]{1,60})"/) || [])[1] || "";
+    if (!response.ok) console.log(JSON.stringify({ push_failed: response.status, reason }));
+    return { ok: response.ok, status: response.status, reason };
+  } catch (error) {
+    return { ok: false, status: 0, reason: "PushServiceUnreachable" };
+  }
+}
+
+// ---- Phones ----
+async function secretHash(secret) {
+  return base64UrlText(await crypto.subtle.digest("SHA-256", textBytes(secret)));
+}
+async function makePushTables(env) {
+  await env.PUSH_DB.batch(PUSH_TABLES.map((statement) => env.PUSH_DB.prepare(statement)));
+}
+async function allPushDevices(env) {
+  try {
+    const { results } = await env.PUSH_DB.prepare("SELECT device_id, endpoint, p256dh, auth, time_zone, preferences, schedule FROM push_devices").all();
+    return results.map((row) => ({ ...row, preferences: JSON.parse(row.preferences), schedule: JSON.parse(row.schedule) }));
+  } catch (error) {
+    if (/no such table/i.test(String(error && error.message))) return []; // no phone has turned notifications on yet
+    throw error;
+  }
+}
+async function forgetDevice(env, deviceId) {
+  await env.PUSH_DB.batch(["push_devices", "push_waiting", "push_sent"].map((table) => env.PUSH_DB.prepare(`DELETE FROM ${table} WHERE device_id = ?`).bind(deviceId)));
+}
+
+// The app's /push/ routes. The app key was already checked; a phone also proves itself with its own secret.
+async function answerPushRoute(env, path, request, ctx) {
+  const nowMs = Date.now();
+  if (path === "/push/key" && request.method === "GET") {
+    await makePushTables(env);
+    return { data: { public_key: (await pushSigningKeys(env)).public_key } };
+  }
+  if (request.method !== "POST" || !["/push/save", "/push/remove", "/push/test"].includes(path)) return { data: { error: "NOT_FOUND" }, status: 404 };
+  const bodyText = await request.text();
+  if (bodyText.length > 100000) return { data: { error: "TOO_BIG" }, status: 413 };
+  const { device_id, device_secret, subscription, time_zone, preferences, schedule } = JSON.parse(bodyText);
+  if (!/^[a-z0-9-]{16,64}$/.test(String(device_id)) || !/^[a-z0-9]{32,128}$/.test(String(device_secret))) return { data: { error: "BAD_REQUEST" }, status: 400 };
+  const hash = await secretHash(device_secret);
+  await makePushTables(env);
+
+  if (path === "/push/save") {
+    const { endpoint, p256dh, auth } = cleanSubscription(subscription);
+    const cleanPreferences = cleanPushPreferences(preferences);
+    const known = await env.PUSH_DB.prepare("SELECT COUNT(*) AS total, SUM(device_id = ?) AS mine FROM push_devices").bind(device_id).first();
+    if (!known.mine && known.total >= PUSH_DEVICES_ALLOWED) return { data: { error: "TOO_MANY_DEVICES" }, status: 409 };
+    // One step: a phone's row only ever changes when the secret matches.
+    const saved = await env.PUSH_DB.prepare(`INSERT INTO push_devices (device_id, secret_hash, endpoint, p256dh, auth, time_zone, preferences, schedule, updated_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (device_id) DO UPDATE SET endpoint = excluded.endpoint, p256dh = excluded.p256dh, auth = excluded.auth, time_zone = excluded.time_zone, preferences = excluded.preferences, schedule = excluded.schedule, updated_ms = excluded.updated_ms
+      WHERE push_devices.secret_hash = excluded.secret_hash RETURNING device_id`)
+      .bind(device_id, hash, endpoint, p256dh, auth, cleanTimeZone(time_zone), JSON.stringify(cleanPreferences), JSON.stringify(cleanPushSchedule(schedule, nowMs)), nowMs).all();
+    if (!saved.results.length) return { data: { error: "NOT_YOUR_DEVICE" }, status: 403 };
+    // The same subscription under an older id is this same phone after its storage was cleared: keep one, so nothing arrives twice.
+    const cleanUp = [env.PUSH_DB.prepare("DELETE FROM push_devices WHERE endpoint = ? AND device_id <> ?").bind(endpoint, device_id)];
+    if (!cleanPreferences.transactions) cleanUp.push(env.PUSH_DB.prepare("DELETE FROM push_waiting WHERE device_id = ? AND sent_ms IS NULL").bind(device_id));
+    await env.PUSH_DB.batch(cleanUp);
+    if (!known.mine) ctx.waitUntil(runPushWatch(env, nowMs).catch(logPushProblem)); // start watching right away
+    const lastRun = await env.PUSH_DB.prepare("SELECT value FROM push_config WHERE name = 'last_timer_run'").first();
+    return { data: { ok: true, public_key: (await pushSigningKeys(env)).public_key, timer_last_ran_ms: lastRun ? Number(lastRun.value) : null } };
+  }
+  if (path === "/push/remove") {
+    const owned = await env.PUSH_DB.prepare("DELETE FROM push_devices WHERE device_id = ? AND secret_hash = ? RETURNING device_id").bind(device_id, hash).all();
+    if (owned.results.length) await forgetDevice(env, device_id);
+    return { data: { ok: true } };
+  }
+  const device = await env.PUSH_DB.prepare("SELECT device_id, endpoint, p256dh, auth, last_test_ms FROM push_devices WHERE device_id = ? AND secret_hash = ?").bind(device_id, hash).first();
+  if (!device) return { data: { error: "PHONE_NOT_REGISTERED" }, status: 409 };
+  if (nowMs - device.last_test_ms < PUSH_TEST_EVERY_MS) return { data: { error: "TOO_MANY_REQUESTS" }, status: 429 };
+  await env.PUSH_DB.prepare("UPDATE push_devices SET last_test_ms = ? WHERE device_id = ?").bind(nowMs, device_id).run();
+  const result = await sendPush(env, await pushSigningKeys(env), device, { title: "Test notification", body: "If you can read this, notifications work.", tag: "test", url: "./?open=home" }, nowMs);
+  return { data: { sent: result.ok, status: result.status, reason: result.reason } };
+}
+
+// ---- Watching the bank logins ----
+async function watchOneLogin(env, itemId, savedLogin, devices, nowMs, cameFromWebhook) {
+  const storedText = await env.TOKENS.get("item:" + itemId);
+  if (!storedText) return;
+  const { access_token } = JSON.parse(storedText);
+  const saveLogin = (cursor, watchingSince, balances) => env.PUSH_DB.prepare("INSERT INTO push_logins (item_id, cursor, watching_since, balances, checked_ms) VALUES (?, ?, ?, ?, ?) ON CONFLICT (item_id) DO UPDATE SET cursor = excluded.cursor, balances = excluded.balances, checked_ms = excluded.checked_ms")
+    .bind(itemId, cursor, watchingSince, JSON.stringify(balances), nowMs);
+  if (!savedLogin || !savedLogin.cursor) {
+    if (savedLogin && nowMs - savedLogin.checked_ms < DAY_MS) return; // shares no transactions (a retirement login): look again tomorrow
+    const watchingSince = new Date(nowMs - DAY_MS / 2).toISOString().slice(0, 10); // half a day back, so it is never past the phone's own date
+    try {
+      const { next_cursor } = await transactionChanges(env, access_token, "now"); // from here on only: the history is not news
+      if (next_cursor && next_cursor !== "now") await saveLogin(next_cursor, watchingSince, {}).run();
+    } catch (error) {
+      if (LOGINS_WITHOUT_TRANSACTIONS.includes(error.message)) await saveLogin("", watchingSince, {}).run();
+      else throw error;
+    }
+    return;
+  }
+  const changes = await transactionChanges(env, access_token, savedLogin.cursor, true);
+  if (changes.next_cursor === savedLogin.cursor) return;
+  const { added, removed, balances } = changes;
+  const todayUtc = new Date(nowMs).toISOString().slice(0, 10);
+  const idsToLookUp = added.flatMap((transaction) => [transaction.transaction_id, transaction.pending_transaction_id]).filter(Boolean);
+  const { results: seenRows } = idsToLookUp.length
+    ? await env.PUSH_DB.prepare("SELECT transaction_id, first_seen_ms FROM push_seen WHERE transaction_id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(idsToLookUp)).all() : { results: [] };
+  const firstSeenMs = Object.fromEntries(seenRows.map((row) => [row.transaction_id, row.first_seen_ms]));
+  const accounts = Object.fromEntries(changes.accounts.map((account) => [account.account_id, account]));
+  const isWatchedAccount = (account) => account && (account.type === "credit" || (account.type === "depository" && account.subtype === "checking"));
+  const news = pickNewTransactions(added, Object.keys(firstSeenMs), savedLogin.watching_since, todayUtc).filter((transaction) => isWatchedAccount(accounts[transaction.account_id]));
+
+  const seenToSave = added.filter((transaction) => transaction.date >= shiftDateText(todayUtc, -OLDEST_NEW_CHARGE_DAYS))
+    .map((transaction) => ({ id: transaction.transaction_id, account: transaction.account_id, amount: transaction.amount, date: transaction.date, ms: firstSeenMs[transaction.pending_transaction_id] || nowMs }));
+  const waitingToSave = devices.filter((device) => device.preferences.transactions).flatMap((device) => news
+    .filter((transaction) => device.preferences.include_transfers || !isMoneyMovedBetweenOwnAccounts(transaction, device.schedule.savings_words || []))
+    .map((transaction) => ({ device: device.device_id, id: transaction.transaction_id, details: JSON.stringify({
+      id: transaction.transaction_id, name: String(transaction.merchant_name || transaction.name || "Unknown").slice(0, 60), amount: transaction.amount, pending: Boolean(transaction.pending),
+      account_name: String(accounts[transaction.account_id].name || "").slice(0, 60), is_card: accounts[transaction.account_id].type === "credit" }) })));
+  const newBalances = JSON.parse(savedLogin.balances);
+  if (added.length || changes.modified.length || removed.length) for (const [accountId, available] of Object.entries(balances || {})) newBalances[accountId] = { available, read_ms: nowMs };
+  // All or nothing: the cursor only moves together with what it brought, so a cut-off run repeats and nothing is lost or sent twice.
+  const statements = [saveLogin(changes.next_cursor, savedLogin.watching_since, newBalances)];
+  if (seenToSave.length) statements.push(env.PUSH_DB.prepare("INSERT OR IGNORE INTO push_seen (transaction_id, account_id, amount, date, first_seen_ms) SELECT value ->> 'id', value ->> 'account', value ->> 'amount', value ->> 'date', value ->> 'ms' FROM json_each(?)").bind(JSON.stringify(seenToSave)));
+  if (removed.length) statements.push(env.PUSH_DB.prepare("UPDATE push_seen SET amount = 0 WHERE transaction_id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(removed)));
+  if (waitingToSave.length) statements.push(env.PUSH_DB.prepare("INSERT OR IGNORE INTO push_waiting (device_id, transaction_id, details, created_ms) SELECT value ->> 'device', value ->> 'id', value ->> 'details', ? FROM json_each(?)").bind(nowMs, JSON.stringify(waitingToSave)));
+  await env.PUSH_DB.batch(statements);
+
+  // A charge the timer found before any webhook: note it, so the phone's next refresh does not skip this login.
+  if (added.length && !cameFromWebhook) {
+    const newsText = await env.TOKENS.get("news:" + itemId);
+    if (newsText) await env.TOKENS.put("news:" + itemId, JSON.stringify({ ...JSON.parse(newsText), transactions_ms: nowMs }));
+  }
+}
+
+async function watchLogins(env, devices, nowMs, onlyItemId) {
+  if (!devices.some((device) => device.preferences.transactions || device.preferences.lowchecking)) {
+    if (!onlyItemId) await env.PUSH_DB.prepare("DELETE FROM push_logins").run(); // nobody listens: start fresh next time, with no pile of old charges
+    return;
+  }
+  const itemIds = onlyItemId ? [onlyItemId] : (await env.TOKENS.list({ prefix: "item:" })).keys.map((entry) => entry.name.slice("item:".length));
+  const { results } = await env.PUSH_DB.prepare("SELECT * FROM push_logins").all();
+  const savedLogins = Object.fromEntries(results.map((row) => [row.item_id, row]));
+  await Promise.all(itemIds.map((itemId) => watchOneLogin(env, itemId, savedLogins[itemId], devices, nowMs, Boolean(onlyItemId)).catch(logPushProblem)));
+}
+
+async function sendWaitingTransactions(env, devices, signingKeys, nowMs) {
+  const { results } = await env.PUSH_DB.prepare("SELECT DISTINCT device_id FROM push_waiting WHERE sent_ms IS NULL AND created_ms > ?").bind(nowMs - PUSH_WAITING_EXPIRES_MS).all();
+  for (const { device_id } of results) {
+    const device = devices.find((candidate) => candidate.device_id === device_id);
+    if (!device || isQuietNow(device.preferences, localClock(device.time_zone, nowMs).minutes)) continue; // quiet hours: they wait, then arrive together
+    const claimed = await env.PUSH_DB.prepare("UPDATE push_waiting SET claimed_ms = ? WHERE device_id = ? AND sent_ms IS NULL AND created_ms > ? AND (claimed_ms IS NULL OR claimed_ms < ?) RETURNING transaction_id, details")
+      .bind(nowMs, device_id, nowMs - PUSH_WAITING_EXPIRES_MS, nowMs - PUSH_CLAIM_EXPIRES_MS).all();
+    if (!claimed.results.length) continue;
+    const { ok } = await sendPush(env, signingKeys, device, transactionsMessage(claimed.results.map((row) => JSON.parse(row.details)), device.preferences), nowMs);
+    const ids = JSON.stringify(claimed.results.map((row) => row.transaction_id));
+    // Once sent, the store name and amount are wiped; the id stays so the same charge is never sent again.
+    const change = ok ? "sent_ms = claimed_ms, details = ''" : "claimed_ms = NULL"; // not sent: free for the next run
+    await env.PUSH_DB.prepare(`UPDATE push_waiting SET ${change} WHERE device_id = ? AND transaction_id IN (SELECT value FROM json_each(?))`).bind(device_id, ids).run();
+  }
+}
+
+async function floorDipFor(env, device, savedLogins, clock, nowMs) {
+  const { preferences, schedule } = device;
+  if (!preferences.lowchecking || !schedule.checking_account_id) return floorDip(schedule, null, [], clock.date, nowMs);
+  const newest = savedLogins.map((row) => JSON.parse(row.balances)[schedule.checking_account_id]).find(Boolean);
+  const newerBalance = newest ? { ...newest, date: localClock(device.time_zone, newest.read_ms).date } : null;
+  const { results } = await env.PUSH_DB.prepare("SELECT amount, date FROM push_seen WHERE account_id = ? AND first_seen_ms > ? AND amount <> 0").bind(schedule.checking_account_id, schedule.balance_read_ms).all();
+  return floorDip(schedule, newerBalance, results, clock.date, nowMs);
+}
+
+async function sendReminders(env, devices, signingKeys, nowMs) {
+  const awake = devices.map((device) => ({ device, clock: localClock(device.time_zone, nowMs) }))
+    .filter(({ device, clock }) => !isQuietNow(device.preferences, clock.minutes) && clock.minutes >= device.preferences.reminder_minute);
+  if (!awake.length) return;
+  const { results: savedLogins } = await env.PUSH_DB.prepare("SELECT balances FROM push_logins").all();
+  const { results: sentRows } = await env.PUSH_DB.prepare("SELECT device_id, sent_key FROM push_sent WHERE sent_ms > ?").bind(nowMs - 3 * DAY_MS).all();
+  const alreadySent = new Set(sentRows.map((row) => row.device_id + "|" + row.sent_key));
+  const due = [];
+  for (const { device, clock } of awake) {
+    const dip = device.preferences.lowchecking ? await floorDipFor(env, device, savedLogins, clock, nowMs) : null;
+    for (const reminder of remindersFor(device, clock, dip)) if (!alreadySent.has(device.device_id + "|" + reminder.key)) due.push({ device, ...reminder });
+  }
+  const goneDevices = new Set();
+  for (const { device, key, message } of due.slice(0, PUSH_REMINDERS_PER_RUN)) {
+    if (goneDevices.has(device.device_id)) continue;
+    const claimed = await env.PUSH_DB.prepare("INSERT OR IGNORE INTO push_sent (device_id, sent_key, sent_ms) VALUES (?, ?, ?) RETURNING sent_key").bind(device.device_id, key, nowMs).all();
+    if (!claimed.results.length) continue; // another run is sending it
+    const result = await sendPush(env, signingKeys, device, message, nowMs);
+    if (result.status === 404 || result.status === 410) goneDevices.add(device.device_id);
+    if (!result.ok) await env.PUSH_DB.prepare("DELETE FROM push_sent WHERE device_id = ? AND sent_key = ?").bind(device.device_id, key).run(); // try again next run
+  }
+}
+
+function logPushProblem(error) {
+  console.log(JSON.stringify({ push_watch_error: safeErrorCode(error) }));
+}
+
+// Runs for one login when Plaid's webhook says it has news, and for everything from the cron trigger. Returns how many phones listen.
+async function runPushWatch(env, nowMs, onlyItemId = null) {
+  const devices = await allPushDevices(env);
+  if (!devices.length) return 0;
+  await watchLogins(env, devices, nowMs, onlyItemId);
+  const signingKeys = await pushSigningKeys(env);
+  await sendWaitingTransactions(env, devices, signingKeys, nowMs);
+  if (!onlyItemId) await sendReminders(env, devices, signingKeys, nowMs);
+  return devices.length;
+}
+async function runPushTimer(env, nowMs) {
+  if (!(await runPushWatch(env, nowMs))) return;
+  const statements = [env.PUSH_DB.prepare("INSERT INTO push_config (name, value) VALUES ('last_timer_run', ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value").bind(String(nowMs))];
+  const clock = new Date(nowMs);
+  if (clock.getUTCHours() === 8 && clock.getUTCMinutes() < 10) { // once a day: forget what is no longer needed
+    for (const [table, column] of [["push_seen", "first_seen_ms"], ["push_waiting", "created_ms"], ["push_sent", "sent_ms"]]) statements.push(env.PUSH_DB.prepare(`DELETE FROM ${table} WHERE ${column} < ?`).bind(nowMs - 45 * DAY_MS));
+  }
+  await env.PUSH_DB.batch(statements);
+}
+
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const reply = (data, status) => jsonReply(env.ALLOWED_ORIGIN || ALLOWED_ORIGIN_FALLBACK, data, status);
     if (request.method === "OPTIONS") return reply({});
     const path = new URL(request.url).pathname;
@@ -480,7 +940,8 @@ export default {
       const bodyText = await request.text();
       const isGenuine = bodyText.length < 100000 && (await plaidWebhookIsGenuine(env, request, bodyText).catch(() => false));
       if (!isGenuine) return reply({ error: "NOT_VERIFIED" }, 401);
-      await rememberWebhook(env, bodyText).catch(() => {});
+      const itemWithNews = await rememberWebhook(env, bodyText).catch(() => null);
+      if (itemWithNews && env.PUSH_DB) ctx.waitUntil(runPushWatch(env, Date.now(), itemWithNews).catch(logPushProblem));
       return reply({ ok: true });
     }
     const callerAddress = request.headers.get("cf-connecting-ip") || "unknown";
@@ -589,6 +1050,11 @@ export default {
         const { cursors, pulled_ms } = await request.json();
         return reply(await allTransactionChanges(env, cursors || {}, pulled_ms || {}));
       }
+      if (path.startsWith("/push/")) {
+        if (!env.PUSH_DB) return reply({ error: "PUSH_NOT_SET_UP" }, 501);
+        const { data, status } = await answerPushRoute(env, path, request, ctx);
+        return reply(data, status);
+      }
       return reply({ error: "NOT_FOUND" }, 404);
     } catch (error) {
       if (error instanceof SyntaxError) return reply({ error: "BAD_REQUEST" }, 400);
@@ -597,5 +1063,9 @@ export default {
       console.log(JSON.stringify({ request_id: requestId, path, error: safeErrorCode(error) }));
       return reply({ error: safeErrorCode(error), request_id: requestId }, 502);
     }
+  },
+  // The cron trigger (every 5 minutes). Without the PUSH_DB binding it does nothing.
+  async scheduled(event, env) {
+    if (env.PUSH_DB) await runPushTimer(env, Date.now()).catch(logPushProblem);
   },
 };

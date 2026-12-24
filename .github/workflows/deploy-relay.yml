@@ -5,7 +5,7 @@ name: Deploy relay
 on:
   push:
     branches: [main]
-    paths: ["relay/**", "index.html", "src/**", "guide.html", "preview.html", "icon.png", ".github/workflows/deploy-relay.yml"]
+    paths: ["relay/**", "index.html", "src/**", "guide.html", "preview.html", "icon.png", "push-worker.js", ".github/workflows/deploy-relay.yml"]
   workflow_dispatch:
 
 permissions:
@@ -46,9 +46,26 @@ jobs:
         if: steps.check.outputs.ready == 'yes'
         run: |
           mkdir -p relay/site
-          cp -r index.html src icon.png guide.html preview.html relay/site/
+          cp -r index.html src icon.png push-worker.js guide.html preview.html relay/site/
           printf '/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  X-Frame-Options: DENY\n' > relay/site/_headers
           sed -i "s|REPLACE_WITH_WORKER_NAME|${RELAY_WORKER_NAME}|; s|REPLACE_WITH_KV_ID|${RELAY_KV_ID}|" relay/wrangler.toml
+      # A deploy replaces every binding with the ones in wrangler.toml, so the optional notifications database that was
+      # added in the Cloudflare dashboard is read back from the live relay first. It stops rather than drop it by mistake.
+      - name: Keep the notifications database (PUSH_DB) if the relay has one
+        if: steps.check.outputs.ready == 'yes'
+        run: |
+          settings_status=$(curl -s -o relay-settings.json -w "%{http_code}" -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+            "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/workers/scripts/${RELAY_WORKER_NAME}/settings")
+          if [ "$settings_status" = "404" ]; then echo "First deploy of this relay."; exit 0; fi
+          if [ "$settings_status" != "200" ]; then echo "::error::Could not read the relay's current bindings (HTTP $settings_status), so nothing was deployed."; exit 1; fi
+          push_database_id=$(node -e '
+            const { result } = JSON.parse(require("fs").readFileSync("relay-settings.json", "utf8"));
+            const database = (result.bindings || []).find((binding) => binding.name === "PUSH_DB" && binding.type === "d1");
+            process.stdout.write(database ? database.database_id || database.id : "");')
+          rm relay-settings.json
+          if [ -z "$push_database_id" ]; then echo "No PUSH_DB binding: phone notifications stay off."; exit 0; fi
+          printf '\n[[d1_databases]]\nbinding = "PUSH_DB"\ndatabase_name = "finance-push"\ndatabase_id = "%s"\n' "$push_database_id" >> relay/wrangler.toml
+          echo "Keeping the notifications database."
       - name: Deploy
         if: steps.check.outputs.ready == 'yes'
         working-directory: relay

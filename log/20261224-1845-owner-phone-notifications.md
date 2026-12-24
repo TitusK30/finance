@@ -1,0 +1,8 @@
+# Phone notifications from the relay (20261224a)
+- New: Settings > Phone notifications (also a row in the Notification Center). Four kinds: new transaction, checking below the floor in the next 7 days, card payment due tomorrow, bill from checking due tomorrow. Each phone has its own switches, reminder time, quiet hours, Hide amounts and Include transfers, plus a real test button.
+- Tapping a charge notification opens that charge on Spending. New files: push-worker.js (service worker, notifications only), src/push-schedule.js, src/push-page.js; one new block in relay/worker.mjs.
+- Storage is an optional D1 database bound as PUSH_DB: a send-once stamp needs a database that is exact, and KV can be a minute behind. The relay makes its own signing keys on first use and keeps the private one there, so nobody handles a secret and nothing is pasted. Without the binding nothing changes.
+- Plaid: only /transactions/sync, with a cursor of the relay's own. Older logins already get the webhook address on their next app refresh, so no new route was needed.
+- deploy-relay.yml keeps the PUSH_DB binding on every deploy, adds the 5-minute timer and copies push-worker.js. RELAY_VERSION is unchanged (2): the app needs nothing new unless notifications are turned on.
+- Checked: 32 public tests (encryption against the RFC 8291 example, signing, once-only sending, quiet hours, time zones, device separation), names check, and the browser smoke test, which now walks the new sheet and runs the service worker's own code. Plaid, the push service and D1 were stand-ins (D1 by SQLite). The private tests were not run (not on disk).
+- Waiting on the owner: create and bind the D1 database, then turn it on and send a test on each phone. Not tried on a real iPhone yet.

@@ -1,7 +1,8 @@
 // The bell in the top bar: an inbox of alerts, worked out each time the app shows its numbers (alerts.js does the math).
 // Tap an alert to go to its page, swipe it to dismiss it, hold it to change that kind of alert.
 // Settings > Notifications (or the gear in the inbox) is the Notification Center: a switch and a number for each kind,
-// and the number on the app icon. Alerts show up when the app is opened; nothing is sent from a server.
+// and the number on the app icon. These alerts show up when the app is opened. The ones that reach a closed phone are
+// separate (push-page.js); the Notification Center has a row that opens them.
 
 const ALERTS_DISMISSED_KEY = "finance_alerts_dismissed"; // { alertId: date dismissed } on this phone
 let currentAlerts = [];
@@ -182,6 +183,8 @@ function openNotificationCenter() {
     cover.innerHTML = `<div class="date-box" style="--sheet-accent:#fbbf24"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:#fbbf24">&#128276;</span><span>Notifications</span></div>
       <div class="customize-summary"><span>${onCount} of ${Object.keys(ALERT_KINDS).length} alerts on</span><span>Tap one to change it</span></div>
       <div class="customize-list">
+        <button class="customize-row notify-row push-open-row" data-open-push style="--block-color:#5aa2ff"><span class="customize-icon">&#128242;</span>
+          <span class="customize-name"><b>Phone notifications</b><span>${escapeHtml(pushStatusText())}</span></span><span class="alert-chevron">&#8250;</span></button>
         <div class="customize-row notify-row" style="--block-color:#5aa2ff"><span class="customize-icon">&#128241;</span>
           <span class="customize-name"><b>Number on the app icon</b><span>${iconSupported ? "How many alerts are waiting" : "Not available on this phone or browser"}</span></span>
           <button class="customize-switch${prefs.badge ? " is-on" : ""}" data-notify-badge role="switch" aria-checked="${prefs.badge}" aria-label="Number on the app icon"></button></div>
@@ -199,6 +202,7 @@ function openNotificationCenter() {
   cover.addEventListener("redraw", draw);
   cover.addEventListener("click", async (event) => {
     if (event.target === cover || event.target.closest("[data-notify-done]")) { cover.remove(); showToast("Notifications saved."); return; }
+    if (event.target.closest("[data-open-push]")) { cover.remove(); openPushSettings(); return; }
     const toggle = event.target.closest("[data-notify-toggle]");
     if (toggle) {
       const kind = toggle.dataset.notifyToggle;

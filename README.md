@@ -49,6 +49,8 @@ Set in the Worker under **Settings → Variables and Secrets**.
 | `PLAID_ENV` | Plain text | `production` for real banks. Anything else (use `sandbox`) means Plaid's fake test banks. |
 | `ALLOWED_ORIGIN` | Plain text | Your app's website, like `https://yourname.github.io`: no path, no trailing slash. The relay only answers browser requests from this site. |
 | `TOKENS` | KV binding | Where the relay keeps your bank links. The variable name must be exactly `TOKENS`. |
+| `PUSH_DB` | D1 binding (optional) | Turns on [phone notifications](#phone-notifications). Without it everything else works as before. The variable name must be exactly `PUSH_DB`. |
+| `PUSH_CONTACT` | Plain text (optional) | A `mailto:` or `https:` contact that Apple's and Google's push services see with each notification. Left out, it is your `ALLOWED_ORIGIN`. |
 | `RELAY_LIMITER` | Rate limit binding (optional) | Added for you by the auto-deploy (120 requests a minute per address). Pasting the code by hand works without it. |
 | `APPLE_APP_ID` | Plain text (optional) | Only for the future native iPhone app: lets links open the app. Leave it out for now. |
 
@@ -118,7 +120,7 @@ Tap **↻** (or open the app after 30 minutes away).
 
 ## What is in the app
 
-Menu: **Home**, **Spending**, **Budget**, **Earnings**, **Cards**, **Bills**, **Loans**, **Retirement**, **Calendar**, **Goals**, **HSA**, **Set up**, **Settings**. Open it with the top-left button or a swipe from the left edge. **Theme:** Settings > **Theme** (or hold the title at the top of any page) picks **Dark, Light or Match my phone** and **Playful or Classic**. Playful is the colorful look with emojis; Classic keeps every page and button the same with a plain business font, squarer corners, calmer colors, simple line icons in the menu and no emojis. In Light, a thin dark strip stays behind the iPhone status bar so its white text can still be read. **Your menu, your way:** hold a tab and drag it to move it; hold it and let go to rename it, change its emoji or hide it; swipe it left to hide it. Hidden tabs wait under **Hidden** at the bottom of the menu (tap one to bring it back); nothing on a hidden tab is deleted. Home and Settings always stay. **Every page has Customize at the bottom** (Home, Spending, Budget, Earnings, Cards, Bills, Loans, Calendar, Goals, HSA): drag a block by its handle to move it, and flip its switch to show or hide it. Settings > **Menu and pages** opens the same lists. **Alerts:** the bell in the top bar collects alerts each time the app opens (checking dipping under your floor, a bill a few days past its day with no charge, a bill coming up, a card closing over your goal, a budget at 85% or over, a big charge, a bill price change, a missed loan payment, payday, Month in review). Tap one to go to its page, swipe it to dismiss it, hold it to change that kind of alert. Settings > **Notifications** has a switch and a number for each kind, plus an optional number on the app icon (iPhone asks to allow notifications first). Alerts appear when you open the app; nothing is sent from a server. The Spending search box has a round x that clears the word in one tap.
+Menu: **Home**, **Spending**, **Budget**, **Earnings**, **Cards**, **Bills**, **Loans**, **Retirement**, **Calendar**, **Goals**, **HSA**, **Set up**, **Settings**. Open it with the top-left button or a swipe from the left edge. **Theme:** Settings > **Theme** (or hold the title at the top of any page) picks **Dark, Light or Match my phone** and **Playful or Classic**. Playful is the colorful look with emojis; Classic keeps every page and button the same with a plain business font, squarer corners, calmer colors, simple line icons in the menu and no emojis. In Light, a thin dark strip stays behind the iPhone status bar so its white text can still be read. **Your menu, your way:** hold a tab and drag it to move it; hold it and let go to rename it, change its emoji or hide it; swipe it left to hide it. Hidden tabs wait under **Hidden** at the bottom of the menu (tap one to bring it back); nothing on a hidden tab is deleted. Home and Settings always stay. **Every page has Customize at the bottom** (Home, Spending, Budget, Earnings, Cards, Bills, Loans, Calendar, Goals, HSA): drag a block by its handle to move it, and flip its switch to show or hide it. Settings > **Menu and pages** opens the same lists. **Alerts:** the bell in the top bar collects alerts each time the app opens (checking dipping under your floor, a bill a few days past its day with no charge, a bill coming up, a card closing over your goal, a budget at 85% or over, a big charge, a bill price change, a missed loan payment, payday, Month in review). Tap one to go to its page, swipe it to dismiss it, hold it to change that kind of alert. Settings > **Notifications** has a switch and a number for each kind, plus an optional number on the app icon (iPhone asks to allow notifications first). These alerts appear when you open the app; Settings > **Phone notifications** is the kind that reaches a closed phone (see [Phone notifications](#phone-notifications)). The Spending search box has a round x that clears the word in one tap.
 
 | Page | What it gives you |
 |---|---|
@@ -150,6 +152,40 @@ Menu: **Home**, **Spending**, **Budget**, **Earnings**, **Cards**, **Bills**, **
 - Swipe left on a task, goal, budget, bill, card benefit, PTO item, HSA item or Set up row to reveal **Delete**. Swiping a card's points hides them; **Show points** brings them back. Hold a points tile to change the card name, rewards program or points; **Add points** tracks points that are not on one of your cards (a hotel or airline account). Hold a budget on Spending, a task, a goal, a card benefit, an expected-money item (Goals or HSA) or a PTO item to change it. Hold a charge on Spending to move it to another category or to **Mark as bill** (button at the top of that sheet). The PTO tab's **Add item** adds your own time-off buckets, like sick time.
 - On Set up, tap or hold a row to edit it. Tap a card for its short sheets: limit and statement days, its own goal, expiry and annual fee, rewards and points. Empty tabs (Cards, Bills, Spending, Earnings) show one button that opens the right sheet, and Home shows **Finish setting up** (a ring and one tap per missing basic) until all five basics are in, the bank link included; tap **Hide** or swipe it to hide it sooner.
 - **First open:** a welcome card with **Start set-up** (or **Restore from a backup**). The guided set-up asks ten short questions, one per screen: when you are paid (tap the frequency and the day), what lands in checking, today's checking balance, your cards, bills, subscriptions and loans (each added in the same sheet Set up uses), everyday debit spending, which tabs you want, and the bank link. **Exit** at the top keeps what you entered.
+
+---
+
+## Phone notifications
+
+Optional, free, and off until you turn them on. The relay sends them, so they arrive while the app is closed. iPhone needs iOS 16.4 or newer and the app opened from the Home Screen.
+
+| Kind | When |
+|---|---|
+| **New transaction** | A new charge or deposit on a linked card or checking account, once (not again when it posts). Several at once come as one. Tap it to open that charge on Spending. Card payments and savings moves are left out unless you include them |
+| **Checking below your floor** | The next 7 days dip under your safety floor. At most once a day for each dip date |
+| **Card payment due** | The day before a card statement is due |
+| **Bill from checking due** | The day before a bill, subscription or expense comes out of checking. Never for ones on a card |
+
+**Every phone has its own switches.** Turning a kind, or everything, off on one phone changes only that phone. **More choices** holds the reminder time (9:00 AM to start), quiet hours, Hide amounts and Include transfers. **Send a test notification** shows what the push service really answered.
+
+**What to expect:** new charges arrive when your bank tells Plaid, which can be hours after you paid. Due dates and the floor warning come from the last time you opened the app and stop two weeks after it, so open it now and then.
+
+### Turn it on (once per relay)
+
+1. Cloudflare → **Storage & databases → D1 SQL database → Create database**. Name it `finance-push` and create it. Leave it empty; the relay makes its own tables.
+2. **Workers & Pages** → your relay → **Bindings → Add binding → D1 database → Add binding**. Variable name `PUSH_DB`, pick `finance-push`, then **Add binding** (tap **Deploy** if it asks).
+3. The timer: with [automatic relay updates](#updating-your-copy) it is already there. If you paste the relay by hand: your relay → **Settings → Triggers → Cron Triggers → Add**, and type `*/5 * * * *`.
+4. On each phone: open the app from the Home Screen → **Settings → Phone notifications** → **Notify this phone** → **Allow**, then **Send a test notification**.
+
+Nothing to do at Plaid: every login gets the webhook address when it is linked, and older logins get it on their next refresh in the app (a free `/item/webhook/update` call).
+
+### How it works
+
+- The relay asks Plaid for changes (`/transactions/sync`) when Plaid's signed webhook arrives and every 5 minutes as a backup. It keeps its own place in the list, apart from each phone's refresh, so neither can make the other miss a charge. It never calls Plaid's billed balance or refresh requests.
+- The app sends the relay a small schedule when it opens or refreshes: the next 14 days of due dates, the money it expects in and out of checking, your floor, checking balance and time zone. The relay adds what it has seen since.
+- **Why D1:** sending something exactly once needs a database that two runs can't both write first. Cloudflare's KV can be a minute behind and allows 1,000 writes a day; D1 is exact and its free plan allows 100,000 writes and 5 million row reads a day. This uses a tiny part of that. The timer does use about 300 of KV's 1,000 free list requests a day.
+- Each phone proves itself with the app key plus its own random secret (the relay keeps only a hash), so one phone can't read, change or stop another. The signing keys are made by the relay the first time and the private one stays in the database. Turning a phone off deletes what was kept for it. Store names and amounts of charges waiting to be sent are wiped once sent, and other records after 45 days.
+- Routes (all need the app key): `GET /push/key`, `POST /push/save`, `POST /push/remove`, `POST /push/test`.
 
 ---
 
@@ -236,6 +272,7 @@ Category names for rules: `FOOD_AND_DRINK`, `GROCERIES`, `AMAZON`, `TOLLS`, `GEN
 |---|---|
 | Public GitHub repo | App code and relay code only |
 | Cloudflare secrets and KV | Plaid keys, app key, bank links |
+| Cloudflare D1 (only with phone notifications) | Each phone's notification address and choices, its two-week schedule, recent charge amounts, the signing keys |
 | Plaid | Your bank connections (read-only) |
 | Your phone | Settings, transactions, relay address, app key, PIN hash |
 
@@ -261,6 +298,10 @@ Category names for rules: `FOOD_AND_DRINK`, `GROCERIES`, `AMAZON`, `TOLLS`, `GEN
 | Bank rejects your password | It may need an app-specific password from the bank's security settings |
 | Cloudflare editor will not accept edits | Select the newest version first |
 | Refresh says this phone has no set-up | Load a settings file or backup, or finish Set up, then refresh |
+| Phone notifications says the relay has no `PUSH_DB` | Do steps 1 and 2 under [Phone notifications](#phone-notifications) |
+| It says the relay's timer has not run | Give it 5 minutes after turning it on; then check the Cron Trigger (step 3) |
+| The test works but no charges arrive | They come when the bank reports them to Plaid. Check that ↻ also shows the charge, and that quiet hours are off |
+| The test says Sent but nothing shows | A Focus or Do Not Disturb is on, or notifications for the app are off in iPhone Settings |
 | Spending page is empty | The relay is missing the `/transactions` route. Paste the latest `relay/worker.mjs`, Deploy, refresh |
 | A card is not updating | Its statement details are missing from the bank. The refresh reports it skipped and leaves it alone |
 | Wrong account matched | Run a manual refresh; it asks which is which |
@@ -281,7 +322,7 @@ When the relay changes (`relay/worker.mjs`), open your Worker in Cloudflare, pas
 | `RELAY_WORKER_NAME` | Your Worker's name, exactly as Cloudflare shows it |
 | `RELAY_KV_ID` | Workers & Pages → KV → your `TOKENS` namespace → its ID |
 
-The deploy keeps your variables and secrets (`keep_vars`), adds a free limit of 120 requests a minute per address, and also serves a copy of the app at the relay's own address (no CORS, live the moment the deploy ends; the GitHub Pages copy keeps working). Run it by hand from the **Actions** tab (**Deploy relay → Run workflow**).
+The deploy keeps your variables, secrets (`keep_vars`) and the optional `PUSH_DB` database, adds the 5-minute timer for phone notifications, adds a free limit of 120 requests a minute per address, and also serves a copy of the app at the relay's own address (no CORS, live the moment the deploy ends; the GitHub Pages copy keeps working). Run it by hand from the **Actions** tab (**Deploy relay → Run workflow**).
 
 If you change the code, `index.html` loads scripts as `src/x.js?v=VERSION`. Change `VERSION` every time you publish, or the phone keeps old files. After publishing, wait a few minutes: the app sees the new version the next time it opens or comes back to the front and reloads into it (**Settings → Update app** does the same by hand). To pull in newer versions from the original repo, use **Sync fork** on your copy's GitHub page.
 
@@ -289,7 +330,7 @@ If you change the code, `index.html` loads scripts as `src/x.js?v=VERSION`. Chan
 
 ## Limits and costs
 
-At the time of writing every piece here was free for personal use: GitHub Pages on a public repo, one Cloudflare Worker with one KV namespace, and Plaid's Trial plan. Free plans change. Check each provider's pricing page, and never add a paid service without checking the cost first.
+At the time of writing every piece here was free for personal use: GitHub Pages on a public repo, one Cloudflare Worker with one KV namespace (and one D1 database for notifications), and Plaid's Trial plan. Free plans change. Check each provider's pricing page, and never add a paid service without checking the cost first.
 
 ---
 
@@ -300,10 +341,11 @@ index.html               app shell and menu (bump the ?v= tag when you publish)
 guide.html               the step-by-step set-up guide
 preview.html             animated preview with sample data
 relay/worker.mjs         the Cloudflare relay (Plaid keys, bank links, sync, backups)
+push-worker.js           shows phone notifications and opens what they are about (keeps no app files)
 relay/wrangler.toml      config for the automatic relay deploy (filled in from GitHub secrets)
 .github/workflows/check.yml  checks on every push and pull request, with the browser smoke test
 test-smoke/              opens every page in headless Chrome with made-up data and runs a pretend refresh
-test-public/             unit tests with made-up data (`node --test test-public/*.test.js`)
+test-public/             unit tests with made-up data (`node --test test-public/*.test.js`, Node 22 or newer)
 .github/workflows/deploy-relay.yml  deploys the relay on every push once its secrets exist
 src/forecast.js          day-by-day cash forecast
 src/summaries.js         statements, utilization, net worth
@@ -339,6 +381,8 @@ src/themes.js            Dark / Light / Match my phone and Playful / Classic
 src/menu-and-pages.js    hold to edit the side menu, Customize at the bottom of every page
 src/alerts.js            which alerts to show (pure)
 src/alerts-page.js       the bell, its inbox and the Notification Center
+src/push-schedule.js     what the relay needs to know for phone notifications (math)
+src/push-page.js         Settings > Phone notifications, and opening a tapped notification
 relay/worker.mjs         Cloudflare Worker
 finance_settings.example.json   fake data showing the file format
 ```

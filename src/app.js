@@ -664,6 +664,7 @@ function showEverything() {
   applyMenu(settings);
   for (const pageKey of Object.keys(PAGE_BLOCKS)) applyPageLayout(pageKey, settings);
   refreshAlerts(settings);
+  updatePushSoon();
 }
 
 document.getElementById("settings-file-input").addEventListener("change", async (event) => {
@@ -1082,6 +1083,9 @@ const RELAY_ERROR_WORDS = {
   PLAID_UNREACHABLE: "Plaid did not answer. Try again in a minute",
   PLAID_UNAVAILABLE: "Plaid is having trouble. Try again later",
   APP_KEY_NOT_SET: "The relay has no APP_KEY secret yet",
+  PUSH_NOT_SET_UP: "Your relay has no PUSH_DB database yet (the README's Phone notifications part has the steps)",
+  PHONE_NOT_REGISTERED: "The relay does not know this phone. Turn notifications off and on again",
+  NOT_YOUR_DEVICE: "The relay did not accept this phone. Turn notifications off and on again",
   ITEM_LOGIN_REQUIRED: "the bank wants you to sign in again (Settings > Linked bank logins > Choose accounts)",
 };
 function relayErrorText(code, requestId) {
@@ -1422,6 +1426,7 @@ function showSettingsSummary() {
   } else {
     for (const id of ["settings-setup-value", "settings-theme-value", "settings-menu-value", "settings-alerts-value"]) setValue(id, "Start set-up first");
   }
+  setValue("settings-push-value", pushStatusText());
   setValue("settings-pin-title", pinIsOn ? "Change PIN" : "Set a PIN");
   setValue("settings-pin-value", pinIsOn ? "Asked each time the app opens" : "Keep the app private on this phone");
   document.getElementById("remove-pin-button").hidden = !pinIsOn;

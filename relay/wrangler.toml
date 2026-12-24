@@ -20,3 +20,7 @@ directory = "./site"
 name = "RELAY_LIMITER"
 namespace_id = "1001"
 simple = { limit = 120, period = 60 }
+
+# The timer behind phone notifications. It does nothing until the PUSH_DB database is bound (README, Phone notifications).
+[triggers]
+crons = ["*/5 * * * *"]

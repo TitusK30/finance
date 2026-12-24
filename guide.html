@@ -213,6 +213,13 @@ const STEPS = [
     { t: "On your copy's GitHub page: <b>Settings → Secrets and variables → Actions → New repository secret</b>. Add <b>CLOUDFLARE_API_TOKEN</b> (the token), <b>CLOUDFLARE_ACCOUNT_ID</b> (on the Workers &amp; Pages overview), <b>RELAY_WORKER_NAME</b> (your Worker's name) and <b>RELAY_KV_ID</b> (Workers &amp; Pages → KV → your TOKENS namespace → ID)." },
     { t: "Open the <b>Actions</b> tab → <b>Deploy relay</b> → <b>Run workflow</b>. When it shows a green tick, the relay is deployed. From now on every update deploys it for you." },
   ], check: "No more pasting the relay code: updates deploy themselves." },
+  { part: 2, title: "Optional: phone notifications", time: "10 min", items: [
+    { t: "In Cloudflare open <b>Storage &amp; databases → D1 SQL database → Create database</b>. Name it <b>finance-push</b> and create it. Leave it empty." },
+    { t: "Open <b>Workers &amp; Pages</b>, your relay, then <b>Bindings → Add binding → D1 database</b>. For <b>Variable name</b> type exactly <b>PUSH_DB</b>, pick <b>finance-push</b> and add it (tap <b>Deploy</b> if it asks)." },
+    { t: "Only if you paste the relay code by hand: in your relay open <b>Settings → Triggers → Cron Triggers</b>, tap <b>Add</b> and type <b>*/5 * * * *</b>. With the automatic updates above this is done for you." },
+    { t: "On your iPhone open the app <b>from the Home Screen</b> → <b>Settings → Phone notifications</b>, switch on <b>Notify this phone</b> and tap <b>Allow</b>." },
+    { t: "Tap <b>Send a test notification</b>. Do the last two steps on each phone; every phone has its own switches." },
+  ], check: "New charges, due dates and a low checking warning now reach your phone while the app is closed." },
 ];
 
 const BADGES = [

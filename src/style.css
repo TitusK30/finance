@@ -1611,6 +1611,14 @@ html.sheet-open, html.sheet-open body { overscroll-behavior: none; }
 .logins-sheet .logins-body { min-height: 60px; }
 .notification-center .customize-row { grid-template-columns: 40px 1fr auto; }
 .notify-note { margin: 10px 4px 0; }
+/* Phone notifications (push-page.js) */
+button.customize-row { width: 100%; margin: 0; color: var(--main-text); text-align: left; font-weight: 400; }
+.push-sheet .customize-list { margin-bottom: 10px; }
+.push-sheet .is-off { opacity: 0.45; pointer-events: none; }
+.push-sheet .push-more { margin: 0 0 10px; }
+.push-sheet .push-more > summary { padding: 10px 6px; color: var(--muted-text); font-size: 14px; font-weight: 600; cursor: pointer; }
+.push-sheet .push-hint { margin: 0 0 12px; padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--warning) 14%, transparent); font-size: 14px; line-height: 1.4; }
+.charge-row.is-from-push { border-radius: 12px; animation: settings-glow 1.6s ease 2; }
 #side-menu #menu-tabs .swipe-delete { position: absolute; left: 100%; top: 0; bottom: 0; display: grid; place-items: center; width: 90px; margin: 0; padding: 0; border-radius: 0 16px 16px 0; background: #64748b; color: #fff; font-size: 15px; font-weight: 600; animation: none; transform: none; }
 
 /* ================= Themes (themes.js sets html[data-mode] and html[data-style]) ================= */

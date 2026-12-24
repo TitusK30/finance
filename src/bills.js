@@ -179,4 +179,4 @@ function priceChanges(billMatches, todayText, dismissed = []) {
   }).filter(Boolean);
 }
 
-if (typeof module !== "undefined") module.exports = { actualAmountFor, rememberActualBillAmounts, priceChanges, matchBills, recurringBills, billMarkKey, textMatches };
+if (typeof module !== "undefined") module.exports = { dueDateInMonth, actualAmountFor, rememberActualBillAmounts, priceChanges, matchBills, recurringBills, billMarkKey, textMatches };

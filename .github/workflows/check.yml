@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22 # the relay tests use its built-in SQLite
       - name: Every browser fallback list is complete
         run: node test-smoke/check-names.js
       - name: Unit tests with made-up data
@@ -47,7 +47,7 @@ jobs:
           node-version: 20
       - name: Syntax check every script and the relay
         run: |
-          for file in src/*.js relay/worker.mjs; do node --check "$file" || exit 1; done
+          for file in src/*.js push-worker.js relay/worker.mjs; do node --check "$file" || exit 1; done
       - name: Every script and style tag uses the same version
         run: |
           tag_count=$(grep -o "v=20[0-9a-z]*" index.html | sort -u | wc -l)
@@ -79,7 +79,7 @@ jobs:
             echo "::notice::Personal-data scan skipped: add the PRIVATE_WORD_REGEX secret (words joined with |) to turn it on. Run the scan by hand before merging."
             exit 0
           fi
-          if grep -rniE "$PRIVATE_WORD_REGEX" index.html README.md src relay guide.html preview.html finance_settings.example.json | grep -vi "titusk30\|currentTarget\|const PACK = "; then
+          if grep -rniE "$PRIVATE_WORD_REGEX" index.html README.md src relay push-worker.js guide.html preview.html finance_settings.example.json | grep -vi "titusk30\|currentTarget\|const PACK = "; then
             echo "::error::Personal words found in the files above. Remove them."
             exit 1
           fi
