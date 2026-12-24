@@ -136,7 +136,7 @@ Menu: **Home**, **Spending**, **Budget**, **Earnings**, **Cards**, **Bills**, **
 | **Calendar** | A month grid that marks paydays (green), bills and subscriptions (amber, with any exact amounts you typed), card payments and annual fees (purple) and tasks (blue, red when overdue), with the month's pay and bills under the title. Tap a day to see everything on it; tap a bill there to change it or set its exact amount; swipe the grid sideways (or use the arrows) to change months; **Today** jumps back. **+ Add task** adds one on the day you picked. Below: the color key with counts and every task (tick it off, tap its date, hold to edit, swipe to delete; finished tasks fold into **Done**) |
 | **HSA** | Hold the name chip to rename it; the projection switch is **Usual only** or **Plus my list**; money you expect to put in or pay out on a date, with the balance after each |
 | **Set up** | Every setting in calm groups: **Your pay** (paycheck and schedule, hours and overtime, one-time paychecks), **Checking and savings** (balances, safety floor, everyday spending), **Credit cards** (your cards, utilization goal, card credits and perks, other cards), **Bills and subscriptions**, **Loans**, **Health and time off**, **How charges are read** (paycheck words, savings transfer words, category rules), **Bank link** (relay, link a bank, linked logins) and **Look and menu**. A ring at the top counts the five basics (pay, checking, a card, a bill, the optional bank link) with one tap to add the next. Tap a row to change it in a sheet that saves right away (no Apply button); tap a list to open it, tap an item to edit it, swipe it to delete it. **Walk me through it again** reruns the guided set-up |
-| **Settings** | **At a glance** pills on top (bank linked and when it last refreshed, last backup, PIN on or off; tap one to jump to its row), then calm groups: **Bank link** (Relay; once connected also Refresh now, Link a bank, Linked logins, a Live balances switch and **More**: Show linked accounts, Undo last refresh), **Your set-up** (Set up with how many basics are done, Guided set-up), **Look and feel** (Theme, Menu and pages, Notifications, Shortcuts), **Lock** (Set or change a PIN; Remove PIN shows only when one is set), **Backups** (Back up everything with the last backup date, Restore from my relay (automatic daily backup), Restore everything, **More backup options**: spending history and a settings file) and **App** (Update app with the version, the set-up guide). Each row shows its current value under its name |
+| **Settings** | **At a glance** pills on top (bank linked and when it last refreshed, last backup, PIN on or off; tap one to jump to its row), then calm groups: **Bank link** (Relay; once connected also Refresh now, Link a bank, Linked logins, a Live balances switch and **More**: Show linked accounts, Undo last refresh), **Your set-up** (Set up with how many basics are done, Guided set-up), **Look and feel** (Theme, Menu and pages, Notifications, Shortcuts), **Lock** (Set or change a PIN; Remove PIN shows only when one is set), **Backups** (Back up everything with the last backup date, Restore from my relay (automatic daily backup), Restore or check a backup, Undo last restore after one, **More backup options**: spending history and a settings file) and **App** (Update app with the version, the set-up guide). Each row shows its current value under its name |
 
 ### How the numbers work
 
@@ -206,7 +206,7 @@ Then on their phone:
 3. **Settings → Share with my spouse**: switch it on, on both phones. The first phone to switch on uploads its set-up; the second one takes it. No file to send. (Redeploy `relay/worker.mjs` once first: it gained a `/sync` route that stores the shared copy in your own Cloudflare storage, never bank tokens.)
 4. Tap **↻** on their phone. Their balances, statements and spending fill in from the same banks.
 
-How the sync works: every section of typed data (bills, cards, budgets, goals, wishlist, tasks and so on) carries a time. A phone sends its changes a few seconds after you save, and gets the other phone's changes when the app opens or comes back to the front (or tap **Sync now**). If you both changed the same section, the newer change wins. If both phones save at the very same moment, the relay turns the second save away, and that phone pulls the other's change, merges it and saves again, so neither edit is lost. How the app looks (theme, menu order, page layouts, alerts) stays on each phone. **Back up everything** and **Load settings file** still work as a manual alternative.
+How the sync works: every section of typed data (bills, cards, budgets, goals, wishlist, tasks and so on) carries a time. A phone sends its changes a few seconds after you save, and gets the other phone's changes when the app opens or comes back to the front (or tap **Sync now**). If you both changed the same section, the newer change wins. If both phones save at the very same moment, the relay turns the second save away, and that phone pulls the other's change, merges it and saves again, so neither edit is lost. How the app looks (theme, menu order, page layouts, alerts) stays on each phone. **Back up everything** and **Load a settings file** still work as a manual alternative.
 
 Only share the app key with someone you would hand your bank statements to.
 
@@ -229,11 +229,21 @@ You never have to use the in-app Set up. If you would rather fill in one file on
 
 1. Copy `finance_settings.example.json` to `finance_settings.json` and replace the fake values. It shows every field; leave out anything you don't use.
 2. Send it to your phone privately (AirDrop or the Files app, not email).
-3. In the app: **Settings → Load settings file**.
+3. In the app: **Settings → More backup options → Load a settings file**.
 
 **Automatic backup:** once a relay is connected, the app saves a copy of everything it keeps to your relay after a refresh, at most once a day (the newest copy per phone, plus one copy per day for the last 7 days, in the relay's private storage next to the bank links; only your app key can read it). **Restore from my relay** lets you pick the newest or an older day, so a bad day can be undone. On a wiped or new phone, connect the same relay and the app offers to bring the newest copy back; **Settings → Restore from my relay** does the same any time. Spending history is kept for good; only if the phone runs out of room for the app does the oldest month go.
 
-**Settings → Restore everything** loads a file made with **Back up everything** and replaces what is on the phone (it asks first). Load settings file also accepts it, and still loads older backup files. Loading a file only changes what it contains. It never wipes balances, statements, tasks, goals or tab choices already on the phone. Dates are `YYYY-MM-DD`; card expiry is `YYYY-MM`. Never commit `finance_settings.json` to GitHub; the included `.gitignore` leaves it out.
+**Moving to a new phone, or deleting and reinstalling the app:**
+
+1. **Settings → Back up everything → Save backup file**, then **Save to Files**. The sheet counts what is inside.
+2. Tap **Check my backup** and open the file you just saved. It should say **It matches this phone exactly**.
+3. Delete the app, open the app's address in Safari again and add it to the Home Screen.
+4. On the welcome card tap **Restore from a backup → Choose the backup file → Restore everything**, then **Refresh now**. Do not link your banks again: the logins are still on your relay, and a second link costs money.
+5. Set the PIN again, and turn **Phone notifications** back on (your choices are kept).
+
+**Include my connection** puts the relay address and app key in the file, so nothing needs typing. It starts on. The file then opens your bank data, so keep it somewhere private; switch it off for a file you share. Without it, the app asks for the app key after the restore. Cloudflare cannot show a secret again: if the key is lost, type a new `APP_KEY` there, deploy, and use the new one on every phone. The relay's own daily copy never holds the key. **Get it from my relay** in the same sheet restores that copy instead.
+
+A restore checks the file first, keeps a safety copy (**Settings → Undo last restore**), and either puts everything back or changes nothing. **Replace everything** makes the phone exactly like the backup; **Add it, keep extras on this phone** keeps what only the phone has. With **Share with my spouse** on, newer shared changes from the other phone win unless you switch on **Send this backup to both phones**. [What a backup holds](docs/BACKUP-COVERAGE.md) lists every stored thing. Loading a settings file changes only the parts it contains; everything else on the phone stays. Dates are `YYYY-MM-DD`; card expiry is `YYYY-MM`. Never commit `finance_settings.json` to GitHub; the included `.gitignore` leaves it out.
 
 <details>
 <summary><b>Every field the settings file can hold</b></summary>
@@ -281,7 +291,7 @@ Category names for rules: `FOOD_AND_DRINK`, `GROCERIES`, `AMAZON`, `TOLLS`, `GEN
 - Plaid's webhook calls are accepted only when Plaid's signature checks out, so nobody else can poke your relay. The bank link page only runs its own script and Plaid's.
 - Read-only Plaid products cannot move money.
 - Turn on two-factor sign-in for GitHub, Cloudflare and Plaid. Plaid's setting is on its personal page, `dashboard.plaid.com/personal/security`, not in the team settings.
-- The PIN keeps casual snoopers out; it is not encryption. **Back up everything** now and then, because iOS can clear a web app's storage.
+- The PIN keeps casual snoopers out; it is not encryption. **Back up everything** now and then (the file holds your relay's app key unless you switch **Include my connection** off, so keep it private), because iOS can clear a web app's storage.
 - Before every push of your own changes: search the code for your name, banks, cards, amounts and addresses, and confirm `finance_settings.json` is not staged.
 
 ---
@@ -382,6 +392,8 @@ src/menu-and-pages.js    hold to edit the side menu, Customize at the bottom of 
 src/alerts.js            which alerts to show (pure)
 src/alerts-page.js       the bell, its inbox and the Notification Center
 src/push-schedule.js     what the relay needs to know for phone notifications (math)
+src/backup-page.js       Back up everything, Restore or check a backup, Undo last restore
+docs/BACKUP-COVERAGE.md  everything the app stores, and whether a backup holds it
 src/push-page.js         Settings > Phone notifications, and opening a tapped notification
 relay/worker.mjs         Cloudflare Worker
 finance_settings.example.json   fake data showing the file format

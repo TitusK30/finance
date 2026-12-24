@@ -220,6 +220,12 @@ const STEPS = [
     { t: "On your iPhone open the app <b>from the Home Screen</b> → <b>Settings → Phone notifications</b>, switch on <b>Notify this phone</b> and tap <b>Allow</b>." },
     { t: "Tap <b>Send a test notification</b>. Do the last two steps on each phone; every phone has its own switches." },
   ], check: "New charges, due dates and a low checking warning now reach your phone while the app is closed." },
+  { part: 2, title: "Keep a backup, or move to a new phone", time: "3 min", items: [
+    { t: "<b>Settings → Back up everything → Save backup file</b>, then <b>Save to Files</b>. Tap <b>Check my backup</b> and open that file: it should say it matches this phone exactly." },
+    { t: "The file holds your relay address and app key unless you switch <b>Include my connection</b> off. Keep it private, like a password." },
+    { t: "On the new or reinstalled app: <b>Restore from a backup → Choose the backup file → Restore everything → Refresh now</b>." },
+    { t: "Do not link your banks again. The logins are still on your relay, and a second link counts as another login." },
+  ], check: "One file brings back every charge, budget, goal and choice." },
 ];
 
 const BADGES = [

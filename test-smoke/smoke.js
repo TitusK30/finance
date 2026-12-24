@@ -5,6 +5,7 @@ const fs = require("fs");
 const http = require("http");
 const path = require("path");
 const { chromium } = require("playwright");
+const { runBackupRoundTrip } = require("./backup-round-trip.js");
 
 const repoFolder = path.join(__dirname, "..");
 const RELAY_ADDRESS = "https://relay.example.test";
@@ -230,10 +231,11 @@ async function main() {
   const problems = [];
   try {
     for (const today of TODAYS_TO_TRY) problems.push(...await runOneDay(browser, `http://127.0.0.1:${server.address().port}`, today));
+    for (const today of TODAYS_TO_TRY) problems.push(...await runBackupRoundTrip(browser, `http://127.0.0.1:${server.address().port}`, today));
   } finally { await browser.close(); server.close(); }
   for (const problem of problems) console.error("FAIL " + problem);
   if (problems.length) process.exit(1);
-  console.log(`Smoke test OK: every page, both refreshes and phone notifications, on ${TODAYS_TO_TRY.length} dates.`);
+  console.log(`Smoke test OK: every page, both refreshes, phone notifications and the backup round trip, on ${TODAYS_TO_TRY.length} dates.`);
 }
 
 main().catch((error) => { console.error(error); process.exit(1); });

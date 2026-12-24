@@ -3524,3 +3524,22 @@ html[data-style="classic"] :is(#page-goals .planner-tool, #page-goals #what-if-t
 html[data-style="classic"] #page-goals :is(.wl2-badge, .money-arrow) { border-radius: 6px; }
 .plan-math summary::after { content: ""; width: 6px; height: 6px; margin: 0 0 3px 9px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; opacity: 0.6; transform: rotate(45deg); transition: transform 0.28s ease; }
 .plan-math[open] summary::after { transform: translateY(3px) rotate(225deg); }
+
+/* ==== Backups: export, review and after-restore sheets ==== */
+.backup-counts { display: grid; margin: 4px 2px; }
+.backup-count { display: flex; align-items: baseline; gap: 10px; padding: 9px 0; font-size: 15px; border-top: 1px solid rgb(var(--ink) / 0.06); }
+.backup-count:first-child { border-top: 0; }
+.backup-count span { flex: 1; }
+.backup-count em { font-style: normal; font-size: 13px; color: var(--muted-text); }
+.backup-count b { font-variant-numeric: tabular-nums; }
+.backup-count.is-none { color: var(--muted-text); }
+.backup-more { margin: 4px 2px 12px; }
+.backup-more summary { padding: 8px 0; font-size: 14px; font-weight: 600; color: var(--accent); cursor: pointer; }
+.backup-switch { margin: 6px 0 12px; font-family: inherit; }
+.backup-switch > * { pointer-events: none; }
+.backup-switch-text { display: grid; gap: 3px; flex: 1; }
+.backup-switch-text em { font-style: normal; font-size: 13px; line-height: 1.35; color: var(--muted-text); }
+.backup-verdict { margin: 0 2px 10px; font-size: 15px; font-weight: 600; }
+.backup-verdict.is-good { color: var(--good); }
+.sheet-note.backup-hint, .sheet-note.backup-step { margin: 8px 2px; }
+.backup-text { width: 100%; box-sizing: border-box; height: 160px; border-radius: 12px; padding: 10px; font-size: 16px; background: rgb(var(--ink) / 0.05); color: var(--main-text); border: 1px solid rgb(var(--ink) / 0.12); }

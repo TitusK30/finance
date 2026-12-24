@@ -612,7 +612,6 @@ document.addEventListener("click", (event) => {
     document.getElementById("start-here").hidden = true;
     showToast("Hidden. Set up has the same list.");
   }
-  if (event.target.id === "load-file-button") document.getElementById("settings-file-input").click();
 });
 
 function showEverything() {
@@ -666,28 +665,6 @@ function showEverything() {
   refreshAlerts(settings);
   updatePushSoon();
 }
-
-document.getElementById("settings-file-input").addEventListener("change", async (event) => {
-  const chosenFile = event.target.files[0];
-  if (!chosenFile) return;
-  event.target.value = "";
-  let incomingSettings = null;
-  try { incomingSettings = JSON.parse(await chosenFile.text()); } catch (error) { incomingSettings = null; }
-  if (!incomingSettings || typeof incomingSettings !== "object") { showDataNote("That file is not a settings file."); return; }
-  if (incomingSettings.kind === BACKUP_KIND) { restoreFullBackup(incomingSettings); return; }
-  if (!incomingSettings.credit_cards) { showDataNote("That file is not a settings file."); return; }
-  // Keep what you typed into the Rewards and HSA pages if the file doesn't have it.
-  const previousSettings = loadSettings();
-  for (const sectionName of ["bank_seen_keys", "bank_suggestions", "bill_card_choices", "rewards", "card_benefits", "hsa", "retirement", "credit_utilization", "overtime", "pto", "car_loan", "loans", "todo_items", "savings_goals", "net_worth_history", "credit_scores", "annual_card_fees", "card_expirations", "other_cards", "account_masks", "card_masks", "hidden_tabs", "expected_money", "transfers_ignore_text", "merchant_rules", "transaction_categories", "category_budgets", "other_points", "home_layout", "spending_layout", "card_order", "points_order", "budget_order", "budget_plan", "monthly_budgets", "usual_budgets", "card_products", "card_point_values", "card_playbook_pins", "card_playbook_amounts", "card_playbook_balance", "card_playbook_manual", "wishlist", "theme", "transfer_advice_days", "menu_order", "menu_labels", "page_layouts", "notifications", "save_this_month", "charge_splits", "charge_notes", "manual_assets", "paycheck_breakdown", "charge_flags", "duplicates_ok", "saved_filters", "planner_layout", "optional_monthly_variable_spending_allowance"]) {
-    if (!incomingSettings[sectionName] && previousSettings) incomingSettings[sectionName] = previousSettings[sectionName];
-  }
-  keepBankAndTypedData(incomingSettings, previousSettings);
-  saveSettings(incomingSettings);
-  localStorage.setItem(STORAGE_KEY + "_file_name", chosenFile.name);
-  event.target.value = "";
-  showEverything();
-  showDataNote(`Settings file "${chosenFile.name}" loaded at ${timeNowText()}.`);
-});
 
 // The settings file holds set-up values only. Balances and statements (from the bank refresh) and savings (typed in the app) stay as they are on the phone.
 function keepBankAndTypedData(incomingSettings, previousSettings) {
@@ -764,63 +741,6 @@ document.getElementById("update-app-button").addEventListener("click", () => {
   location.href = location.pathname + "?fresh=" + Date.now();
 });
 
-// One file with everything this phone keeps for the app: settings, spending history, marks and layout choices.
-// The relay's app key and the PIN are never in it, so the file is safe to keep in Files or iCloud.
-document.getElementById("export-backup-button").addEventListener("click", () => {
-  if (!localStorage.getItem(STORAGE_KEY)) { showDataNote("Nothing to back up yet."); return; }
-  localStorage.setItem(LAST_BACKUP_KEY, String(Date.now()));
-  setTimeout(showSettingsSummary, 0);
-  const storedEntries = {};
-  for (let position = 0; position < localStorage.length; position++) {
-    const key = localStorage.key(position);
-    storedEntries[key] = localStorage.getItem(key);
-  }
-  const backup = fullBackupOf(storedEntries, todayText());
-  const downloadLink = document.createElement("a");
-  downloadLink.href = URL.createObjectURL(new Blob([JSON.stringify(backup)], { type: "application/json" }));
-  downloadLink.download = `finance_backup_${todayText()}.json`;
-  downloadLink.click();
-  showDataNote(`Backed up everything (${Object.keys(backup.entries).length} parts) to a file.`);
-});
-
-// Replaces everything on this phone with the backup, after asking. The relay key and PIN stay as they are.
-async function restoreFullBackup(backup) {
-  const entries = entriesFromFullBackup(backup);
-  if (!entries) { showDataNote("That file is not a full backup. For an older backup file, use Load settings file."); return; }
-  const answer = await askChoice(`Restore the backup from ${backup.saved_on || "that file"}?`, [
-    { title: "Restore", detail: "Replaces everything on this phone with the backup.", value: "restore" },
-    { title: "Cancel", detail: "Keep this phone as it is.", value: "cancel" },
-  ]);
-  if (answer !== "restore") { showToast("Nothing changed."); return; }
-  const entriesNow = {};
-  for (let position = 0; position < localStorage.length; position++) {
-    const key = localStorage.key(position);
-    if (isBackedUpKey(key)) entriesNow[key] = localStorage.getItem(key);
-  }
-  const replaceAllWith = (newEntries) => {
-    for (const key of Object.keys(entriesNow)) localStorage.removeItem(key);
-    for (const [key, text] of Object.entries(newEntries)) localStorage.setItem(key, text);
-  };
-  try {
-    replaceAllWith(entries);
-  } catch (error) {
-    try { replaceAllWith(entriesNow); } catch (putBackError) { /* the phone is out of room either way */ }
-    showDataNote("Restore stopped: this phone's storage for the app is full. Nothing changed.");
-    return;
-  }
-  showEverything();
-  showDataNote(`Restored the backup from ${backup.saved_on || "that file"}.`);
-}
-
-document.getElementById("full-backup-file-input").addEventListener("change", async (event) => {
-  const file = event.target.files[0];
-  event.target.value = "";
-  if (!file) return;
-  let backup = null;
-  try { backup = JSON.parse(await file.text()); } catch (error) { backup = null; }
-  restoreFullBackup(backup);
-});
-
 // Spending history (every saved charge, plus the bills you marked by hand) in one file you can keep. Settings have their own backup above.
 document.getElementById("export-history-button").addEventListener("click", () => {
   const history = { finance_os_backup: "spending_history", saved_on: todayText(), transactions: loadTransactionStore(), bill_marks: loadBillMarks() };
@@ -829,19 +749,6 @@ document.getElementById("export-history-button").addEventListener("click", () =>
   downloadLink.download = `finance_spending_history_${todayText()}.json`;
   downloadLink.click();
   showDataNote(`Saved ${Object.keys(history.transactions.transactions).length} charges to a file.`);
-});
-
-document.getElementById("history-file-input").addEventListener("change", async (event) => {
-  const file = event.target.files[0];
-  event.target.value = "";
-  if (!file) return;
-  let merged = null;
-  try { merged = mergeHistoryBackup(loadTransactionStore(), JSON.parse(await file.text())); } catch (error) { merged = null; }
-  if (!merged) { showDataNote("That is not a spending history backup."); return; }
-  saveTransactionStore(merged.store);
-  saveBillMarks([...new Set([...loadBillMarks(), ...merged.billMarks])]);
-  showDataNote(`Restored. ${merged.addedCount} charges added back.`);
-  showEverything();
 });
 
 document.getElementById("what-if-add-button").addEventListener("click", () => {
@@ -935,12 +842,7 @@ async function backUpToRelay(force = false) {
   if (!localStorage.getItem(RELAY_ADDRESS_KEY) || !loadSettings()) return false;
   const lastCloudBackup = Number(localStorage.getItem(CLOUD_BACKUP_MS_KEY) || 0);
   if (!force && Date.now() - lastCloudBackup < CLOUD_BACKUP_EVERY_MS) return false;
-  const storedEntries = {};
-  for (let position = 0; position < localStorage.length; position++) {
-    const key = localStorage.key(position);
-    storedEntries[key] = localStorage.getItem(key);
-  }
-  const backup = fullBackupOf(storedEntries, todayText());
+  const backup = fullBackupOf(financeEntriesOf(localStorage), todayText()); // never with the app key in it
   const charges = Object.keys(loadTransactionStore().transactions).length;
   await askRelayFor("/backup", { method: "PUT", body: JSON.stringify({ phone_id: backupPhoneId(), backup, charges }) });
   localStorage.setItem(CLOUD_BACKUP_MS_KEY, String(Date.now()));
@@ -952,7 +854,11 @@ async function backUpToRelay(force = false) {
 async function restoreFromRelay(quietIfNone = false) {
   let backups = [];
   try { backups = (await askRelayFor("/backup")).backups || []; } catch (error) { if (!quietIfNone) showToast(error.message); return; }
-  const newest = backups.find((entry) => entry.charges > 0) || backups[0];
+  let newest = backups.find((entry) => entry.charges > 0) || backups[0];
+  if (backups.length > 1) { // two phones share a relay: never guess whose backup this phone wants
+    newest = await askChoice("Which phone's backup?", backups.slice(0, 6).map((entry) => ({ title: `Saved ${new Date(entry.saved_ms).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`, detail: `${entry.charges.toLocaleString()} charges`, value: entry })));
+    if (!newest) { showToast("Nothing changed."); return; }
+  }
   if (!newest) { if (!quietIfNone) showToast("No backup on your relay yet. One is saved after your next refresh."); return; }
   try {
     const phonePart = "/backup?phone_id=" + encodeURIComponent(newest.phone_id);
@@ -969,8 +875,8 @@ async function restoreFromRelay(quietIfNone = false) {
     const isOlderDay = chosenDay && chosenDay !== "newest";
     const { backup } = await askRelayFor(phonePart + (isOlderDay ? "&day=" + chosenDay : ""));
     const chosen = isOlderDay ? days.find((entry) => entry.day === chosenDay) : newest;
-    backup.saved_on = shortDateFromMs(chosen.saved_ms) + (chosen.charges ? ` (${chosen.charges.toLocaleString()} charges)` : "");
-    await restoreFullBackup(backup);
+    backup.saved_ms = backup.saved_ms || chosen.saved_ms;
+    await openRestoreReview(backup);
   } catch (error) {
     showToast("Could not get the backup: " + error.message);
   }
@@ -1018,7 +924,10 @@ async function testRelayConnection() {
     if (response.status === 401) say("The relay is there, but the app key does not match APP_KEY in Cloudflare.");
     else if (!response.ok) say("The relay answered with a problem: " + (result.error || response.status) + ".");
     else if (result.client_id_length !== 24 || result.secret_length < 20) say("Connected, but the Plaid keys in Cloudflare look wrong or missing.");
-    else say("Connected (" + result.plaid_env + "). Next: Link a bank in Set up.");
+    else {
+      const linkedCount = ((await askRelayFor("/logins").catch(() => ({}))).logins || []).length; // logins live on the relay: a reinstalled phone must not link them twice
+      say(linkedCount ? `Connected. ${plural(linkedCount, "bank login")} already linked: just tap Refresh.` : "Connected (" + result.plaid_env + "). Next: Link a bank in Set up.");
+    }
   } catch (error) {
     say("Could not reach that address. Check it, and that ALLOWED_ORIGIN in Cloudflare is this site's address.");
   }
@@ -1432,6 +1341,7 @@ function showSettingsSummary() {
   document.getElementById("remove-pin-button").hidden = !pinIsOn;
   const lastCloudBackup = Number(localStorage.getItem(CLOUD_BACKUP_MS_KEY) || 0);
   setValue("relay-restore-value", lastCloudBackup ? `Saved automatically · last ${shortDateFromMs(lastCloudBackup)}` : "Saved automatically after a refresh");
+  document.getElementById("undo-restore-button").hidden = !localStorage.getItem(RESTORE_UNDO_KEY);
   setValue("settings-backup-value", lastBackup ? `Last ${shortDateFromMs(lastBackup)}${daysSinceBackup >= 30 ? " · time for a new one" : ""}` : "Save one file to Files or iCloud");
   const versionTag = ((document.querySelector('script[src*="app.js"]') || {}).src || "").split("v=")[1] || "";
   setValue("settings-version-value", versionTag ? `Get the newest files · ${versionTag}` : "Get the newest files");
