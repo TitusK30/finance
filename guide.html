@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Finance OS: set-up guide</title>
+<title>Financial Forecast: set-up guide</title>
 <style>
 :root { --page: #0d0e11; --tile: #1a1c21; --tile2: #22252c; --text: #ececf0; --muted: #9a9eaa; --accent: #5aa2ff; --on-accent: #06121f; --track: #2c2f37; --good: #4ade80; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -59,7 +59,7 @@ const PLAID_ANSWER = "A personal finance app that only I use. It reads my own ba
 const openButton = (address, words) => `<a class="open" href="${address}" target="_blank" rel="noopener">${words}</a>`;
 
 const SCREENS = [
-  { icon: "⛅️", title: "Set up Finance OS", lead: "Four steps. After that the app fills itself in from your bank.",
+  { icon: "⛅️", title: "Set up Financial Forecast", lead: "Four steps. After that the app fills itself in from your bank.",
     body: `<ul class="plain"><li>Free accounts at <a href="https://dashboard.plaid.com/signup" target="_blank" rel="noopener">Plaid</a>, <a href="${GITHUB_SIGNUP}" target="_blank" rel="noopener">GitHub</a> and <a href="${CLOUDFLARE_SIGNUP}" target="_blank" rel="noopener">Cloudflare</a><em>Made along the way. Turn on two-factor sign-in on each.</em></li><li>Your bank sign-in<em>Typed on your bank's or Plaid's own page, never in the app.</em></li></ul>`,
     next: "Start", help: ["Just want to look first?", `<a href="preview.html">Watch the preview</a> with sample data. You can also use the app with no bank link and type the numbers in.`] },
   { icon: "🔑", title: "Get your two bank-link keys", lead: "Plaid is the service that reads your bank for you. Its Trial plan is free.", art: sketch([["client_id", "a short code"], ["Production secret", "tap to show"]]),
