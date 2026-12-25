@@ -2,9 +2,9 @@
 // before anything is drawn, so the page never flashes the wrong colors. Pure except the last part (paintTheme), which writes the
 // tokens on <html>. The sheets are in theme-editor.js, the icons in themes.js. The readable list of tokens is docs/THEMES.md.
 //
-// Saved in settings.theme = { mode, style, name, light_name, changes } (every part optional):
+// Saved in settings.theme = { mode, style, name, light_name, light_style, changes } (every part optional):
 //   mode: "dark" (default), "light" or "auto" (follows the phone)     style: "playful" (default) or "classic"
-//   name: a built-in theme or one of settings.my_themes               light_name: another one for light, when they differ
+//   name: a built-in theme or one of settings.my_themes               light_name, light_style: another one for light, when they differ
 //   changes: { dark: {colors}, light: {colors}, look: {shape, font...} } on top of the theme, not saved under a name yet
 // settings.my_themes = [{ id, name, base, style, changes }]
 
@@ -129,7 +129,7 @@ function savedThemeOf(settings) {
   const saved = (settings && settings.theme) || {}, myThemes = myThemesOf(settings);
   const isKnown = (name) => typeof name === "string" && (Object.hasOwn(BUILT_IN_THEMES, name) || myThemes.some((theme) => theme.id === name));
   return { mode: ["light", "auto"].includes(saved.mode) ? saved.mode : "dark", style: saved.style === "classic" ? "classic" : "playful",
-    name: isKnown(saved.name) ? saved.name : "midnight", light_name: isKnown(saved.light_name) ? saved.light_name : null, changes: cleanChanges(saved.changes) };
+    name: isKnown(saved.name) ? saved.name : "midnight", light_name: isKnown(saved.light_name) ? saved.light_name : null, light_style: saved.light_style === "classic" ? "classic" : saved.light_style === "playful" ? "playful" : null, changes: cleanChanges(saved.changes) };
 }
 const cleanChanges = (changes) => ({ dark: onlyColors(changes && changes.dark), light: onlyColors(changes && changes.light), look: onlyLooks(changes && changes.look) });
 const hasChanges = (changes) => ["dark", "light", "look"].some((part) => Object.keys((changes && changes[part]) || {}).length > 0);
@@ -145,9 +145,11 @@ function themeLook(settings, name, shownMode, extra = {}) {
   const builtIn = BUILT_IN_THEMES[mine ? mine.base : name] || BUILT_IN_THEMES.midnight;
   const style = extra.style || (mine || builtIn).style;
   const layers = [mine && mine.changes, extra.changes].filter(Boolean);
-  // A theme's own shapes belong to the style it was made for; in the other style only that style's shapes count.
-  const look = { ...STYLE_LOOKS[style], ...(style === builtIn.style ? builtIn.look : { glow: (builtIn.look || {}).glow, text_size: (builtIn.look || {}).text_size }), ...Object.assign({}, ...layers.map((layer) => layer.look)) };
+  // A theme's own shapes belong to the style it was made for; in the other style only that style's shapes count (High Contrast keeps its lines).
+  const look = { ...STYLE_LOOKS[style], ...(style === builtIn.style ? builtIn.look : { glow: (builtIn.look || {}).glow, text_size: (builtIn.look || {}).text_size, ...(builtIn.strongest ? { boxes: "outlined" } : null) }), ...Object.assign({}, ...layers.map((layer) => layer.look)) };
   const { classic, ...builtInColors } = builtIn[shownMode]; // Midnight has a calmer accent in Classic
+  // With your own background, boxes or letters, the in-between shades are worked out again to match.
+  if (layers.some((layer) => layer[shownMode].background || layer[shownMode].box || layer[shownMode].text)) for (const shade of ["muted", "line", "raised", "sheet"]) delete builtInColors[shade];
   const colors = { ...builtInColors, ...(style === "classic" ? classic : null), ...Object.assign({}, ...layers.map((layer) => layer[shownMode])) };
   return { mode: shownMode, style, colors, palette: builtIn.palette ?? 1, strongest: Boolean(builtIn.strongest),
     isMidnight: builtIn === BUILT_IN_THEMES.midnight && !layers.some((layer) => Object.keys(layer[shownMode]).length),
@@ -157,8 +159,12 @@ function themeLook(settings, name, shownMode, extra = {}) {
 function shownLook(settings, phoneIsLight) {
   const saved = savedThemeOf(settings);
   const shownMode = saved.mode === "auto" ? (phoneIsLight ? "light" : "dark") : saved.mode;
-  if (shownMode === "light" && saved.light_name) return themeLook(settings, saved.light_name, "light");
-  return themeLook(settings, saved.name, shownMode, { style: saved.style, changes: saved.changes });
+  return lookOfHalf(settings, shownMode);
+}
+// The dark or the light half of the theme on this phone, with your changes. Light may have a theme of its own.
+function lookOfHalf(settings, mode) {
+  const saved = savedThemeOf(settings), hasOwnTheme = mode === "light" && saved.light_name;
+  return themeLook(settings, hasOwnTheme ? saved.light_name : saved.name, mode, { style: hasOwnTheme ? saved.light_style : saved.style, changes: saved.changes });
 }
 
 // Every color a screen may use, worked out from a theme's few colors.
@@ -256,6 +262,57 @@ function readableChanges(themeLookNow) {
   return Object.fromEntries(Object.entries(fixes).filter(([field, color]) => color !== themeLookNow.colors[field]));
 }
 
+// ---- Changing what is saved (each changes the settings it is given; the caller saves them) ----
+const themeNameOf = (settings, name, mode) => { const mine = myThemesOf(settings).find((theme) => theme.id === name); return mine ? mine.name : (mode === "light" && BUILT_IN_THEMES[name].light_name) || BUILT_IN_THEMES[name].name; };
+const nameOfHalf = (settings, mode) => { const saved = savedThemeOf(settings); return (mode === "light" && saved.light_name) || saved.name; };
+const mergedChanges = (first, second) => ({ dark: { ...first.dark, ...second.dark }, light: { ...first.light, ...second.light }, look: { ...first.look, ...second.look } });
+function writeTheme(settings, theme) {
+  settings.theme = Object.fromEntries(Object.entries({ ...savedThemeOf(settings), ...theme }).filter(([part, value]) => value !== null && !(part === "changes" && !hasChanges(value)) && !(part === "name" && value === "midnight")));
+}
+// A picked theme starts clean and brings its own style. forLight: only the light half changes.
+function pickTheme(settings, name, forLight = false) {
+  const mine = myThemesOf(settings).find((theme) => theme.id === name), { style } = mine || BUILT_IN_THEMES[name];
+  if (forLight) writeTheme(settings, { light_name: name === savedThemeOf(settings).name ? null : name, light_style: null, changes: null });
+  else writeTheme(settings, { name, style, changes: null });
+}
+// part: "dark", "light" or "look". value null = back to the theme's own.
+function changeTheme(settings, part, field, value) {
+  const { changes } = savedThemeOf(settings);
+  if (value === null) delete changes[part][field]; else changes[part][field] = value;
+  writeTheme(settings, { changes });
+}
+// Your changes become a theme of yours and that theme is put on. mode: the half you are looking at, when light has its own theme.
+function saveAsMyTheme(settings, id, name, mode) {
+  const from = nameOfHalf(settings, mode), { base = from, changes = cleanChanges(null) } = myThemesOf(settings).find((theme) => theme.id === from) || {};
+  const saved = savedThemeOf(settings), forLight = mode === "light" && saved.light_name;
+  settings.my_themes = [...myThemesOf(settings), { id, name, base, style: lookOfHalf(settings, mode).style, changes: mergedChanges(changes, saved.changes) }];
+  writeTheme(settings, { [forLight ? "light_name" : "name"]: id, changes: null });
+}
+function saveIntoMyTheme(settings, mode) {
+  const id = nameOfHalf(settings, mode), { changes } = savedThemeOf(settings), { style } = lookOfHalf(settings, mode);
+  settings.my_themes = myThemesOf(settings).map((theme) => (theme.id === id ? { ...theme, style, changes: mergedChanges(theme.changes, changes) } : theme));
+  writeTheme(settings, { changes: null });
+}
+// A phone wearing a deleted theme falls back to the built-in theme it came from.
+function removeMyTheme(settings, id) {
+  const gone = myThemesOf(settings).find((theme) => theme.id === id), saved = savedThemeOf(settings);
+  if (!gone) return;
+  if (saved.name === id) writeTheme(settings, { name: gone.base });
+  if (saved.light_name === id) writeTheme(settings, { light_name: gone.base === savedThemeOf(settings).name ? null : gone.base });
+  settings.my_themes = myThemesOf(settings).filter((theme) => theme.id !== id);
+  if (!settings.my_themes.length) delete settings.my_themes;
+}
+
+// Ideas the editor shows as color dots. Any other color can be picked too.
+const DARK_LETTERS = ["#ffffff", "#ececf0", "#e6f3fa", "#e9f3ea", "#f3ebdd", "#fbeee9", "#f9ebf0", "#cfd3dc"], LIGHT_LETTERS = ["#000000", "#15171c", "#0c2636", "#17271c", "#2e2619", "#33191f", "#371446", "#3a3f4a"];
+const DARK_ACCENTS = ["#6eadff", "#4cc9f0", "#64e3c0", "#4ade80", "#c5e06a", "#fbbf24", "#ff9b71", "#ff8a8a", "#ff8ad4", "#b9a5ff", "#ffffff"], LIGHT_ACCENTS = ["#1f53c5", "#0a5e83", "#0c645d", "#22633a", "#55651a", "#7b4c13", "#9d3514", "#a51d2d", "#a21a76", "#5b36c4", "#000000"];
+const COLOR_IDEAS = {
+  dark: { background: ["#000000", "#0d0e11", "#121314", "#0b1220", "#06141f", "#0b150f", "#17130d", "#1f0f14", "#1c1030", "#2a2d35"], background_end: ["#0d1b3d", "#0a2a3d", "#0d2a2b", "#10301f", "#3a2a10", "#3d1626", "#331447", "#26282e"],
+    box: ["#101114", "#1a1c21", "#1d1f21", "#1b2230", "#10273a", "#17281e", "#241f17", "#281a21", "#2c1b47", "#33363f"], text: DARK_LETTERS, accent: DARK_ACCENTS, button: DARK_ACCENTS },
+  light: { background: ["#ffffff", "#f2f3f7", "#eceeef", "#ebeef5", "#e6f3f8", "#edf4ea", "#f6f1e4", "#fff1e8", "#fcf0f3", "#f1ecfb"], background_end: ["#dfe8fb", "#d3ebf3", "#d8f0e6", "#e0ecdb", "#f5e6c4", "#ffe0dc", "#e8e4fb", "#e2e5eb"],
+    box: ["#ffffff", "#fafafa", "#fffdf6", "#f7f9ff", "#f4fbff", "#f6fbf4", "#fff8f1", "#fff6f9", "#faf6ff", "#e9ebf0"], text: LIGHT_LETTERS, accent: LIGHT_ACCENTS, button: LIGHT_ACCENTS },
+};
+
 // ---- Painting: the only part that touches the page ----
 function paintTheme(settings, root = document.documentElement) {
   const themeLookNow = shownLook(settings, window.matchMedia("(prefers-color-scheme: light)").matches), { look } = themeLookNow;
@@ -290,4 +347,4 @@ function scaleShapes(factors) {
   shownScales = scales;
 }
 
-if (typeof module !== "undefined") module.exports = { PALETTE_COLORS, LOOK_CHOICES, STYLE_LOOKS, THEME_COLOR_NAMES, BUILT_IN_THEMES, isHexColor, blendColors, contrastBetween, readableOn, readableColor, savedThemeOf, myThemesOf, cleanChanges, hasChanges, themeLook, shownLook, finishedColors, tokensOf, contrastProblems, readableChanges, scalePx };
+if (typeof module !== "undefined") module.exports = { PALETTE_COLORS, LOOK_CHOICES, STYLE_LOOKS, THEME_COLOR_NAMES, BUILT_IN_THEMES, isHexColor, blendColors, contrastBetween, readableOn, readableColor, savedThemeOf, myThemesOf, cleanChanges, hasChanges, themeLook, shownLook, finishedColors, tokensOf, contrastProblems, readableChanges, scalePx, lookOfHalf, themeNameOf, nameOfHalf, pickTheme, changeTheme, saveAsMyTheme, saveIntoMyTheme, removeMyTheme, COLOR_IDEAS };

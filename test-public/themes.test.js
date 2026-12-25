@@ -82,6 +82,42 @@ test("Fix it for me repairs any mix of colors, however bad", () => {
   }
 });
 
+test("picking, changing, saving, and deleting a theme of your own", () => {
+  const settings = { theme: { mode: "dark", style: "playful" } };
+  themes.pickTheme(settings, "ledger");
+  assert.deepStrictEqual(settings.theme, { mode: "dark", style: "classic", name: "ledger" });
+  themes.changeTheme(settings, "dark", "accent", "#ff0000");
+  themes.changeTheme(settings, "look", "corners", "round");
+  assert.strictEqual(themes.tokensOf(themes.shownLook(settings, false))["--accent"], "#ff0000");
+  const before = themes.tokensOf(themes.shownLook(settings, false));
+  themes.saveAsMyTheme(settings, "mine-1", "Evening", "dark");
+  assert.deepStrictEqual([settings.theme.name, settings.theme.changes, settings.my_themes.length, themes.themeNameOf(settings, "mine-1", "dark")], ["mine-1", undefined, 1, "Evening"]);
+  assert.deepStrictEqual(themes.tokensOf(themes.shownLook(settings, false)), before, "a saved theme looks like it did in the editor");
+  themes.changeTheme(settings, "dark", "accent", "#00ff00");
+  themes.changeTheme(settings, "look", "corners", null);
+  themes.saveIntoMyTheme(settings, "dark");
+  assert.deepStrictEqual([settings.my_themes[0].changes.dark.accent, settings.my_themes[0].changes.look.corners], ["#00ff00", "round"]);
+  themes.removeMyTheme(settings, "mine-1");
+  assert.deepStrictEqual([settings.theme.name, settings.my_themes], ["ledger", undefined]);
+  themes.pickTheme(settings, "midnight");
+  assert.deepStrictEqual(settings.theme, { mode: "dark", style: "playful" }, "back to what a phone starts with");
+});
+
+test("light can have a theme of its own", () => {
+  const settings = { theme: { mode: "auto", style: "playful", name: "rose" } };
+  themes.pickTheme(settings, "sand", true);
+  assert.deepStrictEqual([themes.nameOfHalf(settings, "dark"), themes.nameOfHalf(settings, "light")], ["rose", "sand"]);
+  assert.strictEqual(themes.shownLook(settings, true).colors.background, themes.BUILT_IN_THEMES.sand.light.background);
+  assert.strictEqual(themes.shownLook(settings, false).colors.background, themes.BUILT_IN_THEMES.rose.dark.background);
+  themes.pickTheme(settings, "rose", true);
+  assert.strictEqual(settings.theme.light_name, undefined, "the same theme for both needs no second name");
+});
+
+test("a saved theme can only hold real colors and known choices", () => {
+  const settings = { theme: { name: "mine-x" }, my_themes: [{ id: "mine-x", name: "<img>", base: "nope", changes: { dark: { accent: "url(x)", box: "#123456", odd: "#123456" }, look: { corners: "blob", font: "mono" } } }, { id: "ocean", name: "Not mine" }, null] };
+  assert.deepStrictEqual(themes.myThemesOf(settings), [{ id: "mine-x", name: "<img>", base: "midnight", style: "playful", changes: { dark: { box: "#123456" }, light: {}, look: { font: "mono" } } }]);
+});
+
 test("every emoji in the app has a line icon", () => {
   const files = fs.readdirSync(sourceFolder).filter((name) => name.endsWith(".js")).map(read).concat(fs.readFileSync(path.join(sourceFolder, "..", "index.html"), "utf8"));
   const text = files.join("\n").replace(/&#(\d+);/g, (match, code) => String.fromCodePoint(Number(code))).replace(/\\u\{([0-9a-f]+)\}/gi, (match, code) => String.fromCodePoint(parseInt(code, 16)));
@@ -108,5 +144,7 @@ test("no color is written outside theme-tokens.js", () => {
       if (match) found.push(`${name}:${position + 1} ${match[0].trim()}`);
     });
   }
+  const page = fs.readFileSync(path.join(sourceFolder, "..", "index.html"), "utf8");
+  for (const [color] of page.slice(page.indexOf("<body>")).matchAll(/(?<![&\w])#[0-9a-f]{6}\b/gi)) found.push("index.html: " + color);
   assert.deepStrictEqual(found, [], "use a token from docs/THEMES.md instead");
 });

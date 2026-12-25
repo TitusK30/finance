@@ -18,10 +18,16 @@ const SHOTS = process.env.THEME_SHOTS || "/tmp/theme-shots";
 const [VIEW_WIDTH, VIEW_HEIGHT] = (process.env.VIEW || "390x844").split("x").map(Number);
 const TALL = 2600; // tall enough that nothing is scrolled away while colors are measured
 const CONTENT_TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png" };
-const themesWanted = (process.env.THEMES || Object.keys(BUILT_IN_THEMES).join(",")).split(",");
+const themesWanted = (process.env.THEMES || Object.keys(BUILT_IN_THEMES).join(",")).split(",").filter((name) => BUILT_IN_THEMES[name]);
 // Playful looks first: going back from line icons to emojis has its own check at the end.
 const LOOKS = ["playful", "classic"].flatMap((style) => themesWanted.flatMap((name) => ["dark", "light"].map((mode) => ({ name, mode, style }))));
-const lookName = (look) => `${look.name}-${look.mode}-${look.style}`;
+// The editor's furthest corners: everything big and roomy, everything small and tight, on a theme with a glow.
+if (!process.env.THEMES || process.env.THEMES.includes("custom")) {
+  const custom = (label, mode, look) => LOOKS.push({ label, name: "ocean", mode, style: look.icons === "line" ? "classic" : "playful", changes: { look } });
+  custom("custom-big", "dark", { corners: "round", density: "roomy", text_size: "large", font: "serif", button_shape: "pill", button_style: "outlined", boxes: "outlined", glow: "strong", shadow: "strong" });
+  custom("custom-small", "light", { corners: "square", density: "compact", text_size: "small", font: "mono", button_shape: "square", button_style: "tinted", boxes: "flat", glow: "none", icons: "line", motion: "calm" });
+}
+const lookName = (look) => `${look.label || look.name}-${look.mode}-${look.style}`;
 
 function auditEntries() {
   const entries = sampleStoredEntries(TODAY), settings = JSON.parse(entries.finance_os_settings);
@@ -127,7 +133,7 @@ function installAuditTools() {
   // Every color on screen, then every color again with all tokens replaced by odd ones. What did not move is written into the code.
   const COLOR_PROPERTIES = ["color", "backgroundColor", "backgroundImage", "borderTopColor", "borderRightColor", "borderBottomColor", "borderLeftColor", "boxShadow", "fill", "stroke"];
   window.auditFixedColors = () => {
-    const root = document.documentElement, elements = [...scope().querySelectorAll("*")].filter((element) => isShown(element) && !element.closest("img, script, style, defs, mask"));
+    const root = document.documentElement, elements = [...scope().querySelectorAll("*")].filter((element) => isShown(element) && !element.closest("img, script, style, defs, mask, .theme-swatch, .theme-preview, .theme-dot, .theme-code")); // the theme picker shows other themes on purpose
     const look = () => elements.flatMap((element) => ["", "::before", "::after"].map((pseudo) => { const style = getComputedStyle(element, pseudo || null); return pseudo && ["none", "normal"].includes(style.content) ? null : COLOR_PROPERTIES.map((property) => (/^(fill|stroke)$/.test(property) && !element.matches("svg *")) || (/^border/.test(property)) && !parseFloat(style[property.replace("Color", "Width")]) ? "" : style[property]); }));
     const before = look(), saved = root.getAttribute("style");
     [...root.style].filter((name) => name.startsWith("--")).forEach((name, position) => {
@@ -228,7 +234,9 @@ async function main() {
     }, [rootSelector, TAPPABLE, position, hold]).catch(() => {});
     await page.waitForTimeout(25);
     await page.waitForLoadState("load");
-    return page.evaluate(() => { auditSettle(); const sheet = auditTopSheet(); return sheet && { depth: document.querySelectorAll(".date-cover").length, name: `${sheet.className.replace(/date-cover|category-picker/g, "").trim()} ${(sheet.querySelector(".date-question, .sheet-title, h2, b") || sheet).textContent.replace(/[^a-z ]/gi, "").trim().replace(/\s+/g, " ").slice(0, 34)}` }; });
+    // A button that reloads the app can do so right now: then it opened no sheet.
+    const readSheet = () => page.evaluate(() => { auditSettle(); const sheet = auditTopSheet(); return sheet && { depth: document.querySelectorAll(".date-cover").length, name: `${sheet.className.replace(/date-cover|category-picker/g, "").trim()} ${(sheet.querySelector(".date-question, .sheet-title, h2, b") || sheet).textContent.replace(/[^a-z ]/gi, "").trim().replace(/\s+/g, " ").slice(0, 34)}` }; });
+    return readSheet().catch(async () => { await page.waitForLoadState("load"); return readSheet(); });
   };
   const tappables = (rootSelector) => page.evaluate(([selector, tappable]) => {
     const root = selector ? document.querySelector(selector) : auditTopSheet(), seen = {};

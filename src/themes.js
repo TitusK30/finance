@@ -1,8 +1,6 @@
 // Themes on screen: paints the saved theme (theme-tokens.js has the themes and the math), swaps emojis for line icons
-// (theme-icons.js) and opens the Theme sheet. Themes are per phone; what is saved is described at the top of theme-tokens.js.
+// (theme-icons.js) and opens the Theme sheet (theme-editor.js). Themes are per phone; what is saved is described at the top of theme-tokens.js.
 
-const THEME_MODES = [["dark", "Dark", "var(--c-818cf8)"], ["light", "Light", "var(--c-f59e0b)"], ["auto", "Match my phone", "var(--c-2dd4bf)"]];
-const THEME_STYLES = [["playful", "Playful", "var(--c-f472b6)"], ["classic", "Classic", "var(--c-94a3b8)"]];
 const phonePrefersLight = window.matchMedia("(prefers-color-scheme: light)");
 
 function applyTheme(settings) {
@@ -37,7 +35,7 @@ function swapEmojisIn(root) {
   for (let node = walker.nextNode(); node; node = walker.nextNode()) if (node.nodeValue.search(EMOJI_PATTERN) >= 0) textNodes.push(node);
   for (const node of textNodes) {
     const parent = node.parentElement, emojis = node.nodeValue.match(EMOJI_PATTERN);
-    if (!parent || parent.closest("script, style, textarea")) continue;
+    if (!parent || parent.closest("script, style, textarea, .keeps-emoji")) continue;
     const standsAlone = emojis.length === 1 && node.nodeValue.trim() === emojis[0] && !parent.closest("svg, option");
     if (standsAlone) {
       const holder = document.createElement("template");
@@ -70,39 +68,7 @@ new MutationObserver((mutations) => {
   }
 }).observe(document.body, { childList: true, subtree: true });
 
-// ---- The Theme sheet: Settings > Theme, or hold the title at the top of any page. Every tap applies right away.
-function openThemeSheet() {
-  const cover = document.createElement("div");
-  cover.className = "date-cover category-picker filter-sheet bill-editor theme-sheet";
-  const draw = () => {
-    const theme = savedThemeOf(loadSettings());
-    const chips = (field, options, current) => `<div class="choice-list sheet-chips">${options.map(([value, name, color]) =>
-      `<button class="choice-button${value === current ? " is-current" : ""}" data-theme-${field}="${value}" style="--dot:${color}"><i class="choice-dot"></i><b>${name}</b></button>`).join("")}</div>`;
-    cover.innerHTML = `<div class="date-box"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:var(--c-f472b6)">&#127912;</span><span>Theme</span></div>
-      <div class="filter-label">Colors</div>${chips("mode", THEME_MODES, theme.mode)}
-      <div class="filter-label">Style</div>${chips("style", THEME_STYLES, theme.style)}
-      <div class="small theme-note">${theme.style === "classic" ? "Classic: a plain business look with the same pages and buttons. Line icons, no emojis." : "Playful: emojis, round blocks and color."}</div>
-      <div class="choice-list filter-actions"><button class="choice-button is-wide is-apply" data-theme-done><b>Done</b></button></div></div>`;
-  };
-  draw();
-  cover.addEventListener("click", (event) => {
-    if (event.target === cover || event.target.closest("[data-theme-done]")) { cover.remove(); return; }
-    const modeButton = event.target.closest("[data-theme-mode]");
-    const styleButton = event.target.closest("[data-theme-style]");
-    if (!modeButton && !styleButton) return;
-    const settings = loadSettings();
-    settings.theme = { ...settings.theme, ...(modeButton ? { mode: modeButton.dataset.themeMode } : { style: styleButton.dataset.themeStyle }) };
-    saveSettings(settings);
-    fadeToTheme(settings);
-    if (styleButton) showEverything(); // the menu has its own icons for each style
-    draw();
-    const picked = modeButton ? THEME_MODES.find(([value]) => value === settings.theme.mode)[1] : THEME_STYLES.find(([value]) => value === settings.theme.style)[1];
-    showToast(`Theme: ${picked}.`);
-  });
-  document.body.appendChild(cover);
-}
-
-document.getElementById("theme-button").addEventListener("click", openThemeSheet);
+document.getElementById("theme-button").addEventListener("click", () => openThemeSheet()); // theme-editor.js loads after this file
 
 // Hold the title at the top of any page to open the Theme sheet.
 (() => {

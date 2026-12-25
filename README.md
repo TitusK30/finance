@@ -414,7 +414,8 @@ src/retirement.js        retirement math (pure)
 src/retirement-page.js   the Retirement tab
 src/theme-tokens.js      Every theme and color, and the math between them (docs/THEMES.md)
 src/theme-icons.js       The line icons that replace emojis in formal themes
-src/themes.js            Puts the saved theme on the screen, and the Theme sheet
+src/themes.js            Puts the saved theme on the screen
+src/theme-editor.js      The Theme sheet and the editor (Make it yours)
 src/menu-and-pages.js    hold to edit the side menu, Customize at the bottom of every page
 src/alerts.js            which alerts to show (pure)
 src/alerts-page.js       the bell, its inbox and the Notification Center

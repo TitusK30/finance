@@ -8,6 +8,7 @@ const { chromium } = require("playwright");
 const { runBackupRoundTrip } = require("./backup-round-trip.js");
 const { runHsaTab } = require("./hsa-tab.js");
 const { walkSettings } = require("./settings-walk.js");
+const { walkThemes } = require("./theme-walk.js");
 
 const repoFolder = path.join(__dirname, "..");
 const RELAY_ADDRESS = "https://relay.example.test";
@@ -245,12 +246,13 @@ async function main() {
   try {
     for (const today of TODAYS_TO_TRY) problems.push(...await runOneDay(browser, `http://127.0.0.1:${server.address().port}`, today));
     for (const reducedMotion of ["no-preference", "reduce"]) problems.push(...await walkSettings((report) => openApp(browser, `http://127.0.0.1:${server.address().port}`, TODAYS_TO_TRY[0], report, reducedMotion), RELAY_ADDRESS, reducedMotion));
+    for (const size of [{ width: 390, height: 844 }, { width: 360, height: 640 }]) problems.push(...await walkThemes((report) => openApp(browser, `http://127.0.0.1:${server.address().port}`, TODAYS_TO_TRY[0], report, "no-preference"), size));
     for (const today of TODAYS_TO_TRY) problems.push(...await runBackupRoundTrip(browser, `http://127.0.0.1:${server.address().port}`, today));
     problems.push(...await runHsaTab(browser, `http://127.0.0.1:${server.address().port}`, sampleSettings("2026-06-15")));
   } finally { await browser.close(); server.close(); }
   for (const problem of problems) console.error("FAIL " + problem);
   if (problems.length) process.exit(1);
-  console.log(`Smoke test OK: every page, both refreshes, phone notifications, the HSA tab, every Settings page and pop-up, and the backup round trip, on ${TODAYS_TO_TRY.length} dates.`);
+  console.log(`Smoke test OK: every page, both refreshes, phone notifications, the HSA tab, every Settings page and pop-up, the themes, and the backup round trip, on ${TODAYS_TO_TRY.length} dates.`);
 }
 
 main().catch((error) => { console.error(error); process.exit(1); });

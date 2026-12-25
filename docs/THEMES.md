@@ -34,6 +34,12 @@ The `--hue-` names (Settings) and `--hsa-` names (HSA) are nicknames for these.
 
 **Line icons** (`src/theme-icons.js`): with them on, an emoji that stands alone becomes a drawing, and one inside a sentence is left out. A new emoji needs a line in `EMOJI_ICONS` (a test checks).
 
+## Picking and changing one
+
+Settings > Look and feel > Theme, or hold the title at the top of any page. Pick Dark, Light or Match phone, then a theme. With Match phone, light can have a theme of its own.
+
+**Make it yours** opens the editor: a live preview, then Colors, Shape, Letters and icons, Glow and motion, and Advanced (every color by its code). A change shows right away and stays; give it a name to keep it as a theme of yours, or reset it. When letters get hard to read it says so and offers to fix it. Your own themes can be renamed, copied and deleted.
+
 ## What is saved
 
 `settings.theme = { mode, style, name, light_name, changes }`, every part optional. Older versions saved only `mode` and `style`; that still means Midnight, looking as it did. `settings.my_themes` holds themes saved under your own names. Both stay on the phone (never in household sync) and travel in backups. Anything damaged falls back to Midnight.
