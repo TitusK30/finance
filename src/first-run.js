@@ -190,14 +190,14 @@ function firstRunFoundHtml(settings) {
   const masks = settings.account_masks || {};
   if (paycheck.usual_take_home_amount > 0) {
     const pay = `${formatMoney(paycheckTotalTakeHome(paycheck))} ${payScheduleText(paycheck)}`;
-    rows.push(foundRowHtml("&#128181;", "#4ade80", "Your pay", pay + (others.length ? ` · and ${others.length} more` : ""), 'data-setup-open="paycheck"',
+    rows.push(foundRowHtml("&#128181;", "var(--c-4ade80)", "Your pay", pay + (others.length ? ` · and ${others.length} more` : ""), 'data-setup-open="paycheck"',
       others.length ? foundItemHtml("paycheck", "Main pay", payScheduleText(paycheck), formatMoney(paycheck.usual_take_home_amount)) + others.map((other, position) => foundItemHtml(`otherpay:${position}`, other.name, payScheduleText(other), formatMoney(other.usual_take_home_amount))).join("") : ""));
-  } else if (masks.checking) rows.push(foundRowHtml("&#128181;", "#94a3b8", "No steady paycheck seen", "Tap to add one, or leave it", 'data-setup-open="paycheck"'));
-  if (masks.checking || masks.savings) rows.push(foundRowHtml("&#127974;", "#5aa2ff", [masks.checking ? "Checking" : "", masks.savings ? "Savings" : ""].filter(Boolean).join(" and "), [masks.checking ? dollarsOf(settings.starting_balances.checking_balance) : "", masks.savings ? dollarsOf(settings.starting_balances.savings_balance) : ""].filter(Boolean).join(" · "), 'data-setup-open="balances"'));
+  } else if (masks.checking) rows.push(foundRowHtml("&#128181;", "var(--c-94a3b8)", "No steady paycheck seen", "Tap to add one, or leave it", 'data-setup-open="paycheck"'));
+  if (masks.checking || masks.savings) rows.push(foundRowHtml("&#127974;", "var(--c-5aa2ff)", [masks.checking ? "Checking" : "", masks.savings ? "Savings" : ""].filter(Boolean).join(" and "), [masks.checking ? dollarsOf(settings.starting_balances.checking_balance) : "", masks.savings ? dollarsOf(settings.starting_balances.savings_balance) : ""].filter(Boolean).join(" · "), 'data-setup-open="balances"'));
   const cards = Object.entries(settings.credit_cards);
-  if (cards.length) rows.push(foundRowHtml("&#128179;", "#a78bfa", plural(cards.length, "card"), "Limits, statements and due dates", "", cards.map(([cardKey, card]) => foundItemHtml(`card:${cardKey}`, card.display_name, `due day ${card.payment_due_day}`, dollarsOf(card.current_balance))).join("")));
+  if (cards.length) rows.push(foundRowHtml("&#128179;", "var(--c-a78bfa)", plural(cards.length, "card"), "Limits, statements and due dates", "", cards.map(([cardKey, card]) => foundItemHtml(`card:${cardKey}`, card.display_name, `due day ${card.payment_due_day}`, dollarsOf(card.current_balance))).join("")));
   const items = [...settings.monthly_bills_paid_from_checking.map((item, position) => ({ item, open: `bill:${position}` })), ...settings.subscriptions_charged_to_cards.map((item, position) => ({ item, open: `sub:${position}` }))];
-  for (const [isExpense, icon, color, word] of [[true, "&#127968;", "#fb923c", "bill"], [false, "&#128257;", "#2dd4bf", "subscription"]]) {
+  for (const [isExpense, icon, color, word] of [[true, "&#127968;", "var(--c-fb923c)", "bill"], [false, "&#128257;", "var(--c-2dd4bf)", "subscription"]]) {
     const kindItems = items.filter(({ item }) => Boolean(item.is_expense) === isExpense);
     if (!kindItems.length) continue;
     const monthly = kindItems.filter(({ item }) => !item.only_months).reduce((sum, { item }) => sum + monthlyAmountOfSubscription(item), 0);
@@ -205,11 +205,11 @@ function firstRunFoundHtml(settings) {
       foundItemHtml(open, item.name, item.only_months ? reviewMonthNames(item.only_months) : whenWordsOf(item), (item.amount_changes_every_month ? "about " : "") + formatMoney(item.amount))).join("")));
   }
   const loans = loansOf(settings);
-  if (loans.length) rows.push(foundRowHtml("&#127793;", "#86efac", plural(loans.length, "loan"), `${dollarsOf(loans.reduce((sum, loan) => sum + loan.amount, 0))} left to pay`, "", loans.map((loan, position) => foundItemHtml(`loan:${position}`, loan.name, loan.annual_rate_percent ? loan.annual_rate_percent + "%" : "rate not shared", formatMoney(loan.payment))).join("")));
-  if (settings.retirement && settings.retirement.linked) rows.push(foundRowHtml("&#127793;", "#fbbf24", "Retirement", dollarsOf(settings.retirement.balance), 'data-first-run-go="retire"'));
-  if (settings.hsa && settings.hsa.balance != null) rows.push(foundRowHtml("&#129658;", "#ff6b6b", "HSA", dollarsOf(settings.hsa.balance), 'data-setup-open="hsa"'));
+  if (loans.length) rows.push(foundRowHtml("&#127793;", "var(--c-86efac)", plural(loans.length, "loan"), `${dollarsOf(loans.reduce((sum, loan) => sum + loan.amount, 0))} left to pay`, "", loans.map((loan, position) => foundItemHtml(`loan:${position}`, loan.name, loan.annual_rate_percent ? loan.annual_rate_percent + "%" : "rate not shared", formatMoney(loan.payment))).join("")));
+  if (settings.retirement && settings.retirement.linked) rows.push(foundRowHtml("&#127793;", "var(--c-fbbf24)", "Retirement", dollarsOf(settings.retirement.balance), 'data-first-run-go="retire"'));
+  if (settings.hsa && settings.hsa.balance != null) rows.push(foundRowHtml("&#129658;", "var(--c-ff6b6b)", "HSA", dollarsOf(settings.hsa.balance), 'data-setup-open="hsa"'));
   const chargeCount = Object.keys(loadTransactionStore().transactions).length;
-  if (chargeCount) rows.push(foundRowHtml("&#127991;&#65039;", "#f472b6", "Spending sorted", `${chargeCount.toLocaleString("en-US")} lines in their categories`, 'data-first-run-go="spending"'));
+  if (chargeCount) rows.push(foundRowHtml("&#127991;&#65039;", "var(--c-f472b6)", "Spending sorted", `${chargeCount.toLocaleString("en-US")} lines in their categories`, 'data-first-run-go="spending"'));
   return rows.join("");
 }
 

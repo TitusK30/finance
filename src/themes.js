@@ -1,78 +1,72 @@
-// Themes: two switches, saved in settings.theme = { mode, style }.
-//   mode: "dark" (default), "light", or "auto" (follows the phone's light/dark setting)
-//   style: "playful" (default: emojis, round blocks, color) or "classic" (same layout and functions; plain business font,
-//   squarer corners, calmer colors; the menu and the bell get simple single-color icons and every other emoji disappears)
-// The look itself lives in style.css under html[data-mode="light"] and html[data-style="classic"].
-// index.html sets both attributes from the saved settings before the page draws, so it never flashes the wrong theme.
+// Themes on screen: paints the saved theme (theme-tokens.js has the themes and the math), swaps emojis for line icons
+// (theme-icons.js) and opens the Theme sheet. Themes are per phone; what is saved is described at the top of theme-tokens.js.
 
-const THEME_MODES = [["dark", "Dark", "#6366f1"], ["light", "Light", "#f59e0b"], ["auto", "Match my phone", "#14b8a6"]];
-const THEME_STYLES = [["playful", "Playful", "#f472b6"], ["classic", "Classic", "#64748b"]];
+const THEME_MODES = [["dark", "Dark", "var(--c-818cf8)"], ["light", "Light", "var(--c-f59e0b)"], ["auto", "Match my phone", "var(--c-2dd4bf)"]];
+const THEME_STYLES = [["playful", "Playful", "var(--c-f472b6)"], ["classic", "Classic", "var(--c-94a3b8)"]];
 const phonePrefersLight = window.matchMedia("(prefers-color-scheme: light)");
 
-function themeOf(settings) {
-  const saved = (settings && settings.theme) || {};
-  return { mode: ["light", "auto"].includes(saved.mode) ? saved.mode : "dark", style: saved.style === "classic" ? "classic" : "playful" };
-}
-
 function applyTheme(settings) {
-  const theme = themeOf(settings);
-  const shownMode = theme.mode === "auto" ? (phonePrefersLight.matches ? "light" : "dark") : theme.mode;
   const root = document.documentElement;
-  const styleChanged = root.dataset.style !== theme.style;
-  root.dataset.mode = shownMode;
-  root.dataset.style = theme.style;
-  document.querySelector('meta[name="theme-color"]').content = shownMode === "light" ? "#f2f3f7" : "#0d0e11";
-  const bell = document.querySelector("#alerts-button .bell-glyph");
-  if (bell) bell.innerHTML = theme.style === "classic" ? classicIconSvg("bell") : "&#128276;";
-  if (theme.style === "classic") stripEmojisIn(document.body);
-  return styleChanged;
+  const hadLineIcons = root.dataset.icons === "line";
+  const { mode, look } = paintTheme(settings);
+  document.querySelector('meta[name="theme-color"]').content = root.style.getPropertyValue("--page-background");
+  if (look.icons === "line") swapEmojisIn(document.body);
+  else if (hadLineIcons) bringEmojisBackIn(document.body);
+  return mode;
 }
-phonePrefersLight.addEventListener("change", () => applyTheme(loadSettings()));
+phonePrefersLight.addEventListener("change", () => fadeToTheme(loadSettings()));
 
-// ---- Classic: simple line icons for the menu and the bell (drawn here, single color), no emojis anywhere else.
-const CLASSIC_ICON_PATHS = {
-  home: "M4 11l8-7 8 7v9h-5v-6H9v6H4z",
-  spending: "M3 4h3l2 11h11l2-8H7 M10 20h.01 M17 20h.01",
-  cards: "M3 6h18v12H3z M3 10h18 M7 15h4",
-  bills: "M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6",
-  car: "M3 10l9-6 9 6 M5 10v8 M10 10v8 M14 10v8 M19 10v8 M3 20h18",
-  budget: "M5 4h14v16H5z M8 8h8 M8 12h8 M8 16h5",
-  earnings: "M12 3v18 M16 7c0-1.7-1.8-3-4-3s-4 1.3-4 3 1.8 3 4 3 4 1.3 4 3-1.8 3-4 3-4-1.3-4-3",
-  goals: "M12 3a9 9 0 1 0 .01 0z M12 8a4 4 0 1 0 .01 0z M12 12h.01",
-  hsa: "M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z",
-  retire: "M3 18h18 M6 18a6 6 0 0 1 12 0 M12 6v3 M5 10l2 1.5 M19 10l-2 1.5",
-  settings: "M12 9a3 3 0 1 0 .01 0z M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2 M5 19l2-2 M17 7l2-2",
-  bell: "M6 16V11a6 6 0 0 1 12 0v5l2 2H4z M10 20a2 2 0 0 0 4 0",
-};
-
-function classicIconSvg(name) {
-  const path = CLASSIC_ICON_PATHS[name];
-  return path ? `<svg class="classic-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>` : "";
+// The same, with the colors fading over (style.css, .is-changing-theme). Taps and scrolling go on meanwhile.
+let themeFadeTimer = null;
+function fadeToTheme(settings) {
+  const { classList } = document.documentElement;
+  classList.add("is-changing-theme");
+  clearTimeout(themeFadeTimer);
+  themeFadeTimer = setTimeout(() => classList.remove("is-changing-theme"), 340);
+  applyTheme(settings);
 }
 
-// Removes emoji characters from the text inside an element (inputs keep what you typed).
-const EMOJI_PATTERN = /(?:\p{Extended_Pictographic}|[\u{1F1E6}-\u{1F1FF}])(?:️|⃣|[\u{1F3FB}-\u{1F3FF}]|‍\p{Extended_Pictographic})*️?|️/gu;
-function stripEmojisIn(root) {
+// ---- Line icons: an emoji that stands alone becomes a drawing, one inside a sentence is left out. Both can be undone in place.
+// Only real emojis count: signs such as the menu's three lines, arrows and stars are letters and stay.
+const EMOJI_PATTERN = /(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}(?=\uFE0F)|[\u23F1\u26A0\u{1F321}-\u{1F6F3}])(?:\uFE0F|\u20E3|[\u{1F3FB}-\u{1F3FF}]|\u200D\p{Extended_Pictographic})*\uFE0F?/gu;
+const textBeforeSwap = new WeakMap(); // text node -> what it said with its emojis
+function swapEmojisIn(root) {
   if (!root) return;
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  const changes = [];
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (EMOJI_PATTERN.test(node.nodeValue)) changes.push(node);
-    EMOJI_PATTERN.lastIndex = 0;
-  }
-  for (const node of changes) {
+  const textNodes = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) if (node.nodeValue.search(EMOJI_PATTERN) >= 0) textNodes.push(node);
+  for (const node of textNodes) {
+    const parent = node.parentElement, emojis = node.nodeValue.match(EMOJI_PATTERN);
+    if (!parent || parent.closest("script, style, textarea")) continue;
+    const standsAlone = emojis.length === 1 && node.nodeValue.trim() === emojis[0] && !parent.closest("svg, option");
+    if (standsAlone) {
+      const holder = document.createElement("template");
+      holder.innerHTML = lineIconSvg(iconNameOfEmoji(emojis[0]));
+      holder.content.firstChild.dataset.emoji = emojis[0];
+      node.replaceWith(holder.content.firstChild);
+      continue;
+    }
     let text = node.nodeValue.replace(EMOJI_PATTERN, "").replace(/ {2,}/g, " ");
-    if (!node.previousSibling) text = text.replace(/^ +/, ""); // "🚗 Car loan" becomes "Car loan", not " Car loan"
+    if (!node.previousSibling) text = text.replace(/^ +/, ""); // "(car) Car loan" becomes "Car loan", not " Car loan"
+    textBeforeSwap.set(node, [text, node.nodeValue]);
     node.nodeValue = text;
   }
 }
+function bringEmojisBackIn(root) {
+  for (const icon of root.querySelectorAll("svg[data-emoji]")) icon.replaceWith(icon.dataset.emoji);
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const [textNow, textBefore] = textBeforeSwap.get(node) || [];
+    if (textNow === node.nodeValue) node.nodeValue = textBefore;
+  }
+}
 
-// In Classic, anything drawn later (a page, a sheet, a toast) loses its emojis too.
+// Anything drawn later (a page, a sheet, a toast) gets its line icons too, before it is painted.
 new MutationObserver((mutations) => {
-  if (document.documentElement.dataset.style !== "classic") return;
+  if (document.documentElement.dataset.icons !== "line") return;
   for (const mutation of mutations) for (const added of mutation.addedNodes) {
-    if (added.nodeType === Node.TEXT_NODE) stripEmojisIn(added.parentNode);
-    else if (added.nodeType === Node.ELEMENT_NODE) stripEmojisIn(added);
+    if (added.nodeType === Node.TEXT_NODE) swapEmojisIn(added.parentNode);
+    else if (added.nodeType === Node.ELEMENT_NODE) swapEmojisIn(added);
   }
 }).observe(document.body, { childList: true, subtree: true });
 
@@ -81,13 +75,13 @@ function openThemeSheet() {
   const cover = document.createElement("div");
   cover.className = "date-cover category-picker filter-sheet bill-editor theme-sheet";
   const draw = () => {
-    const theme = themeOf(loadSettings());
+    const theme = savedThemeOf(loadSettings());
     const chips = (field, options, current) => `<div class="choice-list sheet-chips">${options.map(([value, name, color]) =>
       `<button class="choice-button${value === current ? " is-current" : ""}" data-theme-${field}="${value}" style="--dot:${color}"><i class="choice-dot"></i><b>${name}</b></button>`).join("")}</div>`;
-    cover.innerHTML = `<div class="date-box"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:#f472b6">&#127912;</span><span>Theme</span></div>
+    cover.innerHTML = `<div class="date-box"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:var(--c-f472b6)">&#127912;</span><span>Theme</span></div>
       <div class="filter-label">Colors</div>${chips("mode", THEME_MODES, theme.mode)}
       <div class="filter-label">Style</div>${chips("style", THEME_STYLES, theme.style)}
-      <div class="small theme-note">${theme.style === "classic" ? "Classic: a plain business look with the same pages and buttons. Simple icons in the menu, no emojis." : "Playful: emojis, round blocks and color."}</div>
+      <div class="small theme-note">${theme.style === "classic" ? "Classic: a plain business look with the same pages and buttons. Line icons, no emojis." : "Playful: emojis, round blocks and color."}</div>
       <div class="choice-list filter-actions"><button class="choice-button is-wide is-apply" data-theme-done><b>Done</b></button></div></div>`;
   };
   draw();
@@ -97,10 +91,10 @@ function openThemeSheet() {
     const styleButton = event.target.closest("[data-theme-style]");
     if (!modeButton && !styleButton) return;
     const settings = loadSettings();
-    settings.theme = { ...themeOf(settings), ...(modeButton ? { mode: modeButton.dataset.themeMode } : { style: styleButton.dataset.themeStyle }) };
+    settings.theme = { ...settings.theme, ...(modeButton ? { mode: modeButton.dataset.themeMode } : { style: styleButton.dataset.themeStyle }) };
     saveSettings(settings);
-    const styleChanged = applyTheme(settings);
-    if (styleChanged) showEverything(); // Playful needs its emojis drawn back in; Classic swaps the menu icons
+    fadeToTheme(settings);
+    if (styleButton) showEverything(); // the menu has its own icons for each style
     draw();
     const picked = modeButton ? THEME_MODES.find(([value]) => value === settings.theme.mode)[1] : THEME_STYLES.find(([value]) => value === settings.theme.style)[1];
     showToast(`Theme: ${picked}.`);

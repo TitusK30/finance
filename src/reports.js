@@ -61,13 +61,13 @@ function chargesCsv(rows) {
 // ---- Investment holdings ----
 // holdings: [{ account, name, ticker, type, value, cost_basis }] from the relay. Types are Plaid's security types.
 const HOLDING_TYPES = {
-  equity: ["Stocks", "#5aa2ff"],
-  etf: ["Funds", "#a78bfa"],
-  "mutual fund": ["Funds", "#a78bfa"],
-  "fixed income": ["Bonds", "#fbbf24"],
-  cash: ["Cash", "#4ade80"],
-  derivative: ["Other", "#9ca3af"],
-  cryptocurrency: ["Crypto", "#fb923c"],
+  equity: ["Stocks", "var(--c-5aa2ff)"],
+  etf: ["Funds", "var(--c-a78bfa)"],
+  "mutual fund": ["Funds", "var(--c-a78bfa)"],
+  "fixed income": ["Bonds", "var(--c-fbbf24)"],
+  cash: ["Cash", "var(--c-4ade80)"],
+  derivative: ["Other", "var(--c-9ca3af)"],
+  cryptocurrency: ["Crypto", "var(--c-fb923c)"],
 };
 
 function holdingsSummary(holdings) {
@@ -80,7 +80,7 @@ function holdingsSummary(holdings) {
   const gain = withCost.length ? roundReportCents(valueWithCost - costTotal) : null;
   const byKind = {};
   for (const holding of rows) {
-    const [label, color] = HOLDING_TYPES[String(holding.type || "").toLowerCase()] || ["Other", "#9ca3af"];
+    const [label, color] = HOLDING_TYPES[String(holding.type || "").toLowerCase()] || ["Other", "var(--c-9ca3af)"];
     byKind[label] = byKind[label] || { label, color, value: 0 };
     byKind[label].value = roundReportCents(byKind[label].value + holding.value);
   }

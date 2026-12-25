@@ -2,7 +2,7 @@
 // keeps its usual look. Logos come only from Plaid (merchant logos on
 // transactions, bank logos on logins): nothing is copied or drawn here.
 
-const LOGO_COLORS = ["#5aa2ff", "#4ade80", "#a78bfa", "#fb923c", "#f472b6", "#2dd4bf", "#facc15", "#94a3b8"];
+const LOGO_COLORS = ["var(--c-5aa2ff)", "var(--c-4ade80)", "var(--c-a78bfa)", "var(--c-fb923c)", "var(--c-f472b6)", "var(--c-2dd4bf)", "var(--c-facc15)", "var(--c-94a3b8)"];
 const CARD_LOGOS_KEY = "finance_card_logos";
 
 // Only a Plaid-hosted image or a PNG/JPEG Plaid sent as data is ever drawn. Anything else is dropped.

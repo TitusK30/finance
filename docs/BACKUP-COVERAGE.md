@@ -137,7 +137,8 @@ Bank logins (Plaid tokens, the retirement login too), the shared household set-u
 | `retirement` | Balance, birthday, salary, match, stock and plan | yes | yes | yes |
 | `hsa` | HSA balance, contributions and listed items | yes | yes | yes |
 | `transfer_advice_days` | How far the savings advice looks ahead | yes | yes | yes |
-| `theme` | Theme | yes | yes | yes |
+| `theme` | Theme: dark or light, style, which theme and your changes to it | yes | yes | yes |
+| `my_themes` | Themes you saved under your own names | yes | yes | yes |
 | `menu_order` | Menu order | yes | yes | yes |
 | `menu_labels` | Menu names | yes | yes | yes |
 | `hidden_tabs` | Hidden tabs | yes | yes | yes |

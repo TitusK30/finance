@@ -168,7 +168,7 @@ function applyHomeLayout(settings) {
 }
 
 // Icon and color for each Home block in the Customize sheet.
-const HOME_BLOCK_LOOKS = { outlook: ["&#128181;", "#4ade80"], earned: ["&#128176;", "#34d399"], balances: ["&#128176;", "#5aa2ff"], score: ["&#128200;", "#a78bfa"], transfer: ["&#128202;", "#5aa2ff"], changes: ["&#128340;", "#f59e0b"], cards: ["&#128179;", "#fb923c"], monthcal: ["&#128197;", "#5aa2ff"], calendar: ["&#128467;&#65039;", "#f472b6"] };
+const HOME_BLOCK_LOOKS = { outlook: ["&#128181;", "var(--c-4ade80)"], earned: ["&#128176;", "var(--c-34d399)"], balances: ["&#128176;", "var(--c-5aa2ff)"], score: ["&#128200;", "var(--c-a78bfa)"], transfer: ["&#128202;", "var(--c-5aa2ff)"], changes: ["&#128340;", "var(--c-f59e0b)"], cards: ["&#128179;", "var(--c-fb923c)"], monthcal: ["&#128197;", "var(--c-5aa2ff)"], calendar: ["&#128467;&#65039;", "var(--c-f472b6)"] };
 
 // Customize Home: drag a row by its handle to move it, flip the switch to show or hide it. Changes apply right away.
 function openCustomizeHome() {
@@ -807,7 +807,7 @@ function openRelaySheet(afterConnected = null) {
   const savedKey = localStorage.getItem(RELAY_APP_KEY_KEY) || "";
   let madeNewKey = false;
   openSetupItemSheet({
-    title: "Connect your relay", icon: "&#128279;", accent: "#4ade80", saveLabel: "Connect",
+    title: "Connect your relay", icon: "&#128279;", accent: "var(--c-4ade80)", saveLabel: "Connect",
     note: "Your relay is the small free Cloudflare worker that talks to your bank. The set-up guide walks through making one.",
     fields: [{ id: "address", label: "Relay address", type: "url", placeholder: "https://your-relay.workers.dev", value: savedAddress },
       { id: "key", label: "App key", placeholder: savedKey ? "leave empty to keep the saved one" : "leave empty to make a new one", hint: "The APP_KEY secret in Cloudflare.", value: "" }],
@@ -907,7 +907,7 @@ function showNewAppKey(appKey) {
   return new Promise((resolve) => {
     const cover = document.createElement("div");
     cover.className = "date-cover category-picker filter-sheet bill-editor";
-    cover.innerHTML = `<div class="date-box" style="--sheet-accent:#4ade80"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:#4ade80">&#128273;</span><span>Your new app key</span></div>
+    cover.innerHTML = `<div class="date-box" style="--sheet-accent:var(--c-4ade80)"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:var(--c-4ade80)">&#128273;</span><span>Your new app key</span></div>
       <div class="sheet-note">Paste it into Cloudflare as the secret named APP_KEY, then deploy. Keep it private.</div>
       <div class="app-key-box">${escapeHtml(appKey)}</div>
       <div class="choice-list filter-actions"><button class="choice-button is-wide is-apply" data-copy-key><b>Copy key</b></button><button class="choice-button is-wide" data-key-done><b>Done</b></button></div></div>`;
@@ -1178,7 +1178,7 @@ function linkedLoginsBodyHtml(logins) {
 async function openLinkedLogins() {
   const cover = document.createElement("div");
   cover.className = "date-cover category-picker filter-sheet logins-sheet";
-  cover.innerHTML = `<div class="date-box"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:#4ade80">&#128279;</span><span>Linked bank logins</span></div>
+  cover.innerHTML = `<div class="date-box"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:var(--c-4ade80)">&#128279;</span><span>Linked bank logins</span></div>
     <div class="logins-body small">Asking the relay...</div></div>`;
   cover.addEventListener("click", (event) => { if (event.target === cover) cover.remove(); });
   document.body.appendChild(cover);

@@ -65,14 +65,14 @@ function budgetMonthResultHtml(settings, store, billMatches, yearMonth) {
   const scale = Math.max(earned, spent, 1);
   return `<div class="tile budget-result"><div class="small">How ${monthName} went</div>
     <div class="budget-result-net ${net >= 0 ? "positive" : "negative"}">${net >= 0 ? "+" : ""}${wholeDollars(net)} <em>${net >= 0 ? "left over" : "overspent"}</em></div>
-    <div class="budget-result-bars"><div><span>Earned</span><i style="--w:${(earned / scale) * 100}%;--c:#34d399"></i><b>${wholeDollars(earned)}</b></div>
-      <div><span>Spent</span><i style="--w:${(spent / scale) * 100}%;--c:#e6b85c"></i><b>${wholeDollars(spent)}</b></div></div></div>`;
+    <div class="budget-result-bars"><div><span>Earned</span><i style="--w:${(earned / scale) * 100}%;--c:var(--c-34d399)"></i><b>${wholeDollars(earned)}</b></div>
+      <div><span>Spent</span><i style="--w:${(spent / scale) * 100}%;--c:var(--c-e6b85c)"></i><b>${wholeDollars(spent)}</b></div></div></div>`;
 }
 
 // Plan my budgets: one row like the other tools, with what this month and next month use now.
 function budgetPlanCardHtml(settings) {
   const thisMonth = todayText().slice(0, 7);
-  return `<button class="pto-plan-button tool-row-button" data-plan-budgets="yes" style="--tool-color:#8b9cf7"><span class="planner-tile-icon">&#10024;</span><span><b>Plan my budgets</b></span><span class="planner-tool-chevron">&#8250;</span></button>`;
+  return `<button class="pto-plan-button tool-row-button" data-plan-budgets="yes" style="--tool-color:var(--c-8b9cf7)"><span class="planner-tile-icon">&#10024;</span><span><b>Plan my budgets</b></span><span class="planner-tool-chevron">&#8250;</span></button>`;
 }
 
 document.addEventListener("click", (event) => {
@@ -85,7 +85,7 @@ document.addEventListener("click", (event) => {
 
 // ---- Wishlist: things you want, what they cost (a price or a range) and when you'd like them.
 // settings.wishlist = [{ name, low, high, when: "soon"|"year"|"someday", note, got }]. Hold to edit, swipe to delete, tap for ideas.
-const WISH_WHEN = [["soon", "Soon", "#f472b6"], ["year", "This year", "#a78bfa"], ["someday", "Someday", "#5aa2ff"]];
+const WISH_WHEN = [["soon", "Soon", "var(--c-f472b6)"], ["year", "This year", "var(--c-a78bfa)"], ["someday", "Someday", "var(--c-5aa2ff)"]];
 
 const WISHES_BEFORE_SEE_ALL = 3;
 let wishlistShowsAll = false; // remembered only while the app is open
@@ -135,7 +135,7 @@ function editWish(position) {
   const isNew = position === null;
   const wish = isNew ? { name: "", low: "", high: "", when: "year", note: "" } : settings.wishlist[position];
   openSetupItemSheet({
-    title: isNew ? "Add a wish" : "Edit wish", icon: "&#127873;", accent: "#f472b6", saveLabel: isNew ? "Add to wishlist" : "Save",
+    title: isNew ? "Add a wish" : "Edit wish", icon: "&#127873;", accent: "var(--c-f472b6)", saveLabel: isNew ? "Add to wishlist" : "Save",
     fields: [
       { id: "name", label: "What do you want?", placeholder: "for example: King bed", value: wish.name },
       { id: "low", label: "About how much ($)", isMoney: true, placeholder: "800", value: wish.low || "" },

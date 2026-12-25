@@ -276,7 +276,7 @@ function showSettingsSummary() {
   const essentials = settings ? setupEssentials(settings) : [];
   const doneCount = essentials.filter((item) => item.done).length;
   const reviewCount = settings ? reviewItemsOf(settings).length : 0; // finds the bank was unsure about (Is this right?)
-  const theme = themeOf(settings);
+  const theme = savedThemeOf(settings);
   const themeWords = settings ? `${({ dark: "Dark", light: "Light", auto: "Matches your phone" })[theme.mode]} · ${theme.style === "classic" ? "Classic" : "Playful"}` : "Start set-up first";
   const alertWords = settings ? `${Object.values(notificationPrefs(settings).kinds).filter((kind) => kind.on).length} of ${Object.keys(ALERT_KINDS).length} alerts on` : "Start set-up first";
   const refreshWords = !relayAddress ? "Not linked yet" : lastRefresh ? `Updated ${minutesAgoText((Date.now() - lastRefresh) / 60000)}` : "Not refreshed yet";

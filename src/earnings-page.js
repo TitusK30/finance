@@ -115,7 +115,7 @@ function nextPaycheckHtml(settings) {
 function editUsualPay() {
   const settings = loadSettings();
   openSetupItemSheet({
-    title: "Your pay", icon: "&#128176;", accent: "#34d399",
+    title: "Your pay", icon: "&#128176;", accent: "var(--c-34d399)",
     fields: [
       { id: "takeHome", label: "Usual take-home to checking per paycheck ($)", isMoney: true, value: settings.paycheck.usual_take_home_amount ?? "" },
       { id: "regular", label: "Regular paycheck with no overtime ($, optional; overtime = anything above it)", isMoney: true, placeholder: "same as usual", value: settings.paycheck.regular_take_home_amount ?? "" },
@@ -187,7 +187,7 @@ function openOvertimeSheet() {
   const overtimeHour = overtimeTakeHomeHour(loadSettings());
   const cover = document.createElement("div");
   cover.className = "date-cover category-picker answer-sheet";
-  cover.innerHTML = `<div class="date-box"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:#4ade80">&#9201;</span><span>What if I work overtime?</span></div>
+  cover.innerHTML = `<div class="date-box"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:var(--c-4ade80)">&#9201;</span><span>What if I work overtime?</span></div>
     <div class="small answer-lead">${overtimeHour ? `1 overtime hr \u2248 ${formatMoney(overtimeHour)} take-home. ` : ""}Pick the day and hours to see the pay land in your forecast.</div>
     <div class="answer-body overtime-sheet-body"></div><div class="choice-list filter-actions"><button class="choice-button is-wide" data-answer-close><b>Done</b></button></div></div>`;
   cover.querySelector(".overtime-sheet-body").append(form, result);
@@ -250,7 +250,7 @@ function earningsQuestionsHtml(settings, store, months, hasBank = true) {
       const biggestMonth = Math.max(1, ...overtimeMonths.map((month) => month.hours));
       return `<div class="versus-net positive">${summary.hoursPerMonth} hrs <span>of overtime a month on average</span></div>
         <div class="insight-stats">${stat(settings.paycheck.frequency === "weekly" ? "A week" : "A paycheck", `${summary.hoursPerPaycheck} hrs`)}${stat("On OT weeks", `${summary.hoursPerOvertimeCheck} hrs`)}</div>
-        ${overtimeMonths.map((month) => `<div class="versus-row" style="--versus-color:#4ade80"><div class="versus-label"><span>${monthLabel(month.yearMonth)}${month.isFull ? "" : " (so far)"}</span><b>${month.hours} hrs</b></div><div class="versus-track"><i style="width:${Math.max(1.5, (month.hours / biggestMonth) * 100)}%"></i></div><div class="vs-row-foot"><span>${month.overtimeChecks} of ${month.paychecks} paychecks</span><span>+${dollars(month.extra)}</span></div></div>`).join("")}
+        ${overtimeMonths.map((month) => `<div class="versus-row" style="--versus-color:var(--c-4ade80)"><div class="versus-label"><span>${monthLabel(month.yearMonth)}${month.isFull ? "" : " (so far)"}</span><b>${month.hours} hrs</b></div><div class="versus-track"><i style="width:${Math.max(1.5, (month.hours / biggestMonth) * 100)}%"></i></div><div class="vs-row-foot"><span>${month.overtimeChecks} of ${month.paychecks} paychecks</span><span>+${dollars(month.extra)}</span></div></div>`).join("")}
         <div class="small insight-foot">Overtime = take-home above your regular ${dollars(picture.regularPay)} check, divided by ${dollars(overtimeTakeHomeHour(settings))} an overtime hour (${takeHomeRatesOf(settings).multiplier}x your ${formatMoney(takeHomeRatesOf(settings).perHour)} take-home hour). Averages use full months.</div>`;
     })() : "",
     usual: usualMonthPay > 0 ? `<div class="answer-headline">This month: about <b>${dollars(thisMonthEstimate)}</b> by month end${ahead.known ? ` (${ahead.count} more payday${ahead.count === 1 ? "" : "s"})` : ""}.</div>
@@ -261,8 +261,8 @@ function earningsQuestionsHtml(settings, store, months, hasBank = true) {
       const budgetsTotal = Object.values(budgetsForMonth(settings, thisMonth)).reduce((sum, limit) => sum + limit, 0);
       const budgetShare = Math.round((budgetsTotal / usualMonthPay) * 100);
       return `<div class="answer-headline">Bills and subscriptions take <b>${billsShare}%</b> of a usual month's pay.</div>
-        <div class="versus-row" style="--versus-color:#e6b85c"><div class="versus-label"><span>Bills and subscriptions</span><b>${dollars(monthlyBills)}</b></div><div class="versus-track"><i style="width:${Math.min(100, billsShare)}%"></i></div></div>
-        ${budgetsTotal ? `<div class="versus-row" style="--versus-color:#8b9cf7"><div class="versus-label"><span>Budgets</span><b>${dollars(budgetsTotal)}</b></div><div class="versus-track"><i style="width:${Math.min(100, budgetShare)}%"></i></div></div>` : ""}
+        <div class="versus-row" style="--versus-color:var(--c-e6b85c)"><div class="versus-label"><span>Bills and subscriptions</span><b>${dollars(monthlyBills)}</b></div><div class="versus-track"><i style="width:${Math.min(100, billsShare)}%"></i></div></div>
+        ${budgetsTotal ? `<div class="versus-row" style="--versus-color:var(--c-8b9cf7)"><div class="versus-label"><span>Budgets</span><b>${dollars(budgetsTotal)}</b></div><div class="versus-track"><i style="width:${Math.min(100, budgetShare)}%"></i></div></div>` : ""}
         <div class="answer-note">${payPill(usualMonthPay >= monthlyBills + budgetsTotal, `${dollars(Math.abs(usualMonthPay - monthlyBills - budgetsTotal))} ${usualMonthPay >= monthlyBills + budgetsTotal ? "left" : "short"} after bills${budgetsTotal ? " and budgets" : ""}`)}</div>
         <div class="small insight-foot">Usual month's pay: ${dollars(usualMonthPay)}. Bills from the Bills tab, with any amounts you typed for ${monthLabel(thisMonth).split(" ")[0]}.</div>`;
     })() : "",
@@ -284,7 +284,7 @@ document.addEventListener("click", (event) => {
   const [key, icon, question] = EARNINGS_QUESTIONS.find(([questionKey]) => questionKey === bubble.dataset.earningsQuestion);
   const cover = document.createElement("div");
   cover.className = "date-cover category-picker answer-sheet";
-  cover.innerHTML = `<div class="date-box"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:#34d399">${icon}</span><span>${question}</span></div>
+  cover.innerHTML = `<div class="date-box"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:var(--c-34d399)">${icon}</span><span>${question}</span></div>
     <div class="answer-body">${earningsAnswers[key]}</div><div class="choice-list filter-actions"><button class="choice-button is-wide" data-answer-close><b>Done</b></button></div></div>`;
   cover.addEventListener("click", (closeEvent) => {
     if (closeEvent.target.closest("[data-answer-back]")) { cover.remove(); const launcher = document.querySelector('[data-open-questions="page-earnings"]'); if (launcher) launcher.click(); return; }
@@ -295,7 +295,7 @@ document.addEventListener("click", (event) => {
 
 // ---- Where your paycheck goes: gross pay split into take-home, withheld (worked out), retirement, HSA, insurance and other.
 // Typed once in settings.paycheck_breakdown; take-home is your regular paycheck. Not tax advice: withheld is simply what is left.
-const PAYSPLIT_LOOKS = { takehome: ["Take-home", "#34d399"], withheld: ["Withheld", "#94a3b8"], retirement: ["Retirement", "#a78bfa"], hsa: ["HSA", "#38bdf8"], insurance: ["Insurance", "#fbbf24"], other: ["Other", "#f472b6"] };
+const PAYSPLIT_LOOKS = { takehome: ["Take-home", "var(--c-34d399)"], withheld: ["Withheld", "var(--c-94a3b8)"], retirement: ["Retirement", "var(--c-a78bfa)"], hsa: ["HSA", "var(--c-38bdf8)"], insurance: ["Insurance", "var(--c-fbbf24)"], other: ["Other", "var(--c-f472b6)"] };
 
 function paycheckBreakdownOf(settings) {
   const details = settings.paycheck_breakdown || {};
@@ -370,7 +370,7 @@ async function editPaycheckDetails(part) {
   const keep = (values, keys) => { for (const key of keys) { if (values[key] > 0) details[key] = Math.round(values[key] * 100) / 100; else delete details[key]; } };
   if (part === "pay") {
     const money = (id, label) => ({ id, label, isMoney: true, value: details[id] ?? "" });
-    openSetupItemSheet({ title: "Pay and deductions", icon: "&#129534;", accent: "#a78bfa", saveLabel: "Save", fields: [
+    openSetupItemSheet({ title: "Pay and deductions", icon: "&#129534;", accent: "var(--c-a78bfa)", saveLabel: "Save", fields: [
       { id: "gross", label: "Gross pay per paycheck, before anything comes out ($)", isMoney: true, placeholder: picture.grossFrom === "salary" ? `${formatMoney(picture.gross)} from your salary` : "from your pay stub", value: details.gross ?? "" },
       { id: "pretax_percent", label: "Pre-tax retirement (% of gross)", isMoney: true, placeholder: "for example 6", value: details.pretax_percent ?? "" },
       { id: "roth_percent", label: "Roth retirement (% of gross)", isMoney: true, placeholder: "0", value: details.roth_percent ?? "" },
@@ -384,7 +384,7 @@ async function editPaycheckDetails(part) {
     // Social Security (6.2%) and Medicare (1.45%) skip HSA and insurance taken out through work, but not pre-tax retirement.
     const ficaPay = Math.max(0, picture.gross - (details.hsa || 0) - (details.health || 0) - (details.dental || 0) - (details.vision || 0));
     const guess = (rate) => picture.gross ? `about ${formatMoney(ficaPay * rate)}` : "";
-    openSetupItemSheet({ title: "Split withheld", icon: "&#127963;", accent: "#94a3b8", fields: [
+    openSetupItemSheet({ title: "Split withheld", icon: "&#127963;", accent: "var(--c-94a3b8)", fields: [
       { id: "federal", label: "Federal income tax ($)", isMoney: true, placeholder: "from your pay stub", value: details.federal ?? "" },
       { id: "state", label: "State income tax ($, blank if none)", isMoney: true, value: details.state ?? "" },
       { id: "social_security", label: "Social Security ($)", isMoney: true, placeholder: guess(0.062), value: details.social_security ?? "" },
@@ -392,7 +392,7 @@ async function editPaycheckDetails(part) {
     ], save: (values) => { keep(values, ["federal", "state", "social_security", "medicare"]); } }, () => done("Withheld split saved. Blanks stay in one line."));
   } else {
     const listText = (list) => (list || []).map((entry) => `${entry.name} ${entry.percent}`).join(", ");
-    openSetupItemSheet({ title: "Retirement split", icon: "&#127793;", accent: "#a78bfa", fields: [
+    openSetupItemSheet({ title: "Retirement split", icon: "&#127793;", accent: "var(--c-a78bfa)", fields: [
       { id: "accounts", label: "Accounts and % of what you put in (commas)", placeholder: "for example: 401k 80, Roth IRA 20", value: listText(details.accounts) },
       { id: "funds", label: "Funds and % (commas)", placeholder: "for example: Target 2060 70, Bond index 30", value: listText(details.funds) },
     ], save: (values) => {

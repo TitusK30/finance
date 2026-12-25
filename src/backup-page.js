@@ -72,7 +72,7 @@ function openBackupExport() {
   const isConnected = Boolean(localStorage.getItem(RELAY_ADDRESS_KEY) && localStorage.getItem(RELAY_APP_KEY_KEY));
   let includesConnection = isConnected; // the owner's choice: on unless switched off, so a reinstall needs nothing typed
   openBackupSheet({
-    icon: "&#128230;", color: "#4ade80", title: "Back up everything",
+    icon: "&#128230;", color: "var(--c-4ade80)", title: "Back up everything",
     bodyHtml: `<div class="sheet-note">One file with all of this.</div>${backupCountsHtml(backupCountsOf(financeEntriesOf(localStorage)))}
       ${isConnected ? backupSwitchHtml("connection", "Include my connection (relay address and key)", connectionSwitchDetail(true), true) : ""}
       <div class="sheet-note backup-hint">Next: tap <b>Save to Files</b> and pick a folder.</div>
@@ -132,7 +132,7 @@ async function copyBackupText(text, cover) {
 // ---- Restore or check a backup: pick a file, paste text, or take the relay's copy ----
 function openRestoreChooser(isOnlyChecking = false) {
   const { cover, close } = openBackupSheet({
-    icon: "&#9851;&#65039;", color: "#fb923c", title: isOnlyChecking ? "Check my backup" : "Restore or check a backup",
+    icon: "&#9851;&#65039;", color: "var(--c-fb923c)", title: isOnlyChecking ? "Check my backup" : "Restore or check a backup",
     bodyHtml: `<div class="sheet-note">Nothing changes until you say so on the next screen.</div>
       <input type="file" class="backup-file-input" accept="${BACKUP_FILE_TYPES}" aria-label="Backup file" hidden>
       <div class="choice-list filter-actions">${backupButtonHtml("file", "Choose the backup file", true)}${backupButtonHtml("paste", "Paste copied text")}${isOnlyChecking ? "" : backupButtonHtml("relay", "Get it from my relay")}</div>`,
@@ -165,7 +165,7 @@ function restoreFromRelayOrConnect() {
   offeredRelayRestore = true; // so a fresh phone is not asked twice
   if (localStorage.getItem(RELAY_ADDRESS_KEY) && localStorage.getItem(RELAY_APP_KEY_KEY)) { restoreFromRelay(false); return; }
   openSetupItemSheet({
-    title: "Connect your relay", icon: "&#128279;", accent: "#4ade80", saveLabel: "Get my backup",
+    title: "Connect your relay", icon: "&#128279;", accent: "var(--c-4ade80)", saveLabel: "Get my backup",
     note: "Your bank logins are still on your relay. Nothing needs linking again.",
     fields: [{ id: "address", label: "Relay address", type: "url", placeholder: "https://your-relay.workers.dev", value: localStorage.getItem(RELAY_ADDRESS_KEY) || "" },
       { id: "key", label: "App key", placeholder: "paste your app key", hint: APP_KEY_HINT, value: "" }],
@@ -209,7 +209,7 @@ function openRestoreReview(backup) {
   const savedText = backup.saved_ms ? new Date(backup.saved_ms).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) : backup.saved_on || "an unknown day";
   const verdict = !phoneHasData ? "Complete and ready to restore." : !differences.length ? "Complete. It matches this phone exactly." : `Complete. ${plural(differences.length, "thing")} ${differences.length === 1 ? "is" : "are"} different on this phone.`;
   openBackupSheet({
-    icon: "&#9851;&#65039;", color: "#fb923c", title: `Backup from ${savedText}`,
+    icon: "&#9851;&#65039;", color: "var(--c-fb923c)", title: `Backup from ${savedText}`,
     bodyHtml: `<div class="backup-verdict${differences.length ? "" : " is-good"}">${escapeHtml(verdict)}</div>
       ${differences.length ? `<details class="backup-more"><summary>What is different</summary><div class="small">${differences.map(escapeHtml).join("<br>")}</div></details>` : ""}
       ${backupCountsHtml(backupCountsOf(fileEntries), phoneHasData ? backupCountsOf(phoneEntries) : null)}
@@ -273,7 +273,7 @@ const APP_KEY_HINT = "It is the APP_KEY secret of your relay in Cloudflare (Work
 // Only the key: the address came back with the backup, and the bank logins never left the relay.
 function openAppKeySheet() {
   openSetupItemSheet({
-    title: "Reconnect your bank", icon: "&#128279;", accent: "#4ade80", saveLabel: "Reconnect",
+    title: "Reconnect your bank", icon: "&#128279;", accent: "var(--c-4ade80)", saveLabel: "Reconnect",
     note: "Your bank logins are still on your relay. Only the app key is missing.",
     fields: [{ id: "key", label: "App key", placeholder: "paste your app key", hint: APP_KEY_HINT, value: "" }],
     save: (values) => {
@@ -310,7 +310,7 @@ function showRestoreResult() {
     result.pinWasOn && "Set your PIN again in Settings.",
   ].filter(Boolean);
   openBackupSheet({
-    icon: "&#9989;", color: "#4ade80", title: "Everything is back",
+    icon: "&#9989;", color: "var(--c-4ade80)", title: "Everything is back",
     bodyHtml: `<div class="backup-verdict is-good">Every part was checked after saving.</div>
       ${nextSteps.map((step) => `<div class="sheet-note backup-step">${escapeHtml(step)}</div>`).join("")}
       <div class="choice-list filter-actions">${hasAddress ? backupButtonHtml(hasKey ? "refresh" : "key", hasKey ? "Refresh now" : "Enter app key", true) : ""}${backupButtonHtml("close", hasAddress ? "Later" : "Done", !hasAddress)}${result.hasCopy ? backupButtonHtml("undo", "Undo this restore") : ""}</div>`,

@@ -91,7 +91,7 @@ function monthLabel(yearMonth) {
 }
 
 // One color per spending category, used for the tile edge and its bar.
-const CATEGORY_COLORS = { GROCERIES: "#4ade80", AMAZON: "#fb923c", TOLLS: "#2dd4bf", FOOD_AND_DRINK: "#f87171", GENERAL_MERCHANDISE: "#a78bfa", TRANSPORTATION: "#5aa2ff", TRAVEL: "#22d3ee", ENTERTAINMENT: "#f472b6", RENT_AND_UTILITIES: "#fbbf24", GENERAL_SERVICES: "#818cf8", PERSONAL_CARE: "#fb7185", MEDICAL: "#ef4444", BANK_FEES: "#9ca3af", OTHER: "#d4a574" };
+const CATEGORY_COLORS = { GROCERIES: "var(--c-4ade80)", AMAZON: "var(--c-fb923c)", TOLLS: "var(--c-2dd4bf)", FOOD_AND_DRINK: "var(--c-f87171)", GENERAL_MERCHANDISE: "var(--c-a78bfa)", TRANSPORTATION: "var(--c-5aa2ff)", TRAVEL: "var(--c-22d3ee)", ENTERTAINMENT: "var(--c-f472b6)", RENT_AND_UTILITIES: "var(--c-fbbf24)", GENERAL_SERVICES: "var(--c-818cf8)", PERSONAL_CARE: "var(--c-fb7185)", MEDICAL: "var(--c-ef4444)", BANK_FEES: "var(--c-9ca3af)", OTHER: "var(--c-d4a574)" };
 
 // Charges that are not bills, with refill-style subscription charges (the toll tag) moved to the Tolls category.
 function nonBillCharges(settings, store, billMatches) {
@@ -269,7 +269,7 @@ document.addEventListener("click", (event) => {
   const settings = loadSettings();
   const current = (settings.save_this_month || {}).month === todayText().slice(0, 7) ? settings.save_this_month.amount : "";
   openSetupItemSheet({
-    title: "Save this month", icon: "&#128176;", accent: "#a78bfa", saveLabel: "Set",
+    title: "Save this month", icon: "&#128176;", accent: "var(--c-a78bfa)", saveLabel: "Set",
     fields: [{ id: "amount", label: "Amount to set aside this month ($, empty for net $0)", isMoney: true, placeholder: "for example 300", value: current || "" }],
     save: (values) => {
       if (!Number.isNaN(values.amount) && values.amount < 0) return "Type an amount of 0 or more.";
@@ -360,7 +360,7 @@ function earnedTileHtml(settings, store, yearMonth) {
       <div class="pay-segment"><button class="is-on" data-pay-arrival="">Arrives that day</button><button data-pay-arrival="yes">Already in balance</button></div>
       <button data-typed-pay-add class="add-pay-save">Add paycheck</button><div data-field="typed-pay-message" class="small"></div>
     </div></details>` : "";
-  const earnedTile = `<details class="tile category-tile spending-accent no-swipe-parent earned-tile" style="--tile-accent:#34d399"${earnedTileOpen ? " open" : ""}><summary><div class="hero-label">${isCurrentMonth ? "Earned this month" : `Earned in ${monthLabel(yearMonth).split(" ")[0]}`}</div><div class="earned-number">${moneyHtml(Math.round(earned.total * 100) / 100)}</div>
+  const earnedTile = `<details class="tile category-tile spending-accent no-swipe-parent earned-tile" style="--tile-accent:var(--c-34d399)"${earnedTileOpen ? " open" : ""}><summary><div class="hero-label">${isCurrentMonth ? "Earned this month" : `Earned in ${monthLabel(yearMonth).split(" ")[0]}`}</div><div class="earned-number">${moneyHtml(Math.round(earned.total * 100) / 100)}</div>
     <div class="earn-chips"><span class="earn-chip">${depositCountText}</span>${expectedChip}</div></summary>${depositRows}${refundLine}${typedPayRows}${typedPayForm}</details>`;
   return earnedTile;
 }
@@ -375,9 +375,9 @@ function showHomeEarned(settings) {
 // Earned this month lives on Earnings (and Home); budgets and Left to spend live on Budget (and Home).
 const SPENDING_BLOCK_NAMES = { hero: "Total spent", review: "Needs a look", owed: "Owed to you", pending: "Pending", categories: "Categories",
   bills: "Bills and subscriptions", transfers: "Transfers", savings: "Savings", recurring: "Looks recurring", questions: "Questions" }; // this order is the default Spending order
-const SPENDING_BLOCK_LOOKS = { hero: ["&#128184;", "#5aa2ff"], review: ["&#128064;", "#f87171"], owed: ["&#128184;", "#34d399"], pending: ["&#9203;", "#fbbf24"],
-  categories: ["&#128722;", "#fb923c"], bills: ["&#129534;", "#fbbf24"], transfers: ["&#128257;", "#5aa2ff"], savings: ["&#127974;", "#5aa2ff"], recurring: ["&#128260;", "#fbbf24"],
-  questions: ["&#128172;", "#818cf8"] };
+const SPENDING_BLOCK_LOOKS = { hero: ["&#128184;", "var(--c-5aa2ff)"], review: ["&#128064;", "var(--c-f87171)"], owed: ["&#128184;", "var(--c-34d399)"], pending: ["&#9203;", "var(--c-fbbf24)"],
+  categories: ["&#128722;", "var(--c-fb923c)"], bills: ["&#129534;", "var(--c-fbbf24)"], transfers: ["&#128257;", "var(--c-5aa2ff)"], savings: ["&#127974;", "var(--c-5aa2ff)"], recurring: ["&#128260;", "var(--c-fbbf24)"],
+  questions: ["&#128172;", "var(--c-818cf8)"] };
 // Spending sections (the number is the section): a bold line goes between sections, never between blocks of the same section.
 const SPENDING_BLOCK_GROUPS = { hero: 0, review: 1, owed: 1, pending: 1, categories: 2, bills: 3, transfers: 3, savings: 3, recurring: 3, questions: 4 };
 function spendingBlocksWithDividers(blockOrder, blocksByKey) {
@@ -446,8 +446,8 @@ function payWentAnswerHtml(settings, store, yearMonth, billsTotal, spentExcludin
   const net = Math.round((earned - billsTotal - spentExcludingBills) * 100) / 100;
   const totalPay = pay ? pay.gross + Math.max(0, otherMoneyIn) : earned;
   const share = (amount) => totalPay > 0 ? Math.round((amount / totalPay) * 1000) / 10 : 0;
-  const look = { withheld: ["Withheld", "#94a3b8"], insurance: ["Insurance", "#fbbf24"], hsa: ["HSA", "#38bdf8"], retirement: ["Retirement", "#a78bfa"], other: ["Other deductions", "#f472b6"], takehome: ["Take-home", "#34d399"],
-    bills: ["Bills and subscriptions", "#fb923c"], spent: ["Spent", "#f87171"], otherin: ["Other money in", "#2dd4bf"], net: ["Left over", "#34d399"] };
+  const look = { withheld: ["Withheld", "var(--c-94a3b8)"], insurance: ["Insurance", "var(--c-fbbf24)"], hsa: ["HSA", "var(--c-38bdf8)"], retirement: ["Retirement", "var(--c-a78bfa)"], other: ["Other deductions", "var(--c-f472b6)"], takehome: ["Take-home", "var(--c-34d399)"],
+    bills: ["Bills and subscriptions", "var(--c-fb923c)"], spent: ["Spent", "var(--c-f87171)"], otherin: ["Other money in", "var(--c-2dd4bf)"], net: ["Left over", "var(--c-34d399)"] };
   const parts = [];
   if (pay) for (const key of ["withheld", "insurance", "hsa", "retirement", "other"]) if (pay[key] > 0) parts.push([key, pay[key]]);
   const row = (key, amount, className = "") => `<details class="paysplit-row ${className}"><summary><i style="background:${look[key][1]}"></i><span>${look[key][0]}</span><b>${formatMoney(amount)}</b><em>${share(amount)}%</em></summary></details>`;
@@ -524,7 +524,7 @@ document.addEventListener("click", (event) => {
   if (!sheet) return;
   const cover = document.createElement("div");
   cover.className = "date-cover category-picker answer-sheet";
-  cover.innerHTML = `<div class="date-box"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:#818cf8">&#128172;</span><span>${sheet.title}</span></div>
+  cover.innerHTML = `<div class="date-box"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:var(--c-818cf8)">&#128172;</span><span>${sheet.title}</span></div>
     <div class="question-list">${sheet.bubblesHtml}</div><div class="choice-list filter-actions"><button class="choice-button is-wide" data-answer-close><b>Done</b></button></div></div>`;
   cover.addEventListener("click", (closeEvent) => { if (closeEvent.target === cover || closeEvent.target.closest("[data-answer-close]") || closeEvent.target.closest(".question-bubble")) cover.remove(); });
   document.getElementById(pageId).appendChild(cover); // inside the page so the question styles apply
@@ -578,7 +578,7 @@ function budgetsAnswerHtml(rows, isCurrent) {
     const overAmount = isCurrent ? row.overBy : Math.max(0, row.spent - row.limit);
     const pill = overAmount > 0 ? trendPillHtml(1, `${formatMoney(overAmount)} ${isCurrent ? "over at this pace" : "over"}`)
       : trendPillHtml(-1, `${formatMoney(isCurrent ? row.underBy : row.limit - row.spent)} ${isCurrent ? "to spare" : "under"}`);
-    return `<div class="versus-row" style="--versus-color:${overAmount > 0 ? "#e88b8b" : CATEGORY_COLORS[row.category] || "#8b9cf7"}"><div class="versus-label"><span>${escapeHtml(row.name)}</span>${pill}</div>
+    return `<div class="versus-row" style="--versus-color:${overAmount > 0 ? "var(--c-e88b8b)" : CATEGORY_COLORS[row.category] || "var(--c-8b9cf7)"}"><div class="versus-label"><span>${escapeHtml(row.name)}</span>${pill}</div>
       <div class="versus-track"><i style="width:${Math.min(100, Math.max(1.5, (row.spent / row.limit) * 100))}%"></i></div><div class="vs-row-foot"><span>${formatMoney(row.spent)} of ${formatMoney(row.limit)}</span>${isCurrent ? `<span>heading to ${formatMoney(row.projected)}</span>` : ""}</div></div>`;
   }).join("");
   return `<div class="answer-headline"><b>${onTrack} of ${rows.length}</b> budget${rows.length === 1 ? "" : "s"} ${isCurrent ? "on track at today's pace" : "stayed on budget"}.</div>${rowHtml}`;
@@ -590,7 +590,7 @@ function budgetDayAnswerHtml(health, isCurrent, monthName) {
     return `<div class="versus-net ${health.leftTotal >= 0 ? "positive" : "negative"}">${health.leftTotal >= 0 ? "" : "&minus;"}${formatMoney(Math.abs(health.leftTotal))} <span>${health.leftTotal >= 0 ? "left over" : "over"} across your budgets in ${monthName}</span></div>
       <div class="insight-stats"><div class="insight-stat"><span>Budgeted</span><b>${formatMoney(health.limitTotal)}</b></div><div class="insight-stat"><span>Spent</span><b>${formatMoney(health.spentTotal)}</b></div></div>`;
   }
-  const rows = health.perDayByBudget.slice(0, 6).map((row) => `<div class="tile-row budget-day-row"><span><i class="budget-dot" style="--category-color:${CATEGORY_COLORS[row.category] || "#9ca3af"}"></i>${escapeHtml(row.name)}</span><b>${formatMoney(row.perDay)}<em>/day</em></b></div>`).join("");
+  const rows = health.perDayByBudget.slice(0, 6).map((row) => `<div class="tile-row budget-day-row"><span><i class="budget-dot" style="--category-color:${CATEGORY_COLORS[row.category] || "var(--c-9ca3af)"}"></i>${escapeHtml(row.name)}</span><b>${formatMoney(row.perDay)}<em>/day</em></b></div>`).join("");
   return `<div class="versus-net ${health.perDay > 0 ? "positive" : "negative"}">${formatMoney(health.perDay)} <span>a day for the ${health.daysLeft} day${health.daysLeft === 1 ? "" : "s"} left</span></div>
     <div class="answer-headline">${formatMoney(Math.max(0, health.leftTotal))} left of ${formatMoney(health.limitTotal)} budgeted.</div>${rows ? `<div class="budget-day-list">${rows}</div>` : ""}
     <div class="small insight-foot">Spread evenly over the days left, today included.</div>`;
@@ -599,7 +599,7 @@ function budgetDayAnswerHtml(health, isCurrent, monthName) {
 function budgetOverAnswerHtml(health, isCurrent) {
   if (!health.overOrHeading.length) return `<div class="answer-headline">${isCurrent ? "None. Every budget is on pace to finish under its limit." : "None. Every budget finished under its limit."}</div>`;
   return `<div class="answer-headline"><b>${health.overOrHeading.length}</b> budget${health.overOrHeading.length === 1 ? "" : "s"} ${isCurrent ? "over or heading over at today's pace" : "went over"}.</div>` +
-    health.overOrHeading.map((row) => `<div class="versus-row" style="--versus-color:#e88b8b"><div class="versus-label"><span>${escapeHtml(row.name)}</span>${trendPillHtml(1, row.overNow > 0 ? `${formatMoney(row.overNow)} over` : `heading ${formatMoney(row.overBy)} over`)}</div>
+    health.overOrHeading.map((row) => `<div class="versus-row" style="--versus-color:var(--c-e88b8b)"><div class="versus-label"><span>${escapeHtml(row.name)}</span>${trendPillHtml(1, row.overNow > 0 ? `${formatMoney(row.overNow)} over` : `heading ${formatMoney(row.overBy)} over`)}</div>
       <div class="versus-track"><i style="width:${Math.min(100, Math.max(1.5, (row.spent / row.limit) * 100))}%"></i></div><div class="vs-row-foot"><span>${formatMoney(row.spent)} of ${formatMoney(row.limit)}</span>${isCurrent && row.overNow === 0 ? `<span>heading to ${formatMoney(row.projected)}</span>` : ""}</div></div>`).join("");
 }
 
@@ -608,7 +608,7 @@ function budgetVsLastAnswerHtml(rows, previousSpent, isCurrent, previousName) {
     .sort((first, second) => Math.abs(second.change) - Math.abs(first.change));
   const lower = compared.filter((row) => row.change < 0).length;
   return `<div class="answer-headline"><b>${lower} of ${compared.length}</b> budget${compared.length === 1 ? "" : "s"} ${isCurrent ? "spending less than" : "spent less than in"} ${previousName}${isCurrent ? " at this point" : ""}.</div>` +
-    compared.map((row) => `<div class="versus-row" style="--versus-color:${CATEGORY_COLORS[row.category] || "#8b9cf7"}"><div class="versus-label"><span>${escapeHtml(row.name)}</span>${trendPillHtml(row.change, `${row.change >= 0 ? "+" : "&minus;"}${formatMoney(Math.abs(row.change))}`)}</div>
+    compared.map((row) => `<div class="versus-row" style="--versus-color:${CATEGORY_COLORS[row.category] || "var(--c-8b9cf7)"}"><div class="versus-label"><span>${escapeHtml(row.name)}</span>${trendPillHtml(row.change, `${row.change >= 0 ? "+" : "&minus;"}${formatMoney(Math.abs(row.change))}`)}</div>
       <div class="vs-row-foot"><span>${previousName.slice(0, 3)} ${formatMoney(row.before)}</span><span>now ${formatMoney(row.spent)} of ${formatMoney(row.limit)}</span></div></div>`).join("");
 }
 
@@ -616,7 +616,7 @@ function unbudgetedAnswerHtml(health, categories, isCurrent) {
   if (!categories.length) return `<div class="answer-headline">Nothing: every category you spent in has a budget.</div>`;
   const biggest = Math.max(1, ...categories.map((entry) => entry.total));
   return `<div class="versus-net">${formatMoney(health.unbudgeted)} <span>${health.unbudgetedShare}% of your everyday spending${isCurrent ? " so far" : ""}</span></div>` +
-    categories.slice(0, 6).map((entry) => `<div class="versus-row" style="--versus-color:${CATEGORY_COLORS[entry.category] || "#8b9cf7"}"><div class="versus-label"><span>${escapeHtml(entry.name)}</span><b>${formatMoney(entry.total)}</b></div><div class="versus-track"><i style="width:${Math.max(1.5, (entry.total / biggest) * 100)}%"></i></div></div>`).join("") +
+    categories.slice(0, 6).map((entry) => `<div class="versus-row" style="--versus-color:${CATEGORY_COLORS[entry.category] || "var(--c-8b9cf7)"}"><div class="versus-label"><span>${escapeHtml(entry.name)}</span><b>${formatMoney(entry.total)}</b></div><div class="versus-track"><i style="width:${Math.max(1.5, (entry.total / biggest) * 100)}%"></i></div></div>`).join("") +
     `<div class="small insight-foot">Give one a budget on the Budget tab to keep an eye on it.</div>`;
 }
 
@@ -624,7 +624,7 @@ function unbudgetedAnswerHtml(health, categories, isCurrent) {
 function cutbackAnswerHtml(above, isCurrent, monthsCounted) {
   if (!above.length) return `<div class="answer-headline">Everything is at or below what you usually spend. Nice work.</div><div class="small insight-foot">Compared with your last ${monthsCounted} full month${monthsCounted === 1 ? "" : "s"}.</div>`;
   const top = above[0];
-  const rows = above.slice(0, 4).map((entry) => `<div class="versus-row" style="--versus-color:${CATEGORY_COLORS[entry.category] || "#8b9cf7"}"><div class="versus-label"><span>${escapeHtml(entry.name)}</span>${trendPillHtml(1, "+" + formatMoney(entry.above))}</div>
+  const rows = above.slice(0, 4).map((entry) => `<div class="versus-row" style="--versus-color:${CATEGORY_COLORS[entry.category] || "var(--c-8b9cf7)"}"><div class="versus-label"><span>${escapeHtml(entry.name)}</span>${trendPillHtml(1, "+" + formatMoney(entry.above))}</div>
     <div class="vs-row-foot"><span>usually ${formatMoney(entry.usual)}</span><span>${isCurrent ? "heading to" : "spent"} ${formatMoney(entry.projected)}</span></div></div>`).join("");
   return `<div class="answer-headline">The biggest chance is <b>${escapeHtml(top.name)}</b>: about <b>${formatMoney(top.above)}</b> above usual.</div>${rows}
     <div class="small insight-foot">Compared with your last ${monthsCounted} full month${monthsCounted === 1 ? "" : "s"}${isCurrent ? "; this month is scaled to a full month at today's pace" : ""}.</div>`;
@@ -642,7 +642,7 @@ function eatingOutAnswerHtml(stats, usualMonthly, isCurrent, scaleToFullMonth) {
 // A donut chart: each slice is a category in its Spending color, bills in amber, transfers in gray; total in the middle.
 function spendingPieHtml(pie) {
   if (!pie.slices.length) return "";
-  const sliceColor = (key) => key === "BILLS" ? "#e6b85c" : key === "TRANSFERS" ? "#94a3b8" : CATEGORY_COLORS[key] || "#9ca3af";
+  const sliceColor = (key) => key === "BILLS" ? "var(--c-e6b85c)" : key === "TRANSFERS" ? "var(--c-94a3b8)" : CATEGORY_COLORS[key] || "var(--c-9ca3af)";
   let startShare = 0;
   const arcs = pie.slices.map((slice) => {
     const arc = `<circle class="pie-slice" r="15.915" cx="21" cy="21" stroke="${sliceColor(slice.key)}" stroke-dasharray="${Math.max(0, slice.share - 0.6).toFixed(2)} ${(100 - Math.max(0, slice.share - 0.6)).toFixed(2)}" stroke-dashoffset="${(25 - startShare).toFixed(2)}"></circle>`;
@@ -682,7 +682,7 @@ document.addEventListener("click", (event) => {
   const question = spendingQuestionText(questionEntry, spendingMonthShown);
   const cover = document.createElement("div");
   cover.className = "date-cover category-picker answer-sheet";
-  cover.innerHTML = `<div class="date-box"><button class="yd-back answer-back" data-answer-back aria-label="Back to questions">&#8249; Back</button><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:#818cf8">${icon}</span><span>${question}</span></div>
+  cover.innerHTML = `<div class="date-box"><button class="yd-back answer-back" data-answer-back aria-label="Back to questions">&#8249; Back</button><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:var(--c-818cf8)">${icon}</span><span>${question}</span></div>
     <div class="answer-body">${spendingAnswers[key]}</div><div class="choice-list filter-actions"><button class="choice-button is-wide" data-answer-close><b>Done</b></button></div></div>`;
   cover.addEventListener("click", (closeEvent) => {
     if (closeEvent.target.closest("[data-answer-back]")) { cover.remove(); const launcher = document.querySelector('[data-open-questions="page-spending"]'); if (launcher) launcher.click(); return; }
@@ -874,25 +874,25 @@ async function chooseCategoryForCharge(transactionId) {
   if (!settings || !charge) return;
   const overrides = settings.transaction_categories || {};
   const current = categoryOf(charge);
-  const choices = spendingCategoryChoices(settings).map((category) => ({ title: categoryDisplayName(category), detail: "", value: category, current: category === current, color: CATEGORY_COLORS[category] || "#9ca3af" }));
+  const choices = spendingCategoryChoices(settings).map((category) => ({ title: categoryDisplayName(category), detail: "", value: category, current: category === current, color: CATEGORY_COLORS[category] || "var(--c-9ca3af)" }));
   // Other is only offered when that month has a budget for it; a budget with its own name (a trip, a project) is offered too.
   const monthBudgets = budgetsForMonth(settings, charge.date.slice(0, 7));
   const budgetedNames = Object.keys(monthBudgets).filter((category) => category !== "OTHER" && !choices.some((choice) => choice.value === category) && !oneTimeCategoryNames(settings).has(category));
   const otherPosition = choices.findIndex((choice) => choice.value === "OTHER");
   if (!("OTHER" in monthBudgets)) choices.splice(otherPosition, 1);
-  choices.push(...budgetedNames.map((category) => ({ title: categoryDisplayName(category), detail: "", value: category, current: category === current, color: CATEGORY_COLORS[category] || "#d4a574" })));
+  choices.push(...budgetedNames.map((category) => ({ title: categoryDisplayName(category), detail: "", value: category, current: category === current, color: CATEGORY_COLORS[category] || "var(--c-d4a574)" })));
   // This month's one-time budgets (a gift, a trip) come first, so a charge can go straight into one.
   const oneTimeNames = oneTimeCategoryNames(settings);
-  const oneTimeChoices = oneTimeBudgetsFor(settings, charge.date.slice(0, 7)).map((extra) => ({ title: `${extra.name}`, detail: "One-time budget", value: extra.category, current: extra.category === current, color: "#f472b6", wide: true, icon: oneTimeIcon(extra.kind), tint: "#f472b6" }));
+  const oneTimeChoices = oneTimeBudgetsFor(settings, charge.date.slice(0, 7)).map((extra) => ({ title: `${extra.name}`, detail: "One-time budget", value: extra.category, current: extra.category === current, color: "var(--c-f472b6)", wide: true, icon: oneTimeIcon(extra.kind), tint: "var(--c-f472b6)" }));
   choices.splice(0, choices.length, ...oneTimeChoices, ...choices.filter((choice) => !oneTimeNames.has(choice.value)));
-  choices.push({ title: "New category\u2026", detail: "Type a name", value: "__new__", wide: true, icon: "+", tint: "#a78bfa" });
-  if (overrides[transactionId]) choices.push({ title: "Back to automatic", detail: "Use the keyword rules again", value: "__auto__", wide: true, icon: "&#8634;", tint: "#9ca3af" });
+  choices.push({ title: "New category\u2026", detail: "Type a name", value: "__new__", wide: true, icon: "+", tint: "var(--c-a78bfa)" });
+  if (overrides[transactionId]) choices.push({ title: "Back to automatic", detail: "Use the keyword rules again", value: "__auto__", wide: true, icon: "&#8634;", tint: "var(--c-9ca3af)" });
   const hasNote = chargeNoteOf(charge).note || chargeNoteOf(charge).tags.length;
-  choices.unshift({ title: hasNote ? "Edit note and tags" : "Add a note or tags", detail: "", value: "__note__", wide: true, icon: "&#128221;", tint: "#fbbf24" });
+  choices.unshift({ title: hasNote ? "Edit note and tags" : "Add a note or tags", detail: "", value: "__note__", wide: true, icon: "&#128221;", tint: "var(--c-fbbf24)" });
   const payback = (settings.charge_flags || {})[transactionId] && settings.charge_flags[transactionId].payback;
-  if (charge.amount > 0) choices.unshift({ title: payback ? `${payback.who} pays you back` : "Someone pays me back", detail: payback ? "Change, mark paid back or stop" : "A friend's share, a work expense", value: "__payback__", wide: true, icon: "&#128184;", tint: "#34d399" });
-  if (charge.amount > 0) choices.unshift({ title: "Split across categories", detail: "Part groceries, part household", value: "__split__", wide: true, icon: "&#9986;&#65039;", tint: "#5aa2ff" });
-  if ((settings.charge_splits || {})[transactionId]) choices.unshift({ title: "Undo split", detail: "Back to one category", value: "__unsplit__", wide: true, icon: "&#8634;", tint: "#5aa2ff" });
+  if (charge.amount > 0) choices.unshift({ title: payback ? `${payback.who} pays you back` : "Someone pays me back", detail: payback ? "Change, mark paid back or stop" : "A friend's share, a work expense", value: "__payback__", wide: true, icon: "&#128184;", tint: "var(--c-34d399)" });
+  if (charge.amount > 0) choices.unshift({ title: "Split across categories", detail: "Part groceries, part household", value: "__split__", wide: true, icon: "&#9986;&#65039;", tint: "var(--c-5aa2ff)" });
+  if ((settings.charge_splits || {})[transactionId]) choices.unshift({ title: "Undo split", detail: "Back to one category", value: "__unsplit__", wide: true, icon: "&#8634;", tint: "var(--c-5aa2ff)" });
   // "Mark as bill" lives in this sheet (hold a charge); a charge you marked by hand offers "Not a bill" instead.
   const isMarkedBill = loadBillMarks().includes(billMarkKey(charge));
   const billAction = isMarkedBill ? { label: "&#10005; Not a bill", value: "__unmark_bill__" } : { label: "&#129534; Mark as bill", value: "__mark_bill__" };
@@ -916,7 +916,7 @@ async function chooseCategoryForCharge(transactionId) {
   if (picked === "__new__") {
     category = await new Promise((resolve) => {
       let typedName = "";
-      openSetupItemSheet({ title: "New category", icon: "&#127991;&#65039;", accent: "#5aa2ff", saveLabel: "Create",
+      openSetupItemSheet({ title: "New category", icon: "&#127991;&#65039;", accent: "var(--c-5aa2ff)", saveLabel: "Create",
         fields: [{ id: "name", label: "Name", placeholder: "for example: Pets" }],
         save: (values) => { typedName = String(values.name || "").trim(); if (!typedName) return "Type a name."; } }, () => resolve(typedName));
     });
@@ -942,9 +942,9 @@ async function chooseCategoryForCharge(transactionId) {
 async function offerToAddBill(charge) {
   const name = merchantName(charge);
   const kind = await askChoice(`Add ${name} to your Bills tab?`, [
-    { title: "Yes, a bill or subscription", detail: "Shows under Subscriptions", value: "sub", wide: true, color: "#a78bfa" },
-    { title: "Yes, an expense", detail: "Shows under Expenses (rent, insurance, utilities)", value: "expense", wide: true, color: "#5aa2ff" },
-    { title: "No, just this charge", detail: "Keep it marked as a bill, nothing else", value: "no", wide: true, color: "#94a3b8" },
+    { title: "Yes, a bill or subscription", detail: "Shows under Subscriptions", value: "sub", wide: true, color: "var(--c-a78bfa)" },
+    { title: "Yes, an expense", detail: "Shows under Expenses (rent, insurance, utilities)", value: "expense", wide: true, color: "var(--c-5aa2ff)" },
+    { title: "No, just this charge", detail: "Keep it marked as a bill, nothing else", value: "no", wide: true, color: "var(--c-94a3b8)" },
   ], "category-picker");
   if (!kind || kind === "no") return;
   const settings = loadSettings();
@@ -953,7 +953,7 @@ async function offerToAddBill(charge) {
   const payers = ["checking", ...Object.keys(settings.credit_cards)];
   const matchWords = nameWords(name).slice(0, 2); // future charges match on these words, so a new amount still counts
   openSetupItemSheet({
-    title: "New monthly item", icon: "&#129534;", accent: kind === "expense" ? "#5aa2ff" : "#a78bfa", saveLabel: "Add to Bills",
+    title: "New monthly item", icon: "&#129534;", accent: kind === "expense" ? "var(--c-5aa2ff)" : "var(--c-a78bfa)", saveLabel: "Add to Bills",
     fields: [
       { id: "name", label: "Name", value: name },
       { id: "amount", label: "Amount each month ($)", value: charge.amount, isMoney: true },

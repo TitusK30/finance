@@ -351,7 +351,7 @@ function editPlaybookAmount(kind) {
   const rewardKind = REWARD_KINDS.find((entry) => entry.kind === kind);
   const own = (settings.card_playbook_amounts || {})[kind];
   openSetupItemSheet({
-    title: rewardKind.name, icon: rewardKind.icon, accent: "#8b9cf7", saveLabel: "Set",
+    title: rewardKind.name, icon: rewardKind.icon, accent: "var(--c-8b9cf7)", saveLabel: "Set",
     fields: [{ id: "amount", label: `Spent a month ($, empty goes back to your budget or usual: ${playbookDollars(playbookAmounts(settings)[kind] || 0)})`, isMoney: true, value: own ?? "" }],
     save: (values) => {
       settings.card_playbook_amounts = { ...(settings.card_playbook_amounts || {}) };
@@ -405,7 +405,7 @@ document.addEventListener("click", async (event) => {
     // Pick the card for this kind of purchase, or go back to automatic.
     const row = playbookPlanNow(settings).plan.rows.find((entry) => entry.kind === kindRow.dataset.playbookKind);
     const pins = settings.card_playbook_pins || {};
-    const choices = [{ title: "Automatic", detail: "the most back, perks first, close calls shared", value: "auto", color: "#8b9cf7", current: !pins[row.kind], wide: true },
+    const choices = [{ title: "Automatic", detail: "the most back, perks first, close calls shared", value: "auto", color: "var(--c-8b9cf7)", current: !pins[row.kind], wide: true },
       ...row.ranked.map((option) => ({ title: option.name, detail: `${option.rate}x · ${Math.round(option.centsPerDollar * 100) / 100}¢ per $1${row.amount > 0 ? ` · $${Math.round(option.monthly)} a month` : ""}${option.perk ? ` · ${option.perk}` : ""}`, value: option.cardKey, color: playbookCardColor(settings, option.cardKey), current: pins[row.kind] === option.cardKey, wide: true }))];
     const picked = await askChoice(`${row.name}: which card?`, choices, "category-picker");
     if (!picked) return;
@@ -419,8 +419,8 @@ document.addEventListener("click", async (event) => {
   if (cardButton) {
     const cardKey = cardButton.dataset.playbookCard;
     const current = productForCard(settings, cardKey);
-    const choices = [...CARD_CATALOG.map((product) => ({ title: product.name, detail: productRatesText(product), value: product.id, color: "#5aa2ff", current: current && current.id === product.id, wide: true })),
-      { title: "Not in the list", detail: "leave this card out of the playbook", value: "none", color: "#9ca3af", wide: true }];
+    const choices = [...CARD_CATALOG.map((product) => ({ title: product.name, detail: productRatesText(product), value: product.id, color: "var(--c-5aa2ff)", current: current && current.id === product.id, wide: true })),
+      { title: "Not in the list", detail: "leave this card out of the playbook", value: "none", color: "var(--c-9ca3af)", wide: true }];
     const picked = await askChoice(`Which card is ${settings.credit_cards[cardKey].display_name}?`, choices, "category-picker");
     if (!picked) return;
     settings.card_products = { ...(settings.card_products || {}), [cardKey]: picked };
@@ -431,7 +431,7 @@ document.addEventListener("click", async (event) => {
   }
   const programId = programButton.dataset.playbookProgram;
   openSetupItemSheet({
-    title: `${POINT_PROGRAMS[programId].name}`, icon: "&#11088;", accent: "#e6b85c", saveLabel: "Save",
+    title: `${POINT_PROGRAMS[programId].name}`, icon: "&#11088;", accent: "var(--c-e6b85c)", saveLabel: "Save",
     fields: [{ id: "cents", label: "What one point is worth, in cents (empty uses the default)", isMoney: true, placeholder: String(POINT_PROGRAMS[programId].cents), value: (settings.card_point_values || {})[programId] ?? "" }],
     save: (values) => {
       settings.card_point_values = { ...(settings.card_point_values || {}) };

@@ -51,8 +51,8 @@ function menuEmblemSvg(name) {
 // TRIAL: tabs show an emblem in their color; an emoji you picked yourself for a tab still wins (Classic always uses line icons).
 function menuIconHtml(settings, name, label) {
   const pickedOwnEmoji = Boolean(((settings.menu_labels || {})[name] || {}).icon);
-  const useLineIcon = document.documentElement.dataset.style === "classic" || !pickedOwnEmoji;
-  return (useLineIcon && (menuEmblemSvg(name) || classicIconSvg(name))) || escapeHtml(label.icon);
+  const useLineIcon = document.documentElement.dataset.icons === "line" || !pickedOwnEmoji;
+  return (useLineIcon && (menuEmblemSvg(name) || (LINE_ICON_PATHS[name] && lineIconSvg(name)))) || escapeHtml(label.icon);
 }
 
 function menuLabelOf(settings, name) {
@@ -122,7 +122,7 @@ function editMenuTab(name) {
     { id: "title", label: `Name (empty = ${escapeHtml(MENU_DEFAULT_LABELS[name].title)})`, value: label.title },
     { id: "icon", label: "Emoji", value: label.icon, placeholder: MENU_DEFAULT_LABELS[name].icon },
   ];
-  if (canHide) fields.push({ id: "shown", label: "In the menu", value: "yes", chips: [["yes", "Shown", "#4ade80"], ["no", "Hidden", "#94a3b8"]] });
+  if (canHide) fields.push({ id: "shown", label: "In the menu", value: "yes", chips: [["yes", "Shown", "var(--c-4ade80)"], ["no", "Hidden", "var(--c-94a3b8)"]] });
   openSetupItemSheet({
     title: "Menu item", icon: escapeHtml(label.icon), fields,
     save: (values) => {
@@ -189,21 +189,21 @@ function openMenuCustomizer() {
 // holder = the element whose [data-page-block] children are the blocks; page = where the Customize button goes.
 const PAGE_BLOCKS = {
   cards: { holder: "page-cards", names: { credit: "Credit utilization", rewards: "Points and benefits", playbook: "Card playbook" },
-    looks: { credit: ["&#128179;", "#5aa2ff"], rewards: ["&#11088;", "#fbbf24"], playbook: ["&#127919;", "#a78bfa"] } },
+    looks: { credit: ["&#128179;", "var(--c-5aa2ff)"], rewards: ["&#11088;", "var(--c-fbbf24)"], playbook: ["&#127919;", "var(--c-a78bfa)"] } },
   bills: { holder: "page-bills", names: { subscriptions: "Subscriptions", expenses: "Expenses", cutsubs: "Cut subscriptions", bestcard: "Best card for each bill" },
-    looks: { subscriptions: ["&#128257;", "#a78bfa"], expenses: ["&#127968;", "#5aa2ff"], cutsubs: ["&#9986;&#65039;", "#f87171"], bestcard: ["&#127919;", "#4ade80"] } },
+    looks: { subscriptions: ["&#128257;", "var(--c-a78bfa)"], expenses: ["&#127968;", "var(--c-5aa2ff)"], cutsubs: ["&#9986;&#65039;", "var(--c-f87171)"], bestcard: ["&#127919;", "var(--c-4ade80)"] } },
   car: { holder: "car-summary", page: "page-car", names: { owed: "Still owed", stats: "Next, monthly and interest", loans: "Loans list", plan: "What if I pay extra?", soon: "Coming up", timeline: "Payoff timeline" },
-    looks: { owed: ["&#127974;", "#5aa2ff"], stats: ["&#128202;", "#4ade80"], loans: ["&#128203;", "#a78bfa"], timeline: ["&#128197;", "#38bdf8"], plan: ["&#127937;", "#7fe3bb"], soon: ["&#9200;", "#fbbf24"] } },
+    looks: { owed: ["&#127974;", "var(--c-5aa2ff)"], stats: ["&#128202;", "var(--c-4ade80)"], loans: ["&#128203;", "var(--c-a78bfa)"], timeline: ["&#128197;", "var(--c-38bdf8)"], plan: ["&#127937;", "var(--c-7fe3bb)"], soon: ["&#9200;", "var(--c-fbbf24)"] } },
   budget: { holder: "budget-blocks", page: "page-budget", names: { left: "Left to spend", budgets: "Budgets", plan: "Plan my budgets" },
-    looks: { left: ["&#128176;", "#7fe3bb"], budgets: ["&#128203;", "#8b9cf7"], plan: ["&#10024;", "#a78bfa"] } },
+    looks: { left: ["&#128176;", "var(--c-7fe3bb)"], budgets: ["&#128203;", "var(--c-8b9cf7)"], plan: ["&#10024;", "var(--c-a78bfa)"] } },
   earnings: { holder: "earnings-blocks", page: "page-earnings", names: { earned: "Earned this month", next: "Next paycheck", paysplit: "Where your paycheck goes", history: "Earnings history", otworked: "Overtime worked", questions: "Questions", pto: "Time off" },
-    looks: { earned: ["&#128176;", "#34d399"], next: ["&#128197;", "#5aa2ff"], paysplit: ["&#129534;", "#a78bfa"], history: ["&#128202;", "#7fe3bb"], otworked: ["&#9201;", "#4ade80"], questions: ["&#128172;", "#818cf8"], pto: ["&#127796;", "#38bdf8"] } },
+    looks: { earned: ["&#128176;", "var(--c-34d399)"], next: ["&#128197;", "var(--c-5aa2ff)"], paysplit: ["&#129534;", "var(--c-a78bfa)"], history: ["&#128202;", "var(--c-7fe3bb)"], otworked: ["&#9201;", "var(--c-4ade80)"], questions: ["&#128172;", "var(--c-818cf8)"], pto: ["&#127796;", "var(--c-38bdf8)"] } },
   goals: { holder: "page-goals", names: { goals: "Savings goals", money: "Money coming and going", bydate: "Finish by a date", setamount: "Save a set amount", canbuy: "Can I buy it?", wishlist: "Wishlist" },
-    looks: { goals: ["&#127919;", "#4ade80"], money: ["&#128176;", "#fbbf24"], bydate: ["&#127937;", "#5aa2ff"], setamount: ["&#128184;", "#a78bfa"], canbuy: ["&#128161;", "#5aa2ff"], wishlist: ["&#127873;", "#f472b6"] } },
+    looks: { goals: ["&#127919;", "var(--c-4ade80)"], money: ["&#128176;", "var(--c-fbbf24)"], bydate: ["&#127937;", "var(--c-5aa2ff)"], setamount: ["&#128184;", "var(--c-a78bfa)"], canbuy: ["&#128161;", "var(--c-5aa2ff)"], wishlist: ["&#127873;", "var(--c-f472b6)"] } },
   hsa: { holder: "page-hsa", names: { balance: "Balance and numbers", projection: "Where it's heading", money: "Coming and going" },
-    looks: { balance: ["&#129657;", "#2dd4bf"], projection: ["&#128200;", "#5aa2ff"], money: ["&#128176;", "#fbbf24"] } },
+    looks: { balance: ["&#129657;", "var(--c-2dd4bf)"], projection: ["&#128200;", "var(--c-5aa2ff)"], money: ["&#128176;", "var(--c-fbbf24)"] } },
   retire: { holder: "page-retire", names: { hero: "Saved today", goal: "Your goal", age: "When you retire", split: "How it's split", play: "Play with it", route: "How to get there", chart: "How it grows", settings: "Settings" },
-    looks: { hero: ["&#127749;", "#fb923c"], goal: ["&#127937;", "#fbbf24"], age: ["&#127874;", "#f472b6"], split: ["&#128202;", "#5aa2ff"], play: ["&#127898;&#65039;", "#a78bfa"], route: ["&#129517;", "#4ade80"], chart: ["&#128200;", "#7fe3bb"], settings: ["&#9881;&#65039;", "#94a3b8"] } },
+    looks: { hero: ["&#127749;", "var(--c-fb923c)"], goal: ["&#127937;", "var(--c-fbbf24)"], age: ["&#127874;", "var(--c-f472b6)"], split: ["&#128202;", "var(--c-5aa2ff)"], play: ["&#127898;&#65039;", "var(--c-a78bfa)"], route: ["&#129517;", "var(--c-4ade80)"], chart: ["&#128200;", "var(--c-7fe3bb)"], settings: ["&#9881;&#65039;", "var(--c-94a3b8)"] } },
 };
 
 function pageLayoutOf(settings, pageKey) {

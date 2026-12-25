@@ -102,7 +102,7 @@ function openSpendingFilter(settings) {
       <div class="filter-label">Card or account <span class="small">(none picked = all)</span></div>
       <div class="choice-list">${accountIds.map((accountId) => chip(draft.cards.has(accountId), "data-card", accountId, "var(--accent)", cardNameForAccount(settings, store, accountId))).join("")}</div>
       <div class="filter-label">Category</div>
-      <div class="choice-list">${spendingCategoryChoices(settings).map((category) => chip(draft.categories.has(category), "data-category", category, CATEGORY_COLORS[category] || "#9ca3af", categoryDisplayName(category))).join("")}</div>
+      <div class="choice-list">${spendingCategoryChoices(settings).map((category) => chip(draft.categories.has(category), "data-category", category, CATEGORY_COLORS[category] || "var(--c-9ca3af)", categoryDisplayName(category))).join("")}</div>
       <div class="filter-label">Amount</div>
       <div class="filter-amounts"><input id="spend-filter-min" type="number" inputmode="decimal" placeholder="From ($)" value="${draft.minAmount ?? ""}"><input id="spend-filter-max" type="number" inputmode="decimal" placeholder="To ($)" value="${draft.maxAmount ?? ""}"></div>
       <div class="sheet-quick">${[["", 20, "Under $20"], [20, 100, "$20 to $100"], [100, "", "$100 and up"]].map(([low, high, label]) => `<button data-amount-quick="${low}|${high}" class="${String(draft.minAmount ?? "") === String(low) && String(draft.maxAmount ?? "") === String(high) ? "is-on" : ""}">${label}</button>`).join("")}</div>
@@ -171,11 +171,11 @@ function vsLastMonthHtml(charges, yearMonth) {
   const lastMonthName = monthLabel(comparison.previousMonth).slice(0, 3);
   const headPill = comparison.difference === 0 ? trendPillHtml(0, "Same as last month") : trendPillHtml(comparison.difference, `${formatMoney(Math.abs(comparison.difference))} ${comparison.difference > 0 ? "more" : "less"} \u00b7 ${percent}%`);
   const biggest = Math.max(1, ...comparison.categories.map((entry) => Math.max(entry.total, entry.previousTotal)));
-  const rows = comparison.categories.slice(0, 6).map((entry) => `<div class="vs-row" style="--row-color:${CATEGORY_COLORS[entry.category] || "#9ca3af"}">
+  const rows = comparison.categories.slice(0, 6).map((entry) => `<div class="vs-row" style="--row-color:${CATEGORY_COLORS[entry.category] || "var(--c-9ca3af)"}">
       <div class="vs-row-head"><span class="vs-name"><i class="vs-dot"></i>${escapeHtml(entry.name)}</span>${entry.difference === 0 ? trendPillHtml(0, "same") : trendPillHtml(entry.difference, (entry.difference > 0 ? "+" : "&minus;") + formatMoney(Math.abs(entry.difference)))}</div>
       <div class="vs-bars"><div class="vs-bar"><i style="width:${Math.round((entry.total / biggest) * 100)}%"></i></div><div class="vs-bar is-last"><i style="width:${Math.round((entry.previousTotal / biggest) * 100)}%"></i></div></div>
       <div class="vs-row-foot"><span>${formatMoney(entry.total)} ${isCurrent ? "now" : "in " + monthLabel(yearMonth).slice(0, 3)}</span><span>${formatMoney(entry.previousTotal)} in ${lastMonthName}</span></div></div>`).join("");
-  return `<details class="tile category-tile spending-accent insight-tile" style="--tile-accent:#818cf8"><summary><div class="insight-head"><b>Vs last month</b>${headPill}</div>
+  return `<details class="tile category-tile spending-accent insight-tile" style="--tile-accent:var(--c-818cf8)"><summary><div class="insight-head"><b>Vs last month</b>${headPill}</div>
       <div class="insight-stats"><div class="insight-stat"><span>${isCurrent ? "This month so far" : monthLabel(yearMonth).split(" ")[0]}</span><b>${formatMoney(comparison.total)}</b></div>
         <div class="insight-stat"><span>${lastMonthName}${isCurrent ? ` by day ${upToDay}` : ""}</span><b>${formatMoney(comparison.previousTotal)}</b></div></div></summary>
     ${rows}<div class="small insight-foot">Bright bar is ${isCurrent ? "this month" : monthLabel(yearMonth).slice(0, 3)}, faded bar is ${lastMonthName}.</div></details>`;
@@ -226,9 +226,9 @@ function budgetsTileHtml(settings, month, yearMonth = budgetMonthOnScreen()) {
   const monthPacePercent = Math.round((today / daysInShownMonth) * 100);
   const projections = Object.fromEntries(budgetProjections(rows, today, daysInShownMonth).map((row) => [row.category, row.projected]));
   const wholeDollars = (amount) => "$" + Math.round(Math.abs(amount)).toLocaleString("en-US");
-  const stateColor = (row) => row.state === "over" ? "#e88b8b" : CATEGORY_COLORS[row.category] || "var(--accent)";
+  const stateColor = (row) => row.state === "over" ? "var(--c-e88b8b)" : CATEGORY_COLORS[row.category] || "var(--accent)";
   const cards = rows.map((row) => {
-    return `<div class="charge-row budget-card bb-row budget-${row.state}" role="button" data-budget-key="${escapeHtml(row.category)}" style="--budget-color:${stateColor(row)};--category-color:${CATEGORY_COLORS[row.category] || "#9ca3af"}">
+    return `<div class="charge-row budget-card bb-row budget-${row.state}" role="button" data-budget-key="${escapeHtml(row.category)}" style="--budget-color:${stateColor(row)};--category-color:${CATEGORY_COLORS[row.category] || "var(--c-9ca3af)"}">
       <div class="bb-row-top"><span class="budget-name"><i class="budget-dot"></i>${escapeHtml(row.name)}</span><span class="bb-left">${row.left >= 0 ? `${wholeDollars(row.left)} <em>left</em>` : `${wholeDollars(row.left)} <em>over</em>`}</span></div>
       <div class="budget-track"><div class="budget-fill" style="width:${Math.min(100, row.percent)}%"></div>${isCurrentMonth ? `<i class="budget-pace" style="left:${monthPacePercent}%"></i>` : ""}</div>
       <div class="bb-row-foot"><span>${wholeDollars(row.spent)} of ${wholeDollars(row.limit)}</span></div>
@@ -257,7 +257,7 @@ function budgetsTileHtml(settings, month, yearMonth = budgetMonthOnScreen()) {
   const status = counts.over ? ["is-over", `${counts.over} over`] : headingCount ? ["is-near", `${headingCount} running high`] : ["is-ok", isCurrentMonth ? "On track" : "Stayed in budget"];
   const subLine = isCurrentMonth ? `of ${wholeDollars(totalLimit)} · ${daysLeftIncludingToday} day${daysLeftIncludingToday === 1 ? "" : "s"} left${totalLeft > 0 ? ` · ${wholeDollars(totalLeft / daysLeftIncludingToday)} a day` : ""}` : `of ${wholeDollars(totalLimit)} in ${shownName}`;
   const hero = rows.length || oneTimeRows.length ? `<div class="bb-hero">
-      <div class="budget-ring" style="--ring-percent:${Math.min(100, usedPercent)};--ring-color:${totalLeft < 0 ? "#e88b8b" : usedPercent > monthPacePercent + 5 && isCurrentMonth ? "#e6b85c" : "#7fe3bb"}"><b>${usedPercent}%</b></div>
+      <div class="budget-ring" style="--ring-percent:${Math.min(100, usedPercent)};--ring-color:${totalLeft < 0 ? "var(--c-e88b8b)" : usedPercent > monthPacePercent + 5 && isCurrentMonth ? "var(--c-e6b85c)" : "var(--c-7fe3bb)"}"><b>${usedPercent}%</b></div>
       <div class="bb-hero-text"><div class="bb-hero-number ${totalLeft < 0 ? "negative" : ""}">${wholeDollars(totalLeft)} <em>${totalLeft >= 0 ? "left" : "over"}</em></div><div class="bb-hero-sub">${subLine}</div></div>
       </div>` : "";
   const nextMonthKey = new Date(Date.UTC(year, monthNumber, 1)).toISOString().slice(0, 7);
@@ -268,7 +268,7 @@ function budgetsTileHtml(settings, month, yearMonth = budgetMonthOnScreen()) {
   const unbudgeted = month.categories.filter((entry) => !budgeted.has(entry.category) && entry.total > 0).sort((first, second) => second.total - first.total);
   const unbudgetedTotal = unbudgeted.reduce((sum, entry) => sum + entry.total, 0);
   const unbudgetedHtml = unbudgeted.length ? `<details class="bb-unset"><summary><span>Not budgeted</span><b>${wholeDollars(unbudgetedTotal)}</b><em>${unbudgeted.length} categor${unbudgeted.length === 1 ? "y" : "ies"}</em></summary>
-      <div class="budget-unset">${unbudgeted.map((entry) => `<button data-budget-for="${escapeHtml(entry.category)}" style="--category-color:${CATEGORY_COLORS[entry.category] || "#9ca3af"}"><i class="budget-dot"></i>${escapeHtml(entry.name)} <b>${wholeDollars(entry.total)}</b><span>+</span></button>`).join("")}</div></details>` : "";
+      <div class="budget-unset">${unbudgeted.map((entry) => `<button data-budget-for="${escapeHtml(entry.category)}" style="--category-color:${CATEGORY_COLORS[entry.category] || "var(--c-9ca3af)"}"><i class="budget-dot"></i>${escapeHtml(entry.name)} <b>${wholeDollars(entry.total)}</b><span>+</span></button>`).join("")}</div></details>` : "";
   const empty = rows.length ? "" : `<div class="budget-empty"><b>No budgets for ${shownName} yet</b><span>Plan them from your pay and usual spending, or add one yourself.</span></div>`;
   return `<div class="tile budget-tile budget-board bb no-swipe-parent"><div class="bb-head"><div class="hero-label bb-title">Budgets</div><button class="bb-edit" data-edit-month-budget="${yearMonth}">Edit ${shownName} budget</button></div>${hero}${empty}${sourceLine}
     <div class="budget-cards">${cards}</div>${oneTimeHtml}${unbudgetedHtml}
@@ -310,7 +310,7 @@ function openBudgetSheet(category) {
   const lastMonthSpent = categorySpentInMonth(settings, category, previousYearMonth(shownMonth));
   const spent = categorySpentInMonth(settings, category, shownMonth);
   const quickAmounts = [["Usual", usual], ["Last month", lastMonthSpent]].filter(([, amount]) => amount > 0).map(([label, amount]) => [label, roundUpTo(amount, 10)]);
-  const color = CATEGORY_COLORS[category] || "#9ca3af";
+  const color = CATEGORY_COLORS[category] || "var(--c-9ca3af)";
   const shownMonthName = monthLabel(shownMonth).split(" ")[0];
   let typed = current ? String(current) : "";
   let typedName = ""; // Other can be given its own name (a trip, a project); that name becomes the category
@@ -414,7 +414,7 @@ function openOneTimeSheet(yearMonth, position) {
   const left = extra.amount - spent;
   const cover = document.createElement("div");
   cover.className = "date-cover category-picker filter-sheet bill-editor budget-sheet bs2";
-  cover.style.setProperty("--sheet-accent", "#f472b6");
+  cover.style.setProperty("--sheet-accent", "var(--c-f472b6)");
   cover.innerHTML = `<div class="date-box"><div class="bs-title"><span class="oneoff-icon">${oneTimeIcon(extra.kind)}</span><span>${escapeHtml(extra.name)}</span><em class="bs-tag">One-time &middot; ${monthName}</em></div>
     <div class="bs-hero"><div class="bs-big ${left >= 0 ? "positive" : "negative"}">${wholeDollars(left)} <em>${left >= 0 ? "left" : "over"}</em></div>
       <div class="bs-bar"><i style="width:${Math.min(100, (spent / extra.amount) * 100)}%"></i></div><div class="bs-line">${wholeDollars(spent)} of ${wholeDollars(extra.amount)} &middot; ${inIt.length} charge${inIt.length === 1 ? "" : "s"}</div></div>
@@ -470,7 +470,7 @@ function editOneTimeBudget(yearMonth, position) {
   const extra = plan.extras[position];
   const oldName = String(extra.name || "").trim();
   openSetupItemSheet({
-    title: "One-time budget", icon: oneTimeIcon(extra.kind), accent: "#f472b6", saveLabel: "Save",
+    title: "One-time budget", icon: oneTimeIcon(extra.kind), accent: "var(--c-f472b6)", saveLabel: "Save",
     fields: [{ id: "name", label: "Name", value: extra.name }, { id: "amount", label: "Amount ($, empty removes it)", isMoney: true, value: extra.amount }],
     save: (values) => {
       if (Number.isNaN(values.amount)) { plan.extras.splice(position, 1); return; }
@@ -655,7 +655,7 @@ function openBudgetPlanner(onlyMonth) {
       <div class="pv-meter"><i class="pv-meter-in" style="width:${insidePercent}%"></i><i class="pv-meter-over" style="left:${insidePercent}%;width:${overPercent}%"></i>${overPercent > 0 ? `<em class="pv-meter-tick" style="left:${tickPercent}%"></em>` : ""}</div>
       ${state.spread || extraActions ? `<div class="pv-hero2-foot">${state.spread ? `<button class="pv-link" data-planner-extra="usual">Back to usual</button>` : extraActions}</div>` : ""}</div>`;
     // 3. The budgets themselves: tap or hold one to set it.
-    const categoryRows = result.suggestions.map((entry) => `<button class="pv-row" data-plan-category="${escapeHtml(entry.category)}"><i style="background:${CATEGORY_COLORS[entry.category] || "#9ca3af"}"></i><span>${escapeHtml(entry.name)}<small>${categoryIsYours(entry) ? "set by you" : `usually ${wholeDollars(entry.average)}`}${plan.lastMonthBudgets[entry.category] ? ` &middot; ${monthName(previousYearMonth(monthKey)).slice(0, 3)} budget ${wholeDollars(plan.lastMonthBudgets[entry.category])}` : ""}</small></span><b>${wholeDollars(entry.suggested)}</b></button>`).join("");
+    const categoryRows = result.suggestions.map((entry) => `<button class="pv-row" data-plan-category="${escapeHtml(entry.category)}"><i style="background:${CATEGORY_COLORS[entry.category] || "var(--c-9ca3af)"}"></i><span>${escapeHtml(entry.name)}<small>${categoryIsYours(entry) ? "set by you" : `usually ${wholeDollars(entry.average)}`}${plan.lastMonthBudgets[entry.category] ? ` &middot; ${monthName(previousYearMonth(monthKey)).slice(0, 3)} budget ${wholeDollars(plan.lastMonthBudgets[entry.category])}` : ""}</small></span><b>${wholeDollars(entry.suggested)}</b></button>`).join("");
     cover.querySelector("[data-pv-to-spend]").textContent = wholeDollars(result.everythingElse);
     cover.querySelector("[data-pv-note]").textContent = shortBy > 0 ? `That's ${wholeDollars(shortBy)} less than you usually spend.` : "";
     cover.querySelector(".planner-hero").innerHTML = hero;
@@ -665,7 +665,7 @@ function openBudgetPlanner(onlyMonth) {
       ${plannerRewardsLine(settings, result.suggestions)}`;
   };
   const drawAll = () => {
-    cover.innerHTML = `<div class="date-box"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:#8b9cf7">&#10024;</span><span>Plan my budgets</span></div>
+    cover.innerHTML = `<div class="date-box"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:var(--c-8b9cf7)">&#10024;</span><span>Plan my budgets</span></div>
       <div class="planner-when"></div>
       <div class="tool-scroll"><div class="planner-hero"></div><div class="planner-money"></div><div class="planner-result"></div></div>
       <div class="tool-footer planner-footer"><div class="planner-save-as"></div>
@@ -679,12 +679,12 @@ function openBudgetPlanner(onlyMonth) {
   const addCategory = async () => {
     const inList = new Set(plan.averages.map((entry) => entry.category));
     const choices = spendingCategoryChoices(settings).filter((category) => category !== "OTHER" && !inList.has(category) && !oneTimeCategoryNames(settings).has(category))
-      .map((category) => ({ title: categoryDisplayName(category), detail: "", value: category, color: CATEGORY_COLORS[category] || "#9ca3af" }));
-    choices.push({ title: "New category\u2026", detail: "Type a name", value: "__new__", wide: true, icon: "+", tint: "#a78bfa" });
+      .map((category) => ({ title: categoryDisplayName(category), detail: "", value: category, color: CATEGORY_COLORS[category] || "var(--c-9ca3af)" }));
+    choices.push({ title: "New category\u2026", detail: "Type a name", value: "__new__", wide: true, icon: "+", tint: "var(--c-a78bfa)" });
     const picked = await askChoice("Add a category", choices, "category-picker charge-sheet");
     if (!picked) return;
     const askAmount = (category, name, needsName) => openSetupItemSheet({
-      title: needsName ? "New category" : `${name} budget`, icon: "&#127919;", accent: CATEGORY_COLORS[category] || "#a78bfa", saveLabel: "Add",
+      title: needsName ? "New category" : `${name} budget`, icon: "&#127919;", accent: CATEGORY_COLORS[category] || "var(--c-a78bfa)", saveLabel: "Add",
       fields: [...(needsName ? [{ id: "name", label: "Name", placeholder: "for example: Pets" }] : []), { id: "amount", label: `Amount for ${monthName(monthKey)} ($)`, isMoney: true, value: "" }],
       save: (values) => {
         const finalName = needsName ? String(values.name || "").trim() : name;
@@ -705,7 +705,7 @@ function openBudgetPlanner(onlyMonth) {
   const editCategory = (category) => {
     const entry = totals().suggestions.find((suggestion) => suggestion.category === category);
     openSetupItemSheet({
-      title: `${entry.name} budget`, icon: "&#127919;", accent: CATEGORY_COLORS[category] || "#8b9cf7", saveLabel: "Set",
+      title: `${entry.name} budget`, icon: "&#127919;", accent: CATEGORY_COLORS[category] || "var(--c-8b9cf7)", saveLabel: "Set",
       fields: [{ id: "amount", label: `Amount for ${monthName(monthKey)} ($; usually ${wholeDollars(entry.average)})`, isMoney: true, value: entry.suggested }],
       save: (values) => {
         if (!(values.amount >= 0)) return "Type an amount of 0 or more.";
@@ -719,8 +719,8 @@ function openBudgetPlanner(onlyMonth) {
   const editOneTime = (position) => {
     const existing = position === null ? null : state.extras[position];
     openSetupItemSheet({
-      title: existing ? "Change one-time cost" : "Add a one-time cost", icon: "&#127873;", accent: "#f472b6", saveLabel: existing ? "Save" : "Add",
-      fields: [{ id: "kind", label: "What is it?", chips: ONE_TIME_KINDS.map(([kind, name]) => [kind, name, "#f472b6"]), value: existing ? existing.kind : "gift" },
+      title: existing ? "Change one-time cost" : "Add a one-time cost", icon: "&#127873;", accent: "var(--c-f472b6)", saveLabel: existing ? "Save" : "Add",
+      fields: [{ id: "kind", label: "What is it?", chips: ONE_TIME_KINDS.map(([kind, name]) => [kind, name, "var(--c-f472b6)"]), value: existing ? existing.kind : "gift" },
         { id: "name", label: "Name", placeholder: "for example: Birthday gift", value: existing ? existing.name : "" },
         { id: "amount", label: existing ? "Amount ($, empty removes it)" : "Amount ($)", isMoney: true, value: existing ? existing.amount : "" }],
       save: (values) => {
@@ -836,7 +836,7 @@ document.addEventListener("click", async (event) => {
   const settings = loadSettings();
   const budgeted = Object.keys(budgetsForMonth(settings, budgetMonthOnScreen()));
   const oneTimeNames = oneTimeCategoryNames(settings);
-  const choices = spendingCategoryChoices(settings).filter((category) => !budgeted.includes(category) && !oneTimeNames.has(category)).map((category) => ({ title: categoryDisplayName(category), detail: "", value: category, color: CATEGORY_COLORS[category] || "#9ca3af" }));
+  const choices = spendingCategoryChoices(settings).filter((category) => !budgeted.includes(category) && !oneTimeNames.has(category)).map((category) => ({ title: categoryDisplayName(category), detail: "", value: category, color: CATEGORY_COLORS[category] || "var(--c-9ca3af)" }));
   const picked = await askChoice("Budget for which category?", choices, "category-picker");
   if (picked) openBudgetSheet(picked);
 });

@@ -239,7 +239,7 @@ function throwGoalConfetti(fromElement) {
   burst.setAttribute("aria-hidden", "true");
   burst.style.left = `${start.left + start.width / 2}px`;
   burst.style.top = `${start.top + start.height / 2}px`;
-  const colors = ["#4ade80", "#fbbf24", "#5aa2ff", "#f472b6"];
+  const colors = ["var(--c-4ade80)", "var(--c-fbbf24)", "var(--c-5aa2ff)", "var(--c-f472b6)"];
   burst.innerHTML = Array.from({ length: 22 }, (unused, piece) => {
     const angle = (piece / 22) * Math.PI * 2;
     const distance = 50 + (piece % 4) * 26;
@@ -253,7 +253,7 @@ function openAddMoneySheet(position) {
   const settings = loadSettings();
   const goal = goalsForScreen(settings)[position];
   openSetupItemSheet({
-    title: `Add to ${goal.name}`, icon: goalEmoji(goal.name), accent: "#4ade80", saveLabel: "Add money", note: `${formatMoney(goal.remaining)} to go`,
+    title: `Add to ${goal.name}`, icon: goalEmoji(goal.name), accent: "var(--c-4ade80)", saveLabel: "Add money", note: `${formatMoney(goal.remaining)} to go`,
     fields: [{ id: "amount", label: "How much?", isMoney: true, prefix: "$", placeholder: "50", value: "",
       quick: [...[25, 50, 100, 250].filter((amount) => amount < goal.remaining).map((amount) => [String(amount), `$${amount}`]), [String(goal.remaining), "All of it"]] }],
     save: (values) => {
@@ -274,11 +274,11 @@ function editGoal(position) {
   const wasDone = !isNew && goalsForScreen(settings)[position].isDone;
   const savingsBalance = Number(settings.starting_balances.savings_balance) || 0;
   openSetupItemSheet({
-    title: isNew ? "New goal" : "Edit goal", icon: isNew ? "&#127919;" : goalEmoji(goal.name), accent: "#4ade80", saveLabel: isNew ? "Add goal" : "Save",
+    title: isNew ? "New goal" : "Edit goal", icon: isNew ? "&#127919;" : goalEmoji(goal.name), accent: "var(--c-4ade80)", saveLabel: isNew ? "Add goal" : "Save",
     fields: [
       { id: "name", label: "What are you saving for?", placeholder: "for example: Emergency fund", value: goal.name, ...(isNew ? { quick: ["Emergency fund", "Vacation", "Car", "House"].map((idea) => [idea, idea]) } : {}) },
       { id: "target", label: "Goal amount", isMoney: true, prefix: "$", placeholder: "1000", value: goal.target ?? "" },
-      { id: "tally", label: "How to count it", chips: [["own", "Its own tally", "#4ade80"], ["follow", "Follow my savings", "#5aa2ff"]], value: goal.tracks_savings ? "follow" : "own" },
+      { id: "tally", label: "How to count it", chips: [["own", "Its own tally", "var(--c-4ade80)"], ["follow", "Follow my savings", "var(--c-5aa2ff)"]], value: goal.tracks_savings ? "follow" : "own" },
       // Switching to its own tally starts from today's savings, so the number does not jump.
       { id: "saved", label: "Saved so far", isMoney: true, prefix: "$", value: goal.tracks_savings ? savingsBalance : goal.saved || 0, showIf: (values) => values.tally === "own" },
     ],
@@ -353,9 +353,9 @@ function editExpectedMoney(position) {
   const item = isNew ? { label: "", kind: "in", date: "", amount: "" } : settings.expected_money[position];
   if (!item) return;
   openSetupItemSheet({
-    title: isNew ? "Money coming or going" : "Edit this money", icon: "&#128176;", accent: "#fbbf24", saveLabel: isNew ? "Add it" : "Save",
+    title: isNew ? "Money coming or going" : "Edit this money", icon: "&#128176;", accent: "var(--c-fbbf24)", saveLabel: isNew ? "Add it" : "Save",
     fields: [
-      { id: "kind", label: "Which way?", chips: [["in", "In to savings", "#4ade80"], ["out", "Out of checking", "#ff6b6b"]], value: item.kind === "out" ? "out" : "in" },
+      { id: "kind", label: "Which way?", chips: [["in", "In to savings", "var(--c-4ade80)"], ["out", "Out of checking", "var(--c-ff6b6b)"]], value: item.kind === "out" ? "out" : "in" },
       { id: "amount", label: "How much?", isMoney: true, prefix: "$", placeholder: "500", value: item.amount },
       { id: "date", label: "When?", type: "date", value: item.date },
       { id: "label", label: "What is it? (optional)", placeholder: "for example: Bonus, Tuition", value: item.label || "" },

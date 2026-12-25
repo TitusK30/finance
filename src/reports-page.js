@@ -83,7 +83,7 @@ function holdingsBlockHtml() {
 function splitKindsShown(summary) {
   if (summary.kinds.length <= SPLIT_KINDS_SHOWN) return summary.kinds;
   const biggest = summary.kinds.filter((kind) => kind.label !== "Other").slice(0, SPLIT_KINDS_SHOWN - 1);
-  return [...biggest, { label: "Other", color: "#9ca3af", value: summary.total - biggest.reduce((sum, kind) => sum + kind.value, 0) }];
+  return [...biggest, { label: "Other", color: "var(--c-9ca3af)", value: summary.total - biggest.reduce((sum, kind) => sum + kind.value, 0) }];
 }
 
 function holdingAccountTotals(holdings) {
@@ -124,7 +124,7 @@ function openYearInReview(year) {
   ].filter(Boolean);
   const cover = document.createElement("div");
   cover.className = "date-cover category-picker year-review";
-  cover.innerHTML = `<div class="date-box"><div class="year-cards">${cards.map(([icon, label, big, line], position) => `<section class="year-card" style="--card-hue:${[210, 150, 40, 330, 270, 190][position % 6]}"><span class="year-icon">${icon}</span><span class="year-label">${label}</span><b class="year-big">${big}</b><span class="year-line">${line}</span></section>`).join("")}</div>
+  cover.innerHTML = `<div class="date-box"><div class="year-cards">${cards.map(([icon, label, big, line], position) => `<section class="year-card" style="--card-color:${["var(--c-7aa7e8)", "var(--c-7fe3bb)", "var(--c-f1d08f)", "var(--c-f9a8d4)", "var(--c-c4b5fd)", "var(--c-5eead4)"][position % 6]}"><span class="year-icon">${icon}</span><span class="year-label">${label}</span><b class="year-big">${big}</b><span class="year-line">${line}</span></section>`).join("")}</div>
     <div class="year-dots">${cards.map((card, position) => `<i class="${position === 0 ? "is-on" : ""}"></i>`).join("")}</div>
     <div class="choice-list filter-actions"><button class="choice-button is-wide is-apply" data-year-done><b>Done</b></button></div></div>`;
   const strip = cover.querySelector(".year-cards");
@@ -140,7 +140,7 @@ function yearInReviewRowHtml() {
   const today = todayText();
   if (today.slice(5, 7) !== "01") return "";
   const year = Number(today.slice(0, 4)) - 1;
-  return `<button class="pto-plan-button tool-row-button" data-open-year="${year}" style="--tool-color:#fbbf24"><span class="planner-tile-icon">&#127881;</span><span><b>Your ${year} in review</b><em>Swipe through your year</em></span><span class="planner-tool-chevron">&#8250;</span></button>`;
+  return `<button class="pto-plan-button tool-row-button" data-open-year="${year}" style="--tool-color:var(--c-fbbf24)"><span class="planner-tile-icon">&#127881;</span><span><b>Your ${year} in review</b><em>Swipe through your year</em></span><span class="planner-tool-chevron">&#8250;</span></button>`;
 }
 
 // ---- Reports and export ----
@@ -158,7 +158,7 @@ function reportFor(state) {
 }
 
 const reportsTool = {
-  key: "reports", name: "Reports and export", icon: "&#128202;", color: "#5aa2ff",
+  key: "reports", name: "Reports and export", icon: "&#128202;", color: "var(--c-5aa2ff)",
   blurb: "Pick a stretch of time. Download it as a spreadsheet for taxes or your own records.",
   startState: () => ({ range: "thismonth", from: todayText().slice(0, 8) + "01", to: todayText(), showAll: false }),
   controls: (settings, state) => plannerChips("range", REPORT_RANGES, state.range)
@@ -173,7 +173,7 @@ const reportsTool = {
     return `<div class="tool-hero"><div class="tool-hero-label">Spent</div><div class="tool-hero-big">${formatMoney(report.spent)} <em>${report.count} charges</em></div>
         <div class="report-pair"><span>Earned <b>${formatMoney(report.earned)}</b></span><span class="${report.net >= 0 ? "is-gain" : "is-loss"}">${report.net >= 0 ? "Kept" : "Short"} <b>${formatMoney(Math.abs(report.net))}</b></span></div></div>
       <div class="tool-section-title">Where it went</div>
-      ${categoriesShown.map((entry) => reportBarRowHtml(`${escapeHtml(entry.name)} <em>${entry.share}%</em>`, entry.total, widestCategory, CATEGORY_COLORS[entry.category] || "#9ca3af")).join("")}
+      ${categoriesShown.map((entry) => reportBarRowHtml(`${escapeHtml(entry.name)} <em>${entry.share}%</em>`, entry.total, widestCategory, CATEGORY_COLORS[entry.category] || "var(--c-9ca3af)")).join("")}
       ${report.categories.length > 5 ? `<button class="report-more" data-report-all>${state.showAll ? "Show fewer" : `Show all ${report.categories.length}`}</button>` : ""}
       ${monthBars}
       ${state.range === "lastyear" || state.range === "thisyear" ? `<button class="choice-button is-wide report-download" data-open-year="${reportRangeDates(state.range, todayText()).from.slice(0, 4)}"><b>&#127881; Year in review</b><span class="small">Swipe through the highlights</span></button>` : ""}
@@ -206,24 +206,24 @@ function downloadChargesCsv(state) {
 }
 
 // ---- Net worth: what makes it up, plus things you own or owe that no bank sends ----
-const ASSET_KINDS = [["asset", "Something I own", "#4ade80"], ["debt", "Something I owe", "#ff6b6b"]];
+const ASSET_KINDS = [["asset", "Something I own", "var(--c-4ade80)"], ["debt", "Something I owe", "var(--c-ff6b6b)"]];
 
 function netWorthRowHtml(label, amount, note = "") {
   return `<div class="networth-row"><span>${label}${note ? `<small>${note}</small>` : ""}</span><b class="${amount < 0 ? "is-loss" : ""}">${amount < 0 ? "−" : ""}${formatMoney(Math.abs(amount))}</b></div>`;
 }
 
 const netWorthTool = {
-  key: "networth", name: "Net worth", icon: "&#128142;", color: "#fbbf24",
+  key: "networth", name: "Net worth", icon: "&#128142;", color: "var(--c-fbbf24)",
   blurb: "Everything you have, minus everything you owe. Add a house, a car or crypto so the total is complete.",
   result: (settings) => {
     const owedOnCards = Object.values(settings.credit_cards).reduce((sum, card) => sum + (card.current_balance || 0), 0);
     const yours = (settings.manual_assets || []).map((item, position) => `<div class="networth-row swipe-item is-yours" data-asset-edit="${position}">
-        <span><i class="dot" style="background:${item.kind === "debt" ? "#ff6b6b" : "#4ade80"}"></i>${escapeHtml(item.name)}${item.updated ? `<small>updated ${escapeHtml(item.updated)}</small>` : ""}</span>
+        <span><i class="dot" style="background:${item.kind === "debt" ? "var(--c-ff6b6b)" : "var(--c-4ade80)"}"></i>${escapeHtml(item.name)}${item.updated ? `<small>updated ${escapeHtml(item.updated)}</small>` : ""}</span>
         <b class="${item.kind === "debt" ? "is-loss" : ""}">${item.kind === "debt" ? "−" : ""}${formatMoney(item.value)}</b>
         <span data-remove-asset="${position}" hidden></span></div>`).join("");
     const worthHistory = Object.fromEntries((settings.net_worth_history || []).map((entry) => [entry.date, entry.net_worth]));
     return `<div class="tool-hero"><div class="tool-hero-label">Net worth</div><div class="tool-hero-big">${formatMoney(netWorth(settings))}</div>
-        <div class="holdings-gain">${monthChangePillHtml(changeThisMonth(worthHistory, todayText()))}</div>${sparklineHtml(weeklyPoints(worthHistory), "#fbbf24")}</div>
+        <div class="holdings-gain">${monthChangePillHtml(changeThisMonth(worthHistory, todayText()))}</div>${sparklineHtml(weeklyPoints(worthHistory), "var(--c-fbbf24)")}</div>
       <div class="tool-section-title">From your accounts</div>
       ${netWorthRowHtml("Checking", settings.starting_balances.checking_balance)}
       ${netWorthRowHtml("Savings", settings.starting_balances.savings_balance)}
@@ -255,7 +255,7 @@ function editManualAsset(position, afterSave) {
   const settings = loadSettings();
   const existing = position === null ? null : (settings.manual_assets || [])[position];
   openSetupItemSheet({
-    title: existing ? `Update ${existing.name}` : "Add to net worth", icon: "&#128142;", accent: "#fbbf24",
+    title: existing ? `Update ${existing.name}` : "Add to net worth", icon: "&#128142;", accent: "var(--c-fbbf24)",
     fields: [
       { id: "kind", label: "It is", chips: ASSET_KINDS.map(([value, name, color]) => [value, name, color]), value: existing ? existing.kind : "asset" },
       { id: "name", label: "Name", placeholder: "House, car, crypto, loan from family", value: existing ? existing.name : "" },
@@ -285,9 +285,9 @@ async function splitCharge(transactionId) {
   if (!(room > 0)) { showToast("All of it is already split."); return; }
   const categories = spendingCategoryChoices(settings).filter((category) => category !== categoryOf(charge));
   openSetupItemSheet({
-    title: `Move part of ${formatMoney(charge.amount)}`, icon: "&#9986;&#65039;", accent: "#a78bfa",
+    title: `Move part of ${formatMoney(charge.amount)}`, icon: "&#9986;&#65039;", accent: "var(--c-a78bfa)",
     fields: [
-      { id: "category", label: "To", chips: categories.map((category) => [category, categoryDisplayName(category), CATEGORY_COLORS[category] || "#9ca3af"]), value: categories[0] },
+      { id: "category", label: "To", chips: categories.map((category) => [category, categoryDisplayName(category), CATEGORY_COLORS[category] || "var(--c-9ca3af)"]), value: categories[0] },
       { id: "amount", label: `How much (up to ${formatMoney(room)})`, isMoney: true, placeholder: String(Math.round(room / 2)), value: "" },
     ],
     save: (values) => {
@@ -320,7 +320,7 @@ function editChargeNote(transactionId) {
   if (!charge) return;
   const { note, tags } = chargeNoteOf(charge);
   openSetupItemSheet({
-    title: `${merchantName(charge)} · ${formatMoney(charge.amount)}`, icon: "&#128221;", accent: "#5aa2ff",
+    title: `${merchantName(charge)} · ${formatMoney(charge.amount)}`, icon: "&#128221;", accent: "var(--c-5aa2ff)",
     fields: [
       { id: "note", label: "Note", placeholder: "What was it for?", value: note },
       { id: "tags", label: "Tags (comma between)", placeholder: "trip, work, gift", value: tags.join(", ") },

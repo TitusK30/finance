@@ -101,7 +101,7 @@ function alertsInboxBodyHtml() {
 function openAlertsInbox() {
   const cover = document.createElement("div");
   cover.className = "date-cover category-picker filter-sheet alerts-sheet";
-  cover.innerHTML = `<div class="date-box"><div class="date-question sheet-title alerts-title"><span class="sheet-badge" style="--badge-color:#fbbf24">&#128276;</span><span>Alerts</span><button class="alerts-settings" data-open-notification-center aria-label="Notification settings">&#9881;&#65039;</button></div>
+  cover.innerHTML = `<div class="date-box"><div class="date-question sheet-title alerts-title"><span class="sheet-badge" style="--badge-color:var(--c-fbbf24)">&#128276;</span><span>Alerts</span><button class="alerts-settings" data-open-notification-center aria-label="Notification settings">&#9881;&#65039;</button></div>
     <div class="alerts-body">${alertsInboxBodyHtml()}</div></div>`;
   let holdTimer = null;
   let heldRow = null;
@@ -159,7 +159,7 @@ function editAlertKind(kind) {
   const info = ALERT_KINDS[kind];
   const settings = loadSettings();
   const prefs = notificationPrefs(settings);
-  const fields = [{ id: "on", label: "Alert me", value: prefs.kinds[kind].on ? "yes" : "no", chips: [["yes", "On", "#4ade80"], ["no", "Off", "#94a3b8"]] }];
+  const fields = [{ id: "on", label: "Alert me", value: prefs.kinds[kind].on ? "yes" : "no", chips: [["yes", "On", "var(--c-4ade80)"], ["no", "Off", "var(--c-94a3b8)"]] }];
   if (info.setting) fields.push({ id: "value", label: info.setting.label, value: prefs.kinds[kind][info.setting.key], isMoney: Boolean(info.setting.isMoney), type: "number" });
   openSetupItemSheet({
     title: info.name, icon: info.icon, accent: info.color, fields,
@@ -181,12 +181,12 @@ function openNotificationCenter() {
     const prefs = notificationPrefs(loadSettings());
     const onCount = Object.values(prefs.kinds).filter((kind) => kind.on).length;
     const iconSupported = "setAppBadge" in navigator;
-    cover.innerHTML = `<div class="date-box" style="--sheet-accent:#fbbf24"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:#fbbf24">&#128276;</span><span>Notifications</span></div>
+    cover.innerHTML = `<div class="date-box" style="--sheet-accent:var(--c-fbbf24)"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:var(--c-fbbf24)">&#128276;</span><span>Notifications</span></div>
       <div class="customize-summary"><span>${onCount} of ${Object.keys(ALERT_KINDS).length} alerts on</span><span>Tap one to change it</span></div>
       <div class="customize-list">
-        <button class="customize-row notify-row push-open-row" data-open-push style="--block-color:#5aa2ff"><span class="customize-icon">&#128242;</span>
+        <button class="customize-row notify-row push-open-row" data-open-push style="--block-color:var(--c-5aa2ff)"><span class="customize-icon">&#128242;</span>
           <span class="customize-name"><b>Phone notifications</b><span>${escapeHtml(pushStatusText())}</span></span><span class="alert-chevron">&#8250;</span></button>
-        <div class="customize-row notify-row" style="--block-color:#5aa2ff"><span class="customize-icon">&#128241;</span>
+        <div class="customize-row notify-row" style="--block-color:var(--c-5aa2ff)"><span class="customize-icon">&#128241;</span>
           <span class="customize-name"><b>Number on the app icon</b><span>${iconSupported ? "How many alerts are waiting" : "Not available on this phone or browser"}</span></span>
           <button class="customize-switch${prefs.badge ? " is-on" : ""}" data-notify-badge role="switch" aria-checked="${prefs.badge}" aria-label="Number on the app icon"></button></div>
         ${Object.entries(ALERT_KINDS).map(([kind, info]) => {

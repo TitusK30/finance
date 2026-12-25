@@ -87,7 +87,7 @@ function payerName(settings, paidFrom) {
 
 // Checking is slate; each card keeps the color it has on the Cards tab.
 function payerColor(settings, paidFrom) {
-  if (paidFrom === "checking") return "#94a3b8";
+  if (paidFrom === "checking") return "var(--c-94a3b8)";
   const cardPosition = Math.max(0, Object.keys(settings.credit_cards).indexOf(paidFrom));
   return REWARD_COLORS[cardPosition % REWARD_COLORS.length];
 }
@@ -161,11 +161,11 @@ function ordinalEnding(dayNumber) {
   return { 1: "st", 2: "nd", 3: "rd" }[dayNumber % 10] || "th";
 }
 
-const REWARD_COLORS = ["#5aa2ff", "#4ade80", "#a78bfa", "#fb923c", "#f472b6", "#2dd4bf"];
+const REWARD_COLORS = ["var(--c-5aa2ff)", "var(--c-4ade80)", "var(--c-a78bfa)", "var(--c-fb923c)", "var(--c-f472b6)", "var(--c-2dd4bf)"];
 
 function showRewardsPage(settings) {
   const cardKeys = Object.keys(settings.credit_cards);
-  const colorOf = (cardKey) => cardKeys.includes(cardKey) ? REWARD_COLORS[cardKeys.indexOf(cardKey) % REWARD_COLORS.length] : "#9ca3af";
+  const colorOf = (cardKey) => cardKeys.includes(cardKey) ? REWARD_COLORS[cardKeys.indexOf(cardKey) % REWARD_COLORS.length] : "var(--c-9ca3af)";
   const shownCards = Object.entries(settings.credit_cards).filter(([cardKey]) => !settings.rewards[cardKey].hidden);
   const hiddenCount = cardKeys.length - shownCards.length;
   const pointTiles = shownCards.map(([cardKey, card]) => {
@@ -463,11 +463,11 @@ function ptoBucketsOf(pto) {
 // Icon and color by name, so the starter buckets keep their look and new ones get their own.
 function ptoLook(name, position) {
   const lowerName = name.toLowerCase();
-  if (lowerName.includes("holiday")) return ["&#127876;", "#fb923c"];
-  if (lowerName.includes("comp")) return ["&#128260;", "#5aa2ff"];
-  if (lowerName.includes("pto") || lowerName.includes("vacation")) return ["&#127796;", "#4ade80"];
-  if (lowerName.includes("sick")) return ["&#129658;", "#f87171"];
-  return ["&#9201;&#65039;", ["#a78bfa", "#f472b6", "#2dd4bf", "#fbbf24"][position % 4]];
+  if (lowerName.includes("holiday")) return ["&#127876;", "var(--c-fb923c)"];
+  if (lowerName.includes("comp")) return ["&#128260;", "var(--c-5aa2ff)"];
+  if (lowerName.includes("pto") || lowerName.includes("vacation")) return ["&#127796;", "var(--c-4ade80)"];
+  if (lowerName.includes("sick")) return ["&#129658;", "var(--c-f87171)"];
+  return ["&#9201;&#65039;", ["var(--c-a78bfa)", "var(--c-f472b6)", "var(--c-2dd4bf)", "var(--c-fbbf24)"][position % 4]];
 }
 
 // Tap the hours to change them, hold a bucket to rename it, swipe it to delete.
@@ -481,7 +481,7 @@ function showPtoPage(settings) {
   }).join("");
   document.getElementById("page-pto").innerHTML = `<h2>Work time off</h2><div data-page-block="buckets">${blocks || `<div class="tile small">Nothing listed. Add PTO, sick time, comp time or anything you track in hours.</div>`}
     <button id="add-pto-button">+ Add time off</button></div>
-    <button data-page-block="trip" class="pto-plan-button" data-open-tool="timeoff" style="--tool-color:#38bdf8"><span class="planner-tile-icon">&#127958;&#65039;</span><span><b>Plan time off + a trip</b><em>Hours left after the days off, and how to pay for the trip</em></span><span class="planner-tool-chevron">&#8250;</span></button>`;
+    <button data-page-block="trip" class="pto-plan-button" data-open-tool="timeoff" style="--tool-color:var(--c-38bdf8)"><span class="planner-tile-icon">&#127958;&#65039;</span><span><b>Plan time off + a trip</b><em>Hours left after the days off, and how to pay for the trip</em></span><span class="planner-tool-chevron">&#8250;</span></button>`;
 }
 
 document.addEventListener("click", (event) => {
@@ -694,7 +694,7 @@ function cardChipsFor(settings) {
 // A benefit can sit on one of your credit cards or on "Other" (a card listed under Other cards, a debit card and so on).
 const OTHER_BENEFIT_CARD = "other";
 function benefitCardChipsFor(settings) {
-  return [...cardChipsFor(settings), [OTHER_BENEFIT_CARD, "Other", "#9ca3af"]];
+  return [...cardChipsFor(settings), [OTHER_BENEFIT_CARD, "Other", "var(--c-9ca3af)"]];
 }
 function benefitCardName(settings, benefit) {
   return (settings.credit_cards[benefit.card] || {}).display_name || "Other";
@@ -703,7 +703,7 @@ function benefitCardName(settings, benefit) {
 function addBenefitWithSheet(settings) {
   const cardChips = benefitCardChipsFor(settings);
   openSetupItemSheet({
-    title: "Add a card benefit", icon: "&#127873;", accent: "#a78bfa", saveLabel: "Add benefit",
+    title: "Add a card benefit", icon: "&#127873;", accent: "var(--c-a78bfa)", saveLabel: "Add benefit",
     fields: [{ id: "name", label: "Benefit", placeholder: "for example: Airline fee credit", value: "" }, { id: "card", label: "Card", chips: cardChips, value: cardChips[0][0] },
       { id: "total", label: "Total credit ($)", isMoney: true, placeholder: "300", value: "" }, { id: "used", label: "Already used ($, optional)", isMoney: true, placeholder: "0", value: "" }],
     save: (values) => {
@@ -715,7 +715,7 @@ function addBenefitWithSheet(settings) {
 
 function addPointsWithSheet(settings) {
   openSetupItemSheet({
-    title: "Add points", icon: "&#11088;", accent: "#fbbf24", saveLabel: "Add points",
+    title: "Add points", icon: "&#11088;", accent: "var(--c-fbbf24)", saveLabel: "Add points",
     fields: [{ id: "name", label: "Name (card or account)", placeholder: "for example: Hilton Honors", value: "" }, { id: "program", label: "Rewards program (optional)", placeholder: "for example: Hilton points", value: "" },
       { id: "points", label: "Points", isMoney: true, placeholder: "25000", value: "" }],
     save: (values) => {
@@ -1061,8 +1061,8 @@ document.addEventListener("click", async (event) => {
     if (!item) return;
     // Stopping keeps every past month as it was (spending, bills seen, history); deleting takes the item out of all of them.
     const howToRemove = item.last_month ? "delete" : await askChoice(`Remove ${item.name}?`, [
-      { title: "Stop from next month", detail: "Keeps this month and every past month", value: "stop", wide: true, icon: "&#9193;", tint: "#fbbf24" },
-      { title: "Delete completely", detail: "Takes it out of every month", value: "delete", wide: true, icon: "&#128465;", tint: "#f87171" }], "category-picker");
+      { title: "Stop from next month", detail: "Keeps this month and every past month", value: "stop", wide: true, icon: "&#9193;", tint: "var(--c-fbbf24)" },
+      { title: "Delete completely", detail: "Takes it out of every month", value: "delete", wide: true, icon: "&#128465;", tint: "var(--c-f87171)" }], "category-picker");
     if (!howToRemove) return;
     if (howToRemove === "stop") {
       item.last_month = todayText().slice(0, 7);

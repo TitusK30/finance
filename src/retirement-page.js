@@ -7,7 +7,7 @@
 const RETIRE_DEFAULT_PLAN = { mode: "percent", percent: 6, amount: 50, per: "paycheck", retire_age: 65, retire_in_years: 30, return_percent: 7, goal_share: 80, goal_amount: 1000000 };
 const RETIRE_FREQUENCY_NAMES = { weekly: "weekly", biweekly: "every 2 weeks", semimonthly: "twice a month", monthly: "monthly" };
 const RETIRE_PER_CHOICES = [["paycheck", "a paycheck"], ["week", "a week"], ["month", "a month"]];
-const RETIRE_ACCENT = "#fb923c";
+const RETIRE_ACCENT = "var(--c-fb923c)";
 let retireDraft = null; // the plan numbers you are trying in Play with it, before you keep them
 let retireTriedStocks = null; // the stocks % you are trying there (never saved)
 let retireOpenRow = null; // the one row that is open now

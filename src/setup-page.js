@@ -86,8 +86,8 @@ function payScheduleFields(paycheck) {
   const [firstDay, secondDay] = paycheck.semimonthly_days || [1, 15];
   const isWeekly = (values) => ["weekly", "biweekly"].includes(values.frequency);
   return [
-    { id: "frequency", label: "How often", chips: PAY_FREQUENCIES.map(([value, name]) => [value, name, "#4ade80"]), value: paycheck.frequency || "weekly" },
-    { id: "weekday", label: "Payday", chips: SETUP_WEEKDAYS.map((day) => [day, day.slice(0, 3), "#4ade80"]), columns: 4, value: paycheck.pay_weekday || "Friday", showIf: isWeekly },
+    { id: "frequency", label: "How often", chips: PAY_FREQUENCIES.map(([value, name]) => [value, name, "var(--c-4ade80)"]), value: paycheck.frequency || "weekly" },
+    { id: "weekday", label: "Payday", chips: SETUP_WEEKDAYS.map((day) => [day, day.slice(0, 3), "var(--c-4ade80)"]), columns: 4, value: paycheck.pay_weekday || "Friday", showIf: isWeekly },
     { id: "recentPayday", label: "A recent payday", type: "date", hint: "So the app knows which weeks are paydays.", value: paycheck.biweekly_start_date || "", showIf: (values) => values.frequency === "biweekly" },
     { id: "firstDay", label: "First payday", options: DAY_CHOICES, value: String(firstDay), showIf: (values) => values.frequency === "semimonthly" },
     { id: "secondDay", label: "Second payday", options: DAY_CHOICES, value: String(secondDay), showIf: (values) => values.frequency === "semimonthly" },
@@ -189,7 +189,7 @@ function setupEditorFor(kind, key, settings) {
   const cardChoices = Object.entries(settings.credit_cards).map(([cardKey, card]) => [cardKey, card.display_name]);
   const editors = {
     paycheck: () => ({
-      title: "Your paycheck", icon: "&#128181;", accent: "#4ade80",
+      title: "Your paycheck", icon: "&#128181;", accent: "var(--c-4ade80)",
       fields: [{ id: "takeHome", label: "Take-home per paycheck", isMoney: true, prefix: "$", placeholder: "0.00", hint: "What lands in checking, after taxes and deductions.", value: paycheck.usual_take_home_amount || "" },
         ...payScheduleFields(paycheck),
         { id: "regular", label: "Regular check with no overtime (optional)", isMoney: true, prefix: "$", placeholder: "same as above", value: paycheck.regular_take_home_amount ?? "" },
@@ -205,7 +205,7 @@ function setupEditorFor(kind, key, settings) {
       savedText: () => `Paycheck saved: ${formatMoney(paycheck.usual_take_home_amount)} ${payScheduleText(paycheck)}${splitToSavingsAmount(paycheck) ? ` + ${formatMoney(splitToSavingsAmount(paycheck))} to savings` : ""}.`,
     }),
     hours: (overtime = settings.overtime || {}, rates = takeHomeRatesOf(settings)) => ({
-      title: "Hours and overtime", icon: "&#9201;&#65039;", accent: "#f87171",
+      title: "Hours and overtime", icon: "&#9201;&#65039;", accent: "var(--c-f87171)",
       note: rates.perHour ? `Your take-home hour is ${formatMoney(rates.perHour)}: your regular check divided by your regular hours. An overtime hour brings home ${formatMoney(rates.perOvertimeHour)}.` : "Add your paycheck first; your take-home hour is worked out from it.",
       fields: [{ id: "hours", label: "Regular hours a week", isMoney: true, suffix: "hrs", placeholder: "40", value: overtime.regular_hours_per_week ?? 40 },
         { id: "multiplier", label: "Overtime pays", isMoney: true, suffix: "x", placeholder: "1.5", quick: [["1.5", "1.5x"], ["2", "2x"]], value: overtime.multiplier ?? 1.5 },
@@ -219,7 +219,7 @@ function setupEditorFor(kind, key, settings) {
       savedText: () => { const saved = takeHomeRatesOf(settings); return saved.perHour ? `Saved: ${formatMoney(saved.perHour)} an hour, ${formatMoney(saved.perOvertimeHour)} overtime.` : "Saved."; },
     }),
     otherpay: (other = key === "" ? { name: "", frequency: "biweekly", pay_weekday: "Friday" } : settings.other_paychecks[Number(key)]) => ({
-      title: key === "" ? "Add a paycheck" : other.name, icon: "&#128101;", accent: "#34d399", saveLabel: key === "" ? "Add" : "Save",
+      title: key === "" ? "Add a paycheck" : other.name, icon: "&#128101;", accent: "var(--c-34d399)", saveLabel: key === "" ? "Add" : "Save",
       fields: [{ id: "name", label: "Whose pay, or where from", placeholder: "for example: Second job", value: other.name },
         { id: "takeHome", label: "Lands in checking each time", isMoney: true, prefix: "$", placeholder: "0.00", value: other.usual_take_home_amount || "" }, ...payScheduleFields(other)],
       save: (values) => {
@@ -233,7 +233,7 @@ function setupEditorFor(kind, key, settings) {
       },
     }),
     override: () => ({
-      title: key ? "One-time paycheck" : "Add a one-time paycheck", icon: "&#127873;", accent: "#4ade80", saveLabel: key ? "Save" : "Add",
+      title: key ? "One-time paycheck" : "Add a one-time paycheck", icon: "&#127873;", accent: "var(--c-4ade80)", saveLabel: key ? "Save" : "Add",
       note: "For a bonus or a short check. That payday uses this amount instead of your usual pay.",
       fields: [{ id: "date", label: "Payday", type: "date", value: key }, { id: "amount", label: "Amount that day", isMoney: true, prefix: "$", value: key ? overrides[key] : "" }],
       save: (values) => {
@@ -243,7 +243,7 @@ function setupEditorFor(kind, key, settings) {
       },
     }),
     balances: () => ({
-      title: "Balances", icon: "&#127974;", accent: "#5aa2ff",
+      title: "Balances", icon: "&#127974;", accent: "var(--c-5aa2ff)",
       note: hasRelay() ? "Your bank link fills these in on every refresh. Type them only to correct them until the next refresh." : "Type what is there today. A bank link fills these in for you later.",
       fields: [{ id: "checking", label: "Checking", isMoney: true, prefix: "$", value: settings.starting_balances.checking_balance || "" },
         { id: "savings", label: "Savings (optional)", isMoney: true, prefix: "$", value: settings.starting_balances.savings_balance || "" },
@@ -256,14 +256,14 @@ function setupEditorFor(kind, key, settings) {
       },
     }),
     floor: () => ({
-      title: "Safety floor", icon: "&#128735;&#65039;", accent: "#fbbf24",
+      title: "Safety floor", icon: "&#128735;&#65039;", accent: "var(--c-fbbf24)",
       note: "The app warns you before checking would drop below this.",
       fields: [{ id: "floor", label: "Warn me below", isMoney: true, prefix: "$", quick: [["0", "$0"], ["250", "$250"], ["500", "$500"], ["1000", "$1,000"]], value: settings.minimum_checking_floor ?? 500 }],
       save: (values) => { settings.minimum_checking_floor = values.floor >= 0 ? values.floor : 0; },
       savedText: () => `Floor set to ${formatMoney(settings.minimum_checking_floor)}.`,
     }),
     everyday: () => ({
-      title: "Everyday spending", icon: "&#128722;", accent: "#fb923c",
+      title: "Everyday spending", icon: "&#128722;", accent: "var(--c-fb923c)",
       note: "Groceries, gas, eating out. The forecast takes it out of checking a week at a time, so the low point is realistic. Leave it empty if your cards pay for these.",
       fields: [{ id: "allowance", label: "About this much a month", isMoney: true, prefix: "$", quick: [["300", "$300"], ["600", "$600"], ["1000", "$1,000"], ["1500", "$1,500"]], value: settings.optional_monthly_variable_spending_allowance ?? "" }],
       save: (values) => { settings.optional_monthly_variable_spending_allowance = values.allowance > 0 ? values.allowance : null; },
@@ -271,7 +271,7 @@ function setupEditorFor(kind, key, settings) {
     addcard: () => cardBasicsEditor(settings, null),
     cardbasics: () => cardBasicsEditor(settings, key),
     cardrewards: (reward = (settings.rewards || {})[key] || {}) => ({
-      title: `${settings.credit_cards[key].display_name}: rewards`, icon: "&#11088;", accent: "#a78bfa",
+      title: `${settings.credit_cards[key].display_name}: rewards`, icon: "&#11088;", accent: "var(--c-a78bfa)",
       fields: [{ id: "program", label: "Rewards program", placeholder: "for example: Chase points", value: reward.program && reward.program !== "Points" ? reward.program : "" },
         { id: "points", label: "Points balance (optional)", isMoney: true, value: reward.points_balance ?? "" }],
       save: (values) => {
@@ -280,7 +280,7 @@ function setupEditorFor(kind, key, settings) {
       },
     }),
     goal: (utilization = settings.credit_utilization || {}) => ({
-      title: "Utilization goal", icon: "&#127919;", accent: "#2dd4bf",
+      title: "Utilization goal", icon: "&#127919;", accent: "var(--c-2dd4bf)",
       note: "How much of each limit you want a statement to show. Lower helps a credit score; each card can have its own goal on the Cards tab.",
       fields: [{ id: "percent", label: "Goal", isMoney: true, suffix: "%", quick: [["1", "1%"], ["9", "9%"], ["29", "29%"]], value: utilization.target_percent ?? 9 }],
       save: (values) => {
@@ -289,8 +289,8 @@ function setupEditorFor(kind, key, settings) {
       },
     }),
     cardtarget: (card = settings.credit_cards[key], target = cardTargetFor(settings, key)) => ({
-      title: `Goal for ${card.display_name}`, icon: "&#127919;", accent: "#2dd4bf", saveLabel: "Save goal",
-      fields: [{ id: "kind", label: "Set the goal as", chips: [["percent", "Percent of limit", "#2dd4bf"], ["dollars", "Dollar amount", "#5aa2ff"]], value: target.kind },
+      title: `Goal for ${card.display_name}`, icon: "&#127919;", accent: "var(--c-2dd4bf)", saveLabel: "Save goal",
+      fields: [{ id: "kind", label: "Set the goal as", chips: [["percent", "Percent of limit", "var(--c-2dd4bf)"], ["dollars", "Dollar amount", "var(--c-5aa2ff)"]], value: target.kind },
         { id: "value", label: `Goal (empty uses the main ${settings.credit_utilization.target_percent ?? 9}%)`, isMoney: true, placeholder: "for example 9 or 500", value: target.isOwn ? target.value : "" }],
       save: (values) => {
         settings.credit_utilization = settings.credit_utilization || {};
@@ -305,7 +305,7 @@ function setupEditorFor(kind, key, settings) {
       },
     }),
     cardfacts: (card = settings.credit_cards[key], fee = settings.annual_card_fees.find((entry) => entry.card === key)) => ({
-      title: `${card.display_name}: expiry and fee`, icon: "&#128197;", accent: "#a78bfa",
+      title: `${card.display_name}: expiry and fee`, icon: "&#128197;", accent: "var(--c-a78bfa)",
       fields: [{ id: "expires", label: "Card expires (month)", type: "month", value: settings.card_expirations[key] || "" },
         { id: "fee", label: "Annual fee (empty if none)", isMoney: true, prefix: "$", value: fee ? fee.amount : "" },
         { id: "month", label: "Fee is charged in", options: MONTH_CHOICES, value: fee ? String(fee.month) : "1", showIf: (values) => Number(values.fee) > 0 },
@@ -318,7 +318,7 @@ function setupEditorFor(kind, key, settings) {
       },
     }),
     othercard: (otherCard = settings.other_cards[Number(key)]) => ({
-      title: "Edit card", icon: "&#128179;", accent: "#5aa2ff",
+      title: "Edit card", icon: "&#128179;", accent: "var(--c-5aa2ff)",
       fields: [{ id: "name", label: "Card name", value: otherCard.name }, { id: "expires", label: "Expires (month, optional)", type: "month", value: otherCard.expires || "" }],
       save: (values) => {
         if (!values.name) return "Give the card a name.";
@@ -328,7 +328,7 @@ function setupEditorFor(kind, key, settings) {
       },
     }),
     newothercard: () => ({
-      title: "Add other card", icon: "&#128179;", accent: "#5aa2ff", saveLabel: "Add card",
+      title: "Add other card", icon: "&#128179;", accent: "var(--c-5aa2ff)", saveLabel: "Add card",
       note: "A debit or store card you only want to keep an eye on the expiry of.",
       fields: [{ id: "name", label: "Card name", placeholder: "for example: Debit card" }, { id: "expires", label: "Expires (month, optional)", type: "month", value: "" }],
       save: (values) => {
@@ -337,7 +337,7 @@ function setupEditorFor(kind, key, settings) {
       },
     }),
     benefit: (benefit = settings.card_benefits[Number(key)]) => ({
-      title: "Edit benefit", icon: "&#127873;", accent: "#a78bfa",
+      title: "Edit benefit", icon: "&#127873;", accent: "var(--c-a78bfa)",
       fields: [{ id: "name", label: "Benefit", value: benefit.name }, { id: "card", label: "Card", chips: benefitCardChipsFor(settings), value: benefit.card },
         { id: "total", label: "Total credit", isMoney: true, prefix: "$", value: benefit.total }, { id: "used", label: "Already used", isMoney: true, prefix: "$", value: benefit.used || 0 }],
       save: (values) => {
@@ -347,7 +347,7 @@ function setupEditorFor(kind, key, settings) {
     }),
     addbill: () => addBillEditor(settings, key),
     hsa: (hsa = settings.hsa || {}) => ({
-      title: "Health savings (HSA)", icon: "&#129658;", accent: "#ff6b6b",
+      title: "Health savings (HSA)", icon: "&#129658;", accent: "var(--c-ff6b6b)",
       fields: [{ id: "provider", label: "Provider (optional)", placeholder: "for example: your HSA bank", value: hsa.provider || "" },
         { id: "balance", label: "Balance", isMoney: true, prefix: "$", value: hsa.balance ?? "" },
         { id: "weekly", label: "You put in each week", isMoney: true, prefix: "$", value: hsa.weekly_contribution ?? "" },
@@ -359,19 +359,19 @@ function setupEditorFor(kind, key, settings) {
       },
     }),
     depositwords: () => ({
-      title: "Paycheck words", icon: "&#128176;", accent: "#4ade80",
+      title: "Paycheck words", icon: "&#128176;", accent: "var(--c-4ade80)",
       note: "Paychecks that say payroll or direct deposit are found on their own. Add a word from your deposit (like your employer) if yours is missed.",
       fields: [{ id: "words", label: "Words in your paycheck deposit", placeholder: "separate with commas", value: (paycheck.deposit_text_contains || []).join(", ") }],
       save: (values) => { const words = wordsFromText(values.words); if (words.length) paycheck.deposit_text_contains = words; else delete paycheck.deposit_text_contains; },
     }),
     savingswords: () => ({
-      title: "Savings transfer words", icon: "&#128055;", accent: "#2dd4bf",
+      title: "Savings transfer words", icon: "&#128055;", accent: "var(--c-2dd4bf)",
       note: "Moves to your savings account are not spending. Add the savings bank's name as it shows on checking, and those moves go to the Savings block instead.",
       fields: [{ id: "words", label: "Savings account name on bank charges", placeholder: "separate with commas", value: (settings.transfers_ignore_text || []).join(", ") }],
       save: (values) => { settings.transfers_ignore_text = wordsFromText(values.words); },
     }),
     rule: (rule = key === "" ? { text: "", category: "GROCERIES" } : settings.merchant_rules[Number(key)]) => ({
-      title: key === "" ? "Add a category rule" : "Category rule", icon: "&#127991;&#65039;", accent: "#fb923c", saveLabel: key === "" ? "Add rule" : "Save",
+      title: key === "" ? "Add a category rule" : "Category rule", icon: "&#127991;&#65039;", accent: "var(--c-fb923c)", saveLabel: key === "" ? "Add rule" : "Save",
       note: key === "" ? "When a charge contains this word, it goes in the category you pick. Your rules win over the built-in ones, past charges too." : "",
       fields: [{ id: "text", label: "Charge contains", placeholder: "a store or word", value: rule.text },
         { id: "category", label: "Count it as", options: [...Object.entries(CATEGORY_NAMES), ...(CATEGORY_NAMES[rule.category] ? [] : [[rule.category, rule.category]])], value: rule.category }],
@@ -390,12 +390,12 @@ function setupEditorFor(kind, key, settings) {
 function cardBasicsEditor(settings, cardKey) {
   const existing = cardKey ? settings.credit_cards[cardKey] : null;
   return {
-    title: existing ? existing.display_name : "Add a credit card", icon: "&#128179;", accent: "#a78bfa", saveLabel: existing ? "Save" : "Add card",
+    title: existing ? existing.display_name : "Add a credit card", icon: "&#128179;", accent: "var(--c-a78bfa)", saveLabel: existing ? "Save" : "Add card",
     fields: [{ id: "name", label: "Card name", placeholder: "for example: Visa Rewards", value: existing ? existing.display_name : "" },
       { id: "limit", label: "Credit limit", isMoney: true, prefix: "$", value: existing ? existing.credit_limit : "" },
       { id: "closeDay", label: "Statement closes on day", options: DAY_CHOICES, value: existing ? String(existing.statement_close_day) : "1" },
       { id: "dueDay", label: "Payment due on day", options: DAY_CHOICES, value: existing ? String(existing.payment_due_day) : "25" },
-      { id: "dueWhen", label: "The due date is in", chips: [["next", "The next month", "#a78bfa"], ["same", "The same month", "#5aa2ff"]], value: !existing || existing.payment_due_in_following_month ? "next" : "same" },
+      { id: "dueWhen", label: "The due date is in", chips: [["next", "The next month", "var(--c-a78bfa)"], ["same", "The same month", "var(--c-5aa2ff)"]], value: !existing || existing.payment_due_in_following_month ? "next" : "same" },
       { id: "closed", label: "Owed on the last statement (optional)", isMoney: true, prefix: "$", hint: hasRelay() ? "Your bank link fills this in." : "A bank link fills this in later.", value: closedAmountOf(existing) },
       { id: "open", label: "Spent since it closed (optional)", isMoney: true, prefix: "$", value: openAmountOf(existing) }],
     save: (values) => {
@@ -422,12 +422,12 @@ function addBillEditor(settings, payerKey) {
   const cardKeys = Object.keys(settings.credit_cards);
   const firstPayer = payerKey === "card" ? cardKeys[0] || "checking" : payerKey && (payerKey === "checking" || settings.credit_cards[payerKey]) ? payerKey : "checking";
   return {
-    title: firstPayer === "checking" ? "Add a bill" : "Add a subscription", icon: firstPayer === "checking" ? "&#129534;" : "&#128257;", accent: firstPayer === "checking" ? "#fbbf24" : "#2dd4bf", saveLabel: "Add",
+    title: firstPayer === "checking" ? "Add a bill" : "Add a subscription", icon: firstPayer === "checking" ? "&#129534;" : "&#128257;", accent: firstPayer === "checking" ? "var(--c-fbbf24)" : "var(--c-2dd4bf)", saveLabel: "Add",
     fields: [{ id: "name", label: "Name", placeholder: firstPayer === "checking" ? "for example: Rent" : "for example: Streaming", value: "" },
       { id: "amount", label: "Amount", isMoney: true, prefix: "$", value: "" },
       { id: "day", label: "Day of the month", options: DAY_CHOICES, value: "1" },
       { id: "payer", label: "Paid from", chips: ["checking", ...cardKeys].map((key) => [key, payerName(settings, key), payerColor(settings, key)]), value: firstPayer },
-      { id: "varies", label: "The amount", chips: [["same", "Stays the same", "#4ade80"], ["varies", "Changes monthly", "#fbbf24"]], value: "same", showIf: (values) => values.payer === "checking" },
+      { id: "varies", label: "The amount", chips: [["same", "Stays the same", "var(--c-4ade80)"], ["varies", "Changes monthly", "var(--c-fbbf24)"]], value: "same", showIf: (values) => values.payer === "checking" },
       { id: "words", label: "Shows on the bank as (optional)", placeholder: "if different from the name", hint: "Helps the app spot the charge. Separate words with commas.", value: "" }],
     save: (values) => {
       if (!values.name) return "Give it a name.";
@@ -912,7 +912,7 @@ function showAutoSetupSummary(found) {
   if (found.paycheck) {
     const splits = found.paycheck.split_deposits || [];
     const total = paycheckTotalTakeHome(found.paycheck);
-    groups.push(group("&#128181;", "#4ade80", "Pay", `${formatMoney(total)} ${payScheduleText(found.paycheck)}`,
+    groups.push(group("&#128181;", "var(--c-4ade80)", "Pay", `${formatMoney(total)} ${payScheduleText(found.paycheck)}`,
       `<div class="auto-item"><span>From ${escapeHtml(found.payerName || "your employer")}</span></div>`
       + (splits.length ? `<div class="auto-item"><span>To checking</span><b>${formatMoney(found.paycheck.usual_take_home_amount)}</b></div>` + splits.map((split) => `<div class="auto-item"><span>Straight to ${escapeHtml(split.account_name || "savings")}${split.account_mask ? ` (${escapeHtml(split.account_mask)})` : ""}</span><b>${formatMoney(split.amount)}</b></div>`).join("") : "")
       + (found.paycheck.regular_take_home_amount ? `<div class="auto-item"><span>Regular check, no overtime</span><b>${formatMoney(found.paycheck.regular_take_home_amount)}</b></div>` : "")
@@ -920,15 +920,15 @@ function showAutoSetupSummary(found) {
   }
   const cardLines = (found.cards || []).map((name) => `<div class="auto-item"><span>${escapeHtml(name)}</span></div>`).join("")
     + (found.annualFees || []).map((fee) => `<div class="auto-item"><span>${escapeHtml(fee.cardName)} annual fee</span><em>${fee.month}/${fee.day}</em><b>${formatMoney(fee.amount)}</b></div>`).join("");
-  if (cardLines) groups.push(group("&#128179;", "#a78bfa", "Cards", (found.cards || []).length ? plural(found.cards.length, "card") : plural(found.annualFees.length, "annual fee"), cardLines));
-  if (found.expenses.length) groups.push(group("&#127968;", "#fb923c", "Expenses", `${plural(found.expenses.length, "expense")} · ${monthlyTotal(found.expenses)}`, listHtml(found.expenses)));
-  if (found.subscriptions.length) groups.push(group("&#128257;", "#2dd4bf", "Subscriptions", `${plural(found.subscriptions.length, "subscription")} · ${monthlyTotal(found.subscriptions)}`, listHtml(found.subscriptions)));
-  if ((found.bills || []).length) groups.push(group("&#129534;", "#fbbf24", "Bills from checking", plural(found.bills.length, "bill"), listHtml(found.bills)));
-  if (found.savingsWords.length) groups.push(group("&#128055;", "#f472b6", "Savings transfers", "Not counted as spending", `<div class="auto-item"><span>Lines with: ${escapeHtml(found.savingsWords.join(", "))}</span></div>`));
+  if (cardLines) groups.push(group("&#128179;", "var(--c-a78bfa)", "Cards", (found.cards || []).length ? plural(found.cards.length, "card") : plural(found.annualFees.length, "annual fee"), cardLines));
+  if (found.expenses.length) groups.push(group("&#127968;", "var(--c-fb923c)", "Expenses", `${plural(found.expenses.length, "expense")} · ${monthlyTotal(found.expenses)}`, listHtml(found.expenses)));
+  if (found.subscriptions.length) groups.push(group("&#128257;", "var(--c-2dd4bf)", "Subscriptions", `${plural(found.subscriptions.length, "subscription")} · ${monthlyTotal(found.subscriptions)}`, listHtml(found.subscriptions)));
+  if ((found.bills || []).length) groups.push(group("&#129534;", "var(--c-fbbf24)", "Bills from checking", plural(found.bills.length, "bill"), listHtml(found.bills)));
+  if (found.savingsWords.length) groups.push(group("&#128055;", "var(--c-f472b6)", "Savings transfers", "Not counted as spending", `<div class="auto-item"><span>Lines with: ${escapeHtml(found.savingsWords.join(", "))}</span></div>`));
   if (!groups.length) { showToast("Your bank history had nothing new to add."); return; }
   const cover = document.createElement("div");
   cover.className = "date-cover category-picker auto-sheet";
-  cover.innerHTML = `<div class="date-box"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:#facc15">&#10024;</span><span>Set up from your bank</span></div>
+  cover.innerHTML = `<div class="date-box"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:var(--c-facc15)">&#10024;</span><span>Set up from your bank</span></div>
     <div class="auto-lead">Read from your last few months. Tap a line to see it; hold anything later to change it.</div>
     <div class="auto-groups">${groups.join("")}</div>
     <div class="choice-list filter-actions">${reviewItemsOf(setupSettings()).length ? `<button class="choice-button is-wide" data-auto-review><b>Check ${reviewItemsOf(setupSettings()).length} I was unsure about</b></button>` : ""}<button class="choice-button is-wide" data-auto-done><b>Looks good</b></button></div>
@@ -962,7 +962,7 @@ function openReviewSheet() {
   const cover = document.createElement("div");
   cover.className = "date-cover category-picker auto-sheet";
   const cardHtml = (item) => `<div class="review-card" data-review-id="${escapeHtml(item.id)}"><span class="review-icon">${item.icon}</span><div class="review-text"><b>${escapeHtml(item.title)}</b><em>${escapeHtml(item.detail)}</em></div><div class="review-choices">${item.choices.map((choice, position) => `<button class="review-choice${position === 0 ? " is-main" : ""}" data-review-choice="${choice.key}">${escapeHtml(choice.label)}</button>`).join("")}</div></div>`;
-  cover.innerHTML = `<div class="date-box"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:#facc15">&#10067;</span><span>Is this right?</span></div>
+  cover.innerHTML = `<div class="date-box"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:var(--c-facc15)">&#10067;</span><span>Is this right?</span></div>
     <div class="auto-lead">The bank was not sure about these. One tap each. Not financial advice.</div>
     <div class="review-list">${items.map(cardHtml).join("")}</div>
     <div class="choice-list filter-actions"><button class="choice-button is-wide" data-review-done><b>Done</b></button></div></div>`;

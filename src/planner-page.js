@@ -78,7 +78,7 @@ function openPlannerToolSheet(tool, settings) {
 
 // ---- Price in work hours ----
 const workHoursTool = {
-  key: "workhours", name: "Price in work hours", icon: "&#9203;", color: "#fbbf24",
+  key: "workhours", name: "Price in work hours", icon: "&#9203;", color: "var(--c-fbbf24)",
   blurb: "See what a price costs in your time, from your take-home pay.",
   teaser: (settings) => `$100 = <b>${workCost(100, plannerPayRates(settings)).hours ?? "?"} hrs</b> of work`,
   startState: () => ({ amount: 100 }),
@@ -94,7 +94,7 @@ const workHoursTool = {
 
 // ---- Plan saving for it: opened from a wish on the Wishlist (budget-page.js), not a row of its own ----
 const saveUpTool = {
-  name: "Plan saving for it", icon: "&#127919;", color: "#2dd4bf",
+  name: "Plan saving for it", icon: "&#127919;", color: "var(--c-2dd4bf)",
   blurb: "Plan a purchase from your paychecks instead of savings.",
   controls: (settings, state) => `${plannerTextBox("name", "What is it?", state.name, "for example: Couch")}
     <div class="tool-two">${plannerMoneyBox("cost", "Price", state.cost)}${plannerMoneyBox("saved", "Already saved", state.saved)}</div>
@@ -128,7 +128,7 @@ function goalsLeft(settings) {
 
 // ---- Cut subscriptions ----
 const cutSubscriptionsTool = {
-  key: "cutsubs", name: "Cut subscriptions", icon: "&#9986;&#65039;", color: "#f87171",
+  key: "cutsubs", name: "Cut subscriptions", icon: "&#9986;&#65039;", color: "var(--c-f87171)",
   blurb: "Tap the ones you could cancel and see what it frees up.",
   teaser: (settings) => `<b>${plannerDollars(totalsForItems(monthlyItemsForTab(settings, "subscriptions")).monthlyTotal)}</b> a month in subscriptions`,
   startState: () => ({ picked: [] }),
@@ -198,7 +198,7 @@ function bestCardDetailHtml(settings, row) {
 }
 
 const bestCardTool = {
-  key: "bestcard", name: "Best card for each bill", icon: "&#127919;", color: "#4ade80",
+  key: "bestcard", name: "Best card for each bill", icon: "&#127919;", color: "var(--c-4ade80)",
   blurb: "Each bill on the card that pays the most back for it. Tap a bill to see every card.",
   teaser: (settings) => {
     const plan = bestCardPlanOf(settings);
@@ -266,7 +266,7 @@ const bestCardTool = {
 
 // ---- Time off and a trip (opened from the PTO tab) ----
 const timeOffTool = {
-  key: "timeoff", name: "Time off + trip", icon: "&#127958;&#65039;", color: "#38bdf8",
+  key: "timeoff", name: "Time off + trip", icon: "&#127958;&#65039;", color: "var(--c-38bdf8)",
   blurb: "Pick the days, the time-off bucket and the trip cost. See hours left and how to pay for it.",
   teaser: (settings) => {
     const bucket = ptoBucketsOf(settings.pto)[0];

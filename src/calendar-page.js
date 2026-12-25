@@ -6,9 +6,9 @@ let calendarMonthShown = null; // "YYYY-MM"; null = this month
 let calendarDaySelected = null; // "YYYY-MM-DD"; null = today
 
 const CALENDAR_KINDS = {
-  pay: { label: "Payday", color: "#34d399", icon: "&#128176;" },
-  bill: { label: "Bills", color: "#e6b85c", icon: "&#129534;" },
-  card: { label: "Card", color: "#a78bfa", icon: "&#128179;" },
+  pay: { label: "Payday", color: "var(--c-34d399)", icon: "&#128176;" },
+  bill: { label: "Bills", color: "var(--c-e6b85c)", icon: "&#129534;" },
+  card: { label: "Card", color: "var(--c-a78bfa)", icon: "&#128179;" },
 };
 
 function calendarMonthOnScreen() {

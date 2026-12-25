@@ -1,7 +1,7 @@
 // Spending extras, round 2: double charges, final amounts that changed, charges with no category, money people pay you back,
 // a page per store, saved filters and picking many charges at once. The math lives in spending.js (pure, tested).
 
-const OWED_DEFAULT_COLOR = "#34d399";
+const OWED_DEFAULT_COLOR = "var(--c-34d399)";
 
 function saveChargeFlags(settings, flags) {
   settings.charge_flags = flags;
@@ -69,7 +69,7 @@ async function sortUncategorized() {
     if (!remaining.length) break;
     const charge = remaining[0];
     const choices = spendingCategoryChoices(settings).filter((category) => category !== "OTHER")
-      .map((category) => ({ title: categoryDisplayName(category), detail: "", value: category, color: CATEGORY_COLORS[category] || "#9ca3af" }));
+      .map((category) => ({ title: categoryDisplayName(category), detail: "", value: category, color: CATEGORY_COLORS[category] || "var(--c-9ca3af)" }));
     choices.push({ title: "Skip this one", detail: "Leave it in Other", value: "__skip__", wide: true });
     const picked = await askChoice(`${remaining.length} left · ${merchantName(charge)} · ${formatMoney(charge.amount)} · ${shortMonthDay(charge.date)}`, choices, "category-picker", { label: "Stop", value: "__stop__" });
     if (!picked || picked === "__stop__") break;
@@ -245,7 +245,7 @@ document.addEventListener("touchend", () => clearTimeout(savedFilterTimer), { pa
 document.addEventListener("touchmove", () => clearTimeout(savedFilterTimer), { passive: true });
 
 function saveCurrentFilter() {
-  openSetupItemSheet({ title: "Save this filter", icon: "&#11088;", accent: "#5aa2ff", note: "It shows as a chip under the search box.",
+  openSetupItemSheet({ title: "Save this filter", icon: "&#11088;", accent: "var(--c-5aa2ff)", note: "It shows as a chip under the search box.",
     fields: [{ id: "name", label: "Name", placeholder: "Eating out over $30", value: "" }],
     save: (values) => {
       const name = String(values.name || "").trim();

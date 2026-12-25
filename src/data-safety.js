@@ -137,7 +137,8 @@ const SETTINGS_REGISTRY = {
   retirement: "Balance, birthday, salary, match, stock and plan",
   hsa: "HSA balance, contributions and listed items",
   transfer_advice_days: "How far the savings advice looks ahead",
-  theme: "Theme",
+  theme: "Theme: dark or light, style, which theme and your changes to it",
+  my_themes: "Themes you saved under your own names",
   menu_order: "Menu order",
   menu_labels: "Menu names",
   hidden_tabs: "Hidden tabs",
@@ -388,7 +389,7 @@ function readTypedAmount(text, fieldName, allowNegative = false) {
 // ---- Household sync (two phones, one relay) ----
 // Each top-level setting is a "section" with a time stamp; when both phones changed the same section, the newer one wins.
 // How the app looks (theme, menu, page layouts, alerts) stays on each phone.
-const SYNC_LOCAL_ONLY = ["settings_version", "theme", "menu_order", "menu_labels", "hidden_tabs", "page_layouts", "home_layout", "spending_layout", "planner_layout", "notifications"];
+const SYNC_LOCAL_ONLY = ["settings_version", "theme", "my_themes", "menu_order", "menu_labels", "hidden_tabs", "page_layouts", "home_layout", "spending_layout", "planner_layout", "notifications"];
 
 function syncedSections(settings) {
   return Object.keys(settings || {}).filter((key) => !SYNC_LOCAL_ONLY.includes(key));

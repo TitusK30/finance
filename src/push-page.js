@@ -10,10 +10,10 @@ const PUSH_UPDATE_DELAY_MS = 3000;
 const PUSH_TIMER_LATE_MS = 20 * 60000;
 const PUSH_DEFAULTS = { transactions: true, lowchecking: true, carddue: true, billdue: true, include_transfers: false, hide_amounts: false, reminder_minute: 540, quiet_on: false, quiet_from: 1320, quiet_to: 420 };
 const PUSH_KINDS = {
-  transactions: { name: "New transaction", icon: "&#128184;", color: "#5aa2ff", detail: (preferences) => (preferences.include_transfers ? "Every charge and transfer" : "Charges and money in, not your own transfers") },
-  lowchecking: { name: "Checking below your floor", icon: "&#9888;&#65039;", color: "#ff6b6b", detail: () => "When the next 7 days look tight" },
-  carddue: { name: "Card payment due", icon: "&#128179;", color: "#a78bfa", detail: (preferences) => `The day before, ${clockText(preferences.reminder_minute)}` },
-  billdue: { name: "Bill from checking due", icon: "&#129534;", color: "#fbbf24", detail: (preferences) => `The day before, ${clockText(preferences.reminder_minute)}` },
+  transactions: { name: "New transaction", icon: "&#128184;", color: "var(--c-5aa2ff)", detail: (preferences) => (preferences.include_transfers ? "Every charge and transfer" : "Charges and money in, not your own transfers") },
+  lowchecking: { name: "Checking below your floor", icon: "&#9888;&#65039;", color: "var(--c-ff6b6b)", detail: () => "When the next 7 days look tight" },
+  carddue: { name: "Card payment due", icon: "&#128179;", color: "var(--c-a78bfa)", detail: (preferences) => `The day before, ${clockText(preferences.reminder_minute)}` },
+  billdue: { name: "Bill from checking due", icon: "&#129534;", color: "var(--c-fbbf24)", detail: (preferences) => `The day before, ${clockText(preferences.reminder_minute)}` },
 };
 let pushProblem = ""; // the last thing that went wrong, shown in the sheet until something works
 let pushTimerLastRanMs; // when the relay's timer last ran (null = never), once the relay has said so
@@ -170,16 +170,16 @@ function openPushSettings() {
     const hint = pushHintText(device);
     const box = cover.querySelector(".date-box");
     const scrolled = box ? box.scrollTop : 0;
-    cover.innerHTML = `<div class="date-box" style="--sheet-accent:#5aa2ff"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:#5aa2ff">&#128242;</span><span>Phone notifications</span></div>
+    cover.innerHTML = `<div class="date-box" style="--sheet-accent:var(--c-5aa2ff)"><div class="date-question sheet-title"><span class="sheet-badge" style="--badge-color:var(--c-5aa2ff)">&#128242;</span><span>Phone notifications</span></div>
       ${hint ? `<div class="push-hint" role="status">${escapeHtml(hint)}</div>` : ""}
-      <div class="customize-list">${switchRow("master", Boolean(device.is_on), "&#128276;", "#4ade80", "Notify this phone", isWorking ? "One moment..." : device.is_on ? "On, even when the app is closed" : "Off. Only this phone changes")}</div>
+      <div class="customize-list">${switchRow("master", Boolean(device.is_on), "&#128276;", "var(--c-4ade80)", "Notify this phone", isWorking ? "One moment..." : device.is_on ? "On, even when the app is closed" : "Off. Only this phone changes")}</div>
       <div class="${device.is_on ? "" : "is-off"}"${device.is_on ? "" : " inert"}>
         <div class="customize-list">${Object.entries(PUSH_KINDS).map(([kind, info]) => switchRow(kind, preferences[kind], info.icon, info.color, info.name, info.detail(preferences))).join("")}</div>
         <details class="push-more"${moreIsOpen ? " open" : ""}><summary>More choices</summary><div class="customize-list">
-          ${openRow("time", "&#9200;", "#fb923c", "Reminder time", clockText(preferences.reminder_minute))}
-          ${openRow("quiet", "&#127769;", "#a78bfa", "Quiet hours", preferences.quiet_on ? `${clockText(preferences.quiet_from)} to ${clockText(preferences.quiet_to)}` : "Off")}
-          ${switchRow("hide_amounts", preferences.hide_amounts, "&#128584;", "#2dd4bf", "Hide amounts", "Names only on the lock screen")}
-          ${switchRow("include_transfers", preferences.include_transfers, "&#128257;", "#5aa2ff", "Include transfers", "Card payments and savings moves too")}
+          ${openRow("time", "&#9200;", "var(--c-fb923c)", "Reminder time", clockText(preferences.reminder_minute))}
+          ${openRow("quiet", "&#127769;", "var(--c-a78bfa)", "Quiet hours", preferences.quiet_on ? `${clockText(preferences.quiet_from)} to ${clockText(preferences.quiet_to)}` : "Off")}
+          ${switchRow("hide_amounts", preferences.hide_amounts, "&#128584;", "var(--c-2dd4bf)", "Hide amounts", "Names only on the lock screen")}
+          ${switchRow("include_transfers", preferences.include_transfers, "&#128257;", "var(--c-5aa2ff)", "Include transfers", "Card payments and savings moves too")}
         </div></details>
         <div class="choice-list filter-actions"><button class="choice-button is-wide" data-push-test${isWorking ? " disabled" : ""}><b>Send a test notification</b></button></div>
         <div class="small notify-note">Due dates and the floor warning are based on the last time you opened the app, up to two weeks back. New charges come from your bank, often hours later.</div>
@@ -204,13 +204,13 @@ function openPushSettings() {
     const { preferences } = loadPushDevice();
     const isQuiet = kind === "quiet";
     const fields = isQuiet
-      ? [{ id: "on", label: "Quiet hours", value: preferences.quiet_on ? "yes" : "no", chips: [["yes", "On", "#4ade80"], ["no", "Off", "#94a3b8"]] },
+      ? [{ id: "on", label: "Quiet hours", value: preferences.quiet_on ? "yes" : "no", chips: [["yes", "On", "var(--c-4ade80)"], ["no", "Off", "var(--c-94a3b8)"]] },
         { id: "from", label: "From", type: "time", value: timeBoxText(preferences.quiet_from), showIf: (values) => values.on === "yes" },
         { id: "to", label: "Until", type: "time", value: timeBoxText(preferences.quiet_to), showIf: (values) => values.on === "yes", hint: "What comes in meanwhile waits and arrives together afterwards." }]
       : [{ id: "time", label: "Time of day", type: "time", value: timeBoxText(preferences.reminder_minute), hint: "For due tomorrow reminders and the floor warning." }];
     let change = {};
     openSetupItemSheet({
-      title: isQuiet ? "Quiet hours" : "Reminder time", icon: isQuiet ? "&#127769;" : "&#9200;", accent: isQuiet ? "#a78bfa" : "#fb923c", fields,
+      title: isQuiet ? "Quiet hours" : "Reminder time", icon: isQuiet ? "&#127769;" : "&#9200;", accent: isQuiet ? "var(--c-a78bfa)" : "var(--c-fb923c)", fields,
       save: (values) => {
         if (isQuiet) change = values.on === "yes" ? { quiet_on: true, quiet_from: minutesFromTimeBox(values.from), quiet_to: minutesFromTimeBox(values.to) } : { quiet_on: false };
         else change = { reminder_minute: minutesFromTimeBox(values.time) };

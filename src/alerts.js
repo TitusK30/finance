@@ -4,15 +4,15 @@
 
 // Every kind of alert, with its switch on by default and the one number you can change (if it has one).
 const ALERT_KINDS = {
-  lowchecking: { name: "Checking dips below your floor", icon: "&#9888;&#65039;", color: "#ff6b6b", page: "home", detail: () => "When the forecast goes under your minimum in the next 40 days" },
-  billmissed: { name: "Bill not seen yet", icon: "&#10067;", color: "#ff6b6b", page: "bills", detail: () => "A bill or subscription a few days past its day with no charge from the bank" },
-  billdue: { name: "Bill coming up", icon: "&#129534;", color: "#fbbf24", page: "bills", setting: { key: "days", label: "Days before", fallback: 1 }, detail: (value) => `${value} day${value === 1 ? "" : "s"} before a bill or subscription is due` },
-  cardclose: { name: "Card statement closing over your goal", icon: "&#128179;", color: "#a78bfa", page: "cards", setting: { key: "days", label: "Days before it closes", fallback: 3 }, detail: (value) => `${value} day${value === 1 ? "" : "s"} before close, when the statement would be over your goal` },
-  budget: { name: "Budget almost used", icon: "&#127919;", color: "#fbbf24", page: "spending", setting: { key: "percent", label: "Percent of the budget", fallback: 85 }, detail: (value) => `At ${value}% of a budget, and again when it goes over` },
-  bigcharge: { name: "Big charge", icon: "&#128184;", color: "#5aa2ff", page: "spending", setting: { key: "amount", label: "Charges of at least ($)", fallback: 200, isMoney: true }, detail: (value) => `Any charge of $${value} or more in the last 3 days` },
-  pricechange: { name: "Bill price changed", icon: "&#128200;", color: "#fb923c", page: "bills", detail: () => "A bill or subscription charged a new amount twice in a row" },
-  loanmissed: { name: "Loan payment not found", icon: "&#127974;", color: "#ff6b6b", page: "car", detail: () => "A loan payment the bank does not show (loans with bank text set)" },
-  payday: { name: "Payday", icon: "&#128176;", color: "#4ade80", page: "home", detail: () => "On each payday" },
+  lowchecking: { name: "Checking dips below your floor", icon: "&#9888;&#65039;", color: "var(--c-ff6b6b)", page: "home", detail: () => "When the forecast goes under your minimum in the next 40 days" },
+  billmissed: { name: "Bill not seen yet", icon: "&#10067;", color: "var(--c-ff6b6b)", page: "bills", detail: () => "A bill or subscription a few days past its day with no charge from the bank" },
+  billdue: { name: "Bill coming up", icon: "&#129534;", color: "var(--c-fbbf24)", page: "bills", setting: { key: "days", label: "Days before", fallback: 1 }, detail: (value) => `${value} day${value === 1 ? "" : "s"} before a bill or subscription is due` },
+  cardclose: { name: "Card statement closing over your goal", icon: "&#128179;", color: "var(--c-a78bfa)", page: "cards", setting: { key: "days", label: "Days before it closes", fallback: 3 }, detail: (value) => `${value} day${value === 1 ? "" : "s"} before close, when the statement would be over your goal` },
+  budget: { name: "Budget almost used", icon: "&#127919;", color: "var(--c-fbbf24)", page: "spending", setting: { key: "percent", label: "Percent of the budget", fallback: 85 }, detail: (value) => `At ${value}% of a budget, and again when it goes over` },
+  bigcharge: { name: "Big charge", icon: "&#128184;", color: "var(--c-5aa2ff)", page: "spending", setting: { key: "amount", label: "Charges of at least ($)", fallback: 200, isMoney: true }, detail: (value) => `Any charge of $${value} or more in the last 3 days` },
+  pricechange: { name: "Bill price changed", icon: "&#128200;", color: "var(--c-fb923c)", page: "bills", detail: () => "A bill or subscription charged a new amount twice in a row" },
+  loanmissed: { name: "Loan payment not found", icon: "&#127974;", color: "var(--c-ff6b6b)", page: "car", detail: () => "A loan payment the bank does not show (loans with bank text set)" },
+  payday: { name: "Payday", icon: "&#128176;", color: "var(--c-4ade80)", page: "home", detail: () => "On each payday" },
 };
 
 // Your choices, filled in with the defaults for anything not set yet.

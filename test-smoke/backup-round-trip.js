@@ -76,7 +76,7 @@ async function runEveryStep(browser, appAddress, today, problems) {
     showPage("setup");
     for (const part of Object.keys(SETUP_PARTS)) { showSetupPart(part); shown["set up " + part] = document.getElementById("page-setup").textContent.replace(/\s+/g, " "); }
     const breakdown = monthlyBreakdown(Object.values(store.transactions), month);
-    return { ...shown, menu: document.getElementById("side-menu").textContent, theme: { ...document.documentElement.dataset }, spending: JSON.stringify(breakdown), paybacks: JSON.stringify(paybackEntries(settings, store)),
+    return { ...shown, menu: document.getElementById("side-menu").textContent, theme: { ...document.documentElement.dataset, tokens: document.documentElement.getAttribute("style") }, spending: JSON.stringify(breakdown), paybacks: JSON.stringify(paybackEntries(settings, store)),
       budgets: JSON.stringify(budgetsForMonth(settings, month)), goals: JSON.stringify(goalTotalsOf(settings, goalsForScreen(settings))), retirement: JSON.stringify(retirementPicture(settings)), forecast: JSON.stringify(buildForecast(settings, 60)) };
   });
   const expectSameScreens = (before, after) => { for (const [name, value] of Object.entries(before)) { const now = JSON.stringify(after[name]), then = JSON.stringify(value); if (now !== then) { let at = 0; while (now[at] === then[at]) at++; report(`${name} is different: "${then.slice(Math.max(0, at - 40), at + 60)}" became "${now.slice(Math.max(0, at - 40), at + 60)}"`); } } };

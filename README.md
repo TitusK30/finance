@@ -412,7 +412,9 @@ src/gestures.js          swipe to delete, hold to edit, how pop-ups rise, sink a
 src/settings-nav.js      Settings home, the pages behind its buttons, their icons, Back and the page slide
 src/retirement.js        retirement math (pure)
 src/retirement-page.js   the Retirement tab
-src/themes.js            Dark / Light / Match my phone and Playful / Classic
+src/theme-tokens.js      Every theme and color, and the math between them (docs/THEMES.md)
+src/theme-icons.js       The line icons that replace emojis in formal themes
+src/themes.js            Puts the saved theme on the screen, and the Theme sheet
 src/menu-and-pages.js    hold to edit the side menu, Customize at the bottom of every page
 src/alerts.js            which alerts to show (pure)
 src/alerts-page.js       the bell, its inbox and the Notification Center

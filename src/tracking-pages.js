@@ -31,7 +31,7 @@ function historyRows(entries, valueKey, listName, isMoney, labelFor) {
 function showCreditScoreTile(settings) {
   const scores = settings.credit_scores;
   const latest = [...scores].sort((a, b) => (a.date < b.date ? -1 : 1)).pop();
-  const bandOf = (score) => score >= 800 ? ["Excellent", "var(--good)"] : score >= 740 ? ["Very good", "var(--good)"] : score >= 670 ? ["Good", "var(--warning)"] : score >= 580 ? ["Fair", "#fb923c"] : ["Poor", "var(--bad)"];
+  const bandOf = (score) => score >= 800 ? ["Excellent", "var(--good)"] : score >= 740 ? ["Very good", "var(--good)"] : score >= 670 ? ["Good", "var(--warning)"] : score >= 580 ? ["Fair", "var(--c-fb923c)"] : ["Poor", "var(--bad)"];
   const lastLogOfMonth = {};
   for (const entry of [...scores].sort((a, b) => (a.date < b.date ? -1 : 1))) lastLogOfMonth[entry.date.slice(0, 7)] = entry;
   const months = Object.keys(lastLogOfMonth).sort().reverse();
@@ -84,7 +84,7 @@ function openScoreSheet() {
   }
   const latestSource = latest && latest.source ? sources.find((source) => sameSourceName(source, latest.source)) : "FICO";
   openSetupItemSheet({
-    title: "Credit score", icon: "&#128200;", accent: "#4ade80", saveLabel: "Save score",
+    title: "Credit score", icon: "&#128200;", accent: "var(--c-4ade80)", saveLabel: "Save score",
     fields: [{ id: "score", label: "Score (300 to 850)", isMoney: true, placeholder: "760", value: latest ? latest.score : "" },
       { id: "source", label: "From", chips: sources.map((source) => [source, source, "var(--good)"]), value: latestSource },
       { id: "otherSource", label: "Or type another (optional)", placeholder: "for example: Discover", value: "" },
@@ -176,10 +176,10 @@ function editTrackedItem(holdKey) {
   const editors = {
     // Home's savings transfer advice: the checking floor and how many days ahead it looks.
     transfer: () => ({
-      title: "Savings transfer advice", icon: "&#128737;&#65039;", accent: "#4ade80", saveLabel: "Save",
+      title: "Savings transfer advice", icon: "&#128737;&#65039;", accent: "var(--c-4ade80)", saveLabel: "Save",
       fields: [
         { id: "floor", label: "Keep checking above ($)", isMoney: true, value: settings.minimum_checking_floor ?? 0 },
-        { id: "days", label: "Look ahead", value: settings.transfer_advice_days === "open" ? "open" : String(transferAdviceDays(settings)), chips: [["30", "30 days", "#5aa2ff"], ["45", "45 days", "#5aa2ff"], ["60", "60 days", "#5aa2ff"], ["90", "90 days", "#5aa2ff"], ["120", "120 days", "#5aa2ff"], ["open", "Next open statement", "#4ade80"]] },
+        { id: "days", label: "Look ahead", value: settings.transfer_advice_days === "open" ? "open" : String(transferAdviceDays(settings)), chips: [["30", "30 days", "var(--c-5aa2ff)"], ["45", "45 days", "var(--c-5aa2ff)"], ["60", "60 days", "var(--c-5aa2ff)"], ["90", "90 days", "var(--c-5aa2ff)"], ["120", "120 days", "var(--c-5aa2ff)"], ["open", "Next open statement", "var(--c-4ade80)"]] },
       ],
       save: (values) => {
         if (!(values.floor >= 0)) return "Type an amount of 0 or more.";
@@ -201,7 +201,7 @@ function editTrackedItem(holdKey) {
       const card = settings.credit_cards[cardKey];
       const reward = settings.rewards[cardKey] || {};
       return {
-        title: "Edit points", icon: "&#11088;", accent: "#fbbf24",
+        title: "Edit points", icon: "&#11088;", accent: "var(--c-fbbf24)",
         fields: [{ id: "name", label: "Card name", value: card.display_name }, { id: "program", label: "Rewards program", value: reward.program || "" },
           { id: "points", label: "Points", isMoney: true, value: reward.points_balance ?? "" }],
         save: (values) => {
@@ -212,7 +212,7 @@ function editTrackedItem(holdKey) {
       };
     },
     otherpoints: (entry = settings.other_points[position]) => ({
-      title: "Edit points", icon: "&#11088;", accent: "#fbbf24",
+      title: "Edit points", icon: "&#11088;", accent: "var(--c-fbbf24)",
       fields: [{ id: "name", label: "Name (card or account)", value: entry.name }, { id: "program", label: "Rewards program", value: entry.program || "" },
         { id: "points", label: "Points", isMoney: true, value: entry.points_balance ?? "" }],
       save: (values) => {
