@@ -151,7 +151,7 @@ const openThemeSheets = new Set(); // so a theme saved from a sheet on top shows
 
 function openThemeEditor(drawBelow) {
   if (!loadSettings()) return;
-  let openPart = "colors", half = shownModeNow();
+  let openPart = "colors", openPicker = "", half = shownModeNow();
   const draftNow = () => { const settings = loadSettings(); return { settings, look: lookOfHalf(settings, half), saved: savedThemeOf(settings) }; };
   const isMineNow = (settings) => nameOfHalf(settings, half).startsWith("mine-");
 
@@ -160,8 +160,12 @@ function openThemeEditor(drawBelow) {
     const ideas = field === "background_end" ? [finished.background, ...COLOR_IDEAS[half][field]] : COLOR_IDEAS[half][field]; // the first one is no fade at all
     const dots = ideas.map((color) => `<button class="theme-dot${color === now ? " is-on" : ""}" style="--dot-color:${color}" data-theme-color="${field}:${color}" aria-label="${title} ${color}" aria-pressed="${color === now}"></button>`).join("");
     return `<div class="theme-color-row"><div class="theme-row-title"><b>${title}</b>${isChanged ? `<button data-theme-clear="${field}" aria-label="Put ${title} back">Put back</button>` : ""}</div>
-      <div class="theme-dots"><label class="theme-dot is-any" style="--dot-color:${now}"><input type="color" value="${now}" data-theme-input="${field}" aria-label="${title}, any color"><span aria-hidden="true">+</span></label>${dots}</div></div>`;
+      <div class="theme-dots"><button class="theme-dot is-any" style="--dot-color:${now}" data-theme-picker="${field}" aria-expanded="${openPicker === field}" aria-label="${title}, any color"><span aria-hidden="true">+</span></button>${dots}</div>${openPicker === field ? pickerHtml(field, now) : ""}</div>`;
   };
+  // Three sliders instead of the phone's color popup, so the preview at the top stays in view and changes while the finger moves.
+  const pickerHtml = (field, color) => { const [hue, richness, brightness] = hslOf(color);
+    const slider = (key, title, value, max, track) => `<label class="theme-slider"><span>${title}</span><input type="range" min="0" max="${max}" value="${Math.round(value)}" data-theme-slider="${field}:${key}" style="--track:${track}" aria-label="${title}"></label>`;
+    return `<div class="theme-picker">${slider("h", "Color", hue, 360, `linear-gradient(90deg,${[0, 60, 120, 180, 240, 300, 360].map((stop) => hexOfHsl(stop, 1, 0.5)).join(",")})`)}${slider("s", "Richness", richness * 100, 100, `linear-gradient(90deg,${hexOfHsl(hue, 0, brightness)},${hexOfHsl(hue, 1, brightness)})`)}${slider("l", "Brightness", brightness * 100, 100, `linear-gradient(90deg,${hexOfHsl(hue, richness, 0)},${hexOfHsl(hue, richness, 0.5)},${hexOfHsl(hue, richness, 1)})`)}</div>`; };
   const partBodyHtml = (part, look, changes) => {
     if (part.key === "colors") return EASY_COLORS.map(([field, title]) => colorRowHtml(field, title, look, changes)).join("");
     if (part.key === "advanced") {
@@ -192,6 +196,7 @@ function openThemeEditor(drawBelow) {
     const target = event.target, data = (name) => { const found = target.closest(`[data-${name}]`); return found && found.getAttribute(`data-${name}`); };
     if (data("theme-half")) { half = data("theme-half"); return sheet.draw(); }
     if (data("theme-part")) { openPart = openPart === data("theme-part") ? "" : data("theme-part"); return sheet.draw(); }
+    if (data("theme-picker")) { openPicker = openPicker === data("theme-picker") ? "" : data("theme-picker"); return sheet.draw(); }
     if (data("theme-color")) { const [field, color] = data("theme-color").split(":"); return apply((settings) => changeTheme(settings, half, field, color)); }
     if (data("theme-clear")) return apply((settings) => changeTheme(settings, half, data("theme-clear"), null));
     if (data("theme-look")) return apply((settings) => changeTheme(settings, "look", data("theme-look"), data("value")));
@@ -201,10 +206,11 @@ function openThemeEditor(drawBelow) {
     if (target.closest("[data-theme-save-into]")) return apply((settings) => saveIntoMyTheme(settings, half), "Theme saved.");
     if (target.closest("[data-theme-reset]")) return apply((settings) => { delete settings.theme.changes; }, "Back to how it was.");
   });
-  sheet.cover.addEventListener("input", (event) => { const field = event.target.dataset.themeInput; if (field) tryColor(field, event.target.value); });
+  const colorOfSliders = (event) => { const [field] = event.target.dataset.themeSlider.split(":"), values = [...sheet.cover.querySelectorAll(`[data-theme-slider^="${field}:"]`)].map((slider) => Number(slider.value)); return [field, hexOfHsl(values[0], values[1] / 100, values[2] / 100)]; };
+  sheet.cover.addEventListener("input", (event) => { if (event.target.dataset.themeSlider) { const [field, color] = colorOfSliders(event); tryColor(field, color); } });
   sheet.cover.addEventListener("change", (event) => {
-    const { themeInput, themeCode } = event.target.dataset;
-    if (themeInput) return apply((settings) => changeTheme(settings, half, themeInput, event.target.value));
+    const { themeSlider, themeCode } = event.target.dataset;
+    if (themeSlider) { const [field, color] = colorOfSliders(event); return apply((settings) => changeTheme(settings, half, field, color)); }
     if (!themeCode) return;
     const typed = event.target.value.trim().replace(/^#?/, "#").toLowerCase();
     if (typed === "#") return apply((settings) => changeTheme(settings, half, themeCode, null));

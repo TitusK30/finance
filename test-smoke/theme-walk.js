@@ -39,7 +39,7 @@ async function walkThemes(openApp, size) {
   await shot("editor");
   await page.locator('.theme-editor [data-theme-color^="background:"]').nth(5).click();
   expect((await savedTheme()).theme.changes.dark.background === "#0b150f", "the background was not saved");
-  await page.evaluate(() => { const input = document.querySelector('.theme-editor [data-theme-input="text"]'); input.value = "#1b2b1b"; input.dispatchEvent(new Event("input", { bubbles: true })); input.dispatchEvent(new Event("change", { bubbles: true })); });
+  await page.evaluate(() => { const input = document.querySelector('.theme-editor [data-theme-slider="text:l"]') || (document.querySelector('.theme-editor [data-theme-picker="text"]').click(), document.querySelector('.theme-editor [data-theme-slider="text:l"]')); input.value = 20; input.dispatchEvent(new Event("input", { bubbles: true })); input.dispatchEvent(new Event("change", { bubbles: true })); });
   expect(await sheet("[data-theme-fix]").isVisible(), "dark letters on a dark page gave no warning");
   await shot("warning");
   await sheet("[data-theme-fix]").click();
