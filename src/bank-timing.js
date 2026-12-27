@@ -283,14 +283,37 @@ function checkingDayByDay({ store, checkingMask, today, dayCount = 10, rawBalanc
   return days.reverse();
 }
 
-// "Down $240.00 · 1 transfer". formatAmount writes the money.
+// A day in a few words: "Paycheck", the shop's name for a single charge, "2 transfers, 1 charge", or "No change".
 const CHECKING_LINE_WORDS = { paycheck: ["paycheck", "paychecks"], deposit: ["deposit", "deposits"], transfer: ["transfer", "transfers"], card: ["card payment", "card payments"], charge: ["charge", "charges"] };
-function checkingDayHeadline(day, formatAmount) {
-  const counts = Object.entries(CHECKING_LINE_WORDS).map(([kind, [one, many]]) => [day.lines.filter((line) => line.kind === kind).length, one, many])
-    .filter(([count]) => count > 0).map(([count, one, many]) => `${count} ${count === 1 ? one : many}`);
-  if (Math.abs(day.unlisted) >= 0.01) counts.push("something not listed yet");
-  const moved = day.change === 0 ? "No change" : `${day.change > 0 ? "Up" : "Down"} ${formatAmount(Math.abs(day.change))}`;
-  return [moved, ...counts].join(" \u00b7 ");
+function checkingDayHeadline(day, nameOfLine) {
+  if (!day.lines.length) return Math.abs(day.unlisted) >= 0.01 ? "Balance moved" : "No change";
+  if (day.lines.length === 1) {
+    const [word] = CHECKING_LINE_WORDS[day.lines[0].kind];
+    return day.lines[0].kind === "charge" ? nameOfLine(day.lines[0]) : word[0].toUpperCase() + word.slice(1);
+  }
+  const counts = Object.entries(CHECKING_LINE_WORDS).map(([kind, [one, many]]) => ({ count: day.lines.filter((line) => line.kind === kind).length, one, many })).filter(({ count }) => count > 0);
+  const inWords = ({ count, one, many }) => `${count} ${count === 1 ? one : many}`;
+  return counts.length > 2 ? `${inWords(counts[0])}, ${day.lines.length - counts[0].count} more` : counts.map(inWords).join(", ");
+}
+
+// The days (newest first) in groups: each day that has something to say on its own, and each run of quiet days together. A day is
+// quiet when nothing moved and the app was as far from the bank's number as the day before. Each group: { is_quiet, days }.
+function groupQuietDays(days) {
+  const appDifference = (day) => (day ? timingCents(day.app_balance - day.balance) : 0);
+  const groups = [];
+  days.forEach((day, position) => {
+    const isQuiet = !day.lines.length && Math.abs(day.change) < 0.01 && Math.abs(appDifference(day) - appDifference(days[position + 1])) < 0.01;
+    const newest = groups[groups.length - 1];
+    if (isQuiet && newest && newest.is_quiet) newest.days.push(day);
+    else groups.push({ is_quiet: isQuiet, days: [day] });
+  });
+  return groups;
+}
+
+// A bank's line without its long reference numbers: "Sample Transfer 5550001111" reads "Sample Transfer". The whole line shows when tapped.
+function shortBankText(text) {
+  const words = String(text).split(/\s+/).filter((word) => !/\d{6,}/.test(word));
+  return words.length ? words.join(" ") : String(text);
 }
 
 // ---- Bills and card payments due now: did checking already pay them? ----
@@ -334,4 +357,4 @@ function cardPaymentWhy(payment, dueDate, alreadyLeftChecking = false) {
   return (payment.hasBankStatement ? "open statement so far" : "expected charges only") + (closesOn ? `, closes ${monthAndDay(closesOn)}` : "");
 }
 
-if (typeof module !== "undefined") module.exports = { isBankHoliday, addBusinessDays, cardAccountsWithListedPayments, snapshotsOnTodaysBasis, checkingChangeParts, checkingDayByDay, checkingDayHeadline, openCycleCloseDate, statementsFromBank, statementsFromTypedAmounts, unclearedCardPaymentsFromChecking, paymentsAlreadyLeftChecking, lastDayBefore, heldCardPayments, closedCardPaymentsDueOn, stillOwedAfterCheckingDrop, cardPaymentWhy };
+if (typeof module !== "undefined") module.exports = { isBankHoliday, addBusinessDays, cardAccountsWithListedPayments, snapshotsOnTodaysBasis, checkingChangeParts, checkingDayByDay, checkingDayHeadline, groupQuietDays, shortBankText, openCycleCloseDate, statementsFromBank, statementsFromTypedAmounts, unclearedCardPaymentsFromChecking, paymentsAlreadyLeftChecking, lastDayBefore, heldCardPayments, closedCardPaymentsDueOn, stillOwedAfterCheckingDrop, cardPaymentWhy };

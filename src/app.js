@@ -493,7 +493,7 @@ document.addEventListener("click", (event) => {
   if (!event.target.closest("[data-open-since-yesterday]")) return;
   const cover = document.createElement("div");
   cover.className = "date-cover category-picker";
-  cover.innerHTML = `<div class="date-box yd-sheet"><div class="sheet-title-row"><div class="date-question">Since yesterday</div><button class="sheet-header-action" data-close-since>Done</button></div><div class="yd-body">${sinceYesterdayHtml}</div></div>`;
+  cover.innerHTML = `<div class="date-box yd-sheet"><div class="sheet-title-row"><div class="date-question">Since yesterday</div><button class="sheet-header-action" data-close-since>Done</button></div><div class="yd-body checking-body">${sinceYesterdayHtml}</div></div>`;
   cover.addEventListener("click", (clickEvent) => {
     if (clickEvent.target === cover || clickEvent.target.closest("[data-close-since]")) { cover.remove(); return; }
     const body = cover.querySelector(".yd-body");
@@ -504,20 +504,20 @@ document.addEventListener("click", (event) => {
   document.body.appendChild(cover);
 });
 
-// Since yesterday: a checking chip up top, then what happened (money in, new charges) and what is due in the next 3 days.
-// Since yesterday: a tap row under Balances that opens a small summary sheet.
+// Since yesterday: one quiet line under Balances that opens a small sheet: how far checking moved, then a row each for new charges,
+// money in and what is due in the next 3 days.
 let sinceYesterdayHtml = "";
-let sinceYesterdayDetails = {}; // tile key -> {label, bigHtml, rows: [{title, sub, amount}]}
-// The small page a tile opens: its number again, then its rows sliding in one after another.
+let sinceYesterdayDetails = {}; // row key -> {label, bigHtml, smallText, rows: [{title, sub, amount}]}
+// The small page a row opens: its number again, then its lines.
 function sinceYesterdayDetailHtml(tileKey) {
   const detail = sinceYesterdayDetails[tileKey];
   if (!detail) return sinceYesterdayHtml;
   const rows = detail.rows.length
-    ? detail.rows.map((row, position) => `<div class="yd-detail-row" style="--i:${position}"><span><b>${row.title}</b><span class="muted">${row.sub}</span></span><b>${row.amount}</b></div>`).join("")
-    : `<div class="yd-detail-row" style="--i:0"><span class="muted">Nothing here yet.</span></div>`;
-  return `<div class="yd-detail ${detail.accentClass}"><button class="yd-back" data-yd-back aria-label="Back to Since yesterday">&#8249; Back</button>
-    <div class="yd-detail-head"><div class="small">${detail.label}</div><div class="big-number">${detail.bigHtml}</div><div class="balance-change">${detail.smallText}</div></div>
-    <div class="yd-detail-rows">${rows}</div></div>`;
+    ? detail.rows.map((row) => `<div class="checking-item">${checkingRowInsideHtml(row.title, row.sub, row.amount)}</div>`).join("")
+    : `<p class="checking-quiet">Nothing here yet.</p>`;
+  return `<div class="yd-detail"><button class="yd-back" data-yd-back aria-label="Back to Since yesterday">&#8249; Back</button>
+    ${checkingLeadHtml(detail.label, detail.bigHtml, `<span class="checking-status">${detail.smallText}</span>`)}
+    <div class="checking-list">${rows}</div></div>`;
 }
 function showHomeChanges(settings, forecast) {
   const box = document.getElementById("home-changes");
@@ -543,31 +543,35 @@ function showHomeChanges(settings, forecast) {
     }
   }
   if (!happened.length && !comingUp.length && !previous) { box.innerHTML = ""; return; }
-  // Big tiles like Balances: one number each, a triangle for checking, the details behind a tap.
   const checkingChange = previous && typeof previous.checking === "number" ? Math.round((checking - previous.checking) * 100) / 100 : null;
   const moneyIn = happened.filter((row) => row.kind === "in"), charges = happened.filter((row) => row.kind === "spend");
   const sumOf = (rows) => rows.reduce((sum, row) => sum + row.value, 0);
   const dayWord = (dateText) => (dateText === today ? "Today" : "Yesterday");
   const chargeRows = newCharges.map((charge) => ({ title: nameOf(charge), sub: dayWord(charge.date), amount: formatMoney(charge.amount) }));
   sinceYesterdayDetails = {};
-  const tile = (tileKey, accentClass, label, bigHtml, smallText, rows) => {
-    sinceYesterdayDetails[tileKey] = { label, bigHtml, smallText, accentClass, rows };
-    return `<button class="tile balance-tile yd-tap ${accentClass}" data-yd-tile="${tileKey}" aria-label="${label}: see details"><div class="small">${label}</div><div class="big-number">${bigHtml}</div><div class="balance-change">${smallText}</div></button>`;
+  const row = (rowKey, label, detail, amountHtml, rows, emptyWords, amountClass = "") => {
+    sinceYesterdayDetails[rowKey] = { label, bigHtml: amountHtml, smallText: rows.length ? detail : emptyWords, rows };
+    return checkingRowHtml(`data-yd-tile="${rowKey}"`, label, rows.length ? detail : "", rows.length ? amountHtml : emptyWords, rows.length ? amountClass : "is-none");
   };
   const parts = checkingChange === null ? null : checkingChangeSince(settings, compareDate, previous.checking);
-  const partsText = checkingPartsText(parts);
   const checkingRows = checkingChange === null ? [] : [
     { title: compareDate === yesterday ? "Yesterday" : shortMonthDay(compareDate), sub: "what the app showed", amount: formatMoney(previous.checking) },
     ...checkingChangeRows(settings, parts, checkingChange, compareDate),
     { title: "Now", sub: "what the app shows", amount: formatMoney(checking) }];
-  const tiles = [];
-  tiles.push(tile("checking", "balance-checking", "Checking", checkingChange === null || checkingChange === 0 ? "No change" : `<span class="${checkingChange > 0 ? "change-up" : "change-down"}">${checkingChange > 0 ? "\u25b2" : "\u25bc"} ${moneyHtml(Math.abs(checkingChange))}</span>`, `now ${formatMoney(checking)}`, checkingRows));
-  tiles.push(tile("charges", "yd-tile-spend", "New charges", moneyHtml(charges.length ? charges[0].value : 0), charges.length ? charges[0].count : "none yet", chargeRows));
-  tiles.push(tile("in", "balance-savings", "Money in", moneyIn.length ? `<span class="change-up">+${moneyHtml(sumOf(moneyIn))}</span>` : moneyHtml(0), moneyIn.length === 1 ? moneyIn[0].title : moneyIn.length ? `${moneyIn.length} deposits` : "none yet", moneyIn.map((row) => ({ title: row.title, sub: row.sub, amount: row.amount }))));
-  tiles.push(tile("due", "yd-tile-due", "Due next 3 days", moneyHtml(sumOf(comingUp)), comingUp.length ? `${comingUp.length} bill${comingUp.length === 1 ? "" : "s"} \u00b7 ${comingUp[0].title}` : "nothing due", comingUp.map((row) => ({ title: row.title, sub: row.sub, amount: row.amount }))));
-  sinceYesterdayHtml = `<div class="yd-tiles">${partsText ? `<p class="yd-why">${partsText}</p>` : ""}<div class="horizon-grid">${tiles.join("")}</div>${checkingSheetLinksHtml}</div>`;
-  const hint = checkingChange ? `Checking ${checkingChange > 0 ? "\u25b2" : "\u25bc"} ${formatMoney(Math.abs(checkingChange))}${partsText ? `: ${partsText}` : ""}` : `${happened.length + comingUp.length} thing${happened.length + comingUp.length === 1 ? "" : "s"} to see`;
-  box.innerHTML = `<button class="tile yd-prompt" data-open-since-yesterday><span class="yd-prompt-icon">&#10024;</span><span><b>See what happened since yesterday!</b><span class="small">${hint}</span></span><span class="outlook-chevron">&#8250;</span></button>`;
+  const moved = checkingChange ? `${checkingChange > 0 ? "Up" : "Down"} ${moneyHtml(Math.abs(checkingChange))}` : "No change";
+  const nowText = `now ${formatMoney(checking)}`;
+  sinceYesterdayDetails.checking = { label: "Checking", bigHtml: moved, smallText: nowText, rows: checkingRows };
+  const lead = `<button class="yd-lead" data-yd-tile="checking" aria-label="Checking ${escapeHtml(moved.replace(/<[^>]*>/g, ""))}, ${nowText}: see each line">${checkingLeadHtml(`Checking &#8250;`, moved, `<span class="checking-status">${nowText}</span>`)}</button>`;
+  const rows = [
+    row("charges", "New charges", charges.length ? charges[0].count : "", moneyHtml(charges.length ? charges[0].value : 0), chargeRows, "none yet"),
+    row("in", "Money in", moneyIn.length === 1 ? moneyIn[0].title : `${moneyIn.length} deposits`, `${moneyIn.length ? "+" : ""}${moneyHtml(sumOf(moneyIn))}`, moneyIn, "none yet", "is-up"),
+    row("due", "Due next 3 days", comingUp.length ? `${comingUp.length} bill${comingUp.length === 1 ? "" : "s"} \u00b7 ${comingUp[0].title}` : "", moneyHtml(sumOf(comingUp)), comingUp, "nothing due")];
+  sinceYesterdayHtml = `${lead}${checkingSplitHtml(parts)}<div class="checking-list">${rows.join("")}</div><div class="checking-list">${checkingWhyRowHtml}${checkingDaysRowHtml}</div>`;
+  const thingsToSee = happened.length + comingUp.length;
+  const sinceWords = !compareDate || compareDate === yesterday ? "since yesterday" : `since ${shortMonthDay(compareDate)}`;
+  const line = checkingChange ? `Checking ${checkingChange > 0 ? "up" : "down"} <b>${formatMoney(Math.abs(checkingChange))}</b> ${sinceWords}` : `${thingsToSee || "Nothing"} ${thingsToSee ? `thing${thingsToSee === 1 ? "" : "s"} to see` : "new"} ${sinceWords}`;
+  const arrowPath = !checkingChange ? "M5 12h14" : checkingChange > 0 ? "M12 19V5M6 11l6-6 6 6" : "M12 5v14M6 13l6 6 6-6";
+  box.innerHTML = `<button class="tile yd-prompt" data-open-since-yesterday><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${arrowPath}"/></svg><span>${line}</span><i class="checking-chevron" aria-hidden="true"></i></button>`;
 }
 setInterval(() => { if (!document.hidden && document.getElementById("data-status").textContent !== "Refreshing...") showStatusLine(); }, 30000);
 

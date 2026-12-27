@@ -57,44 +57,56 @@ function checkingBankNote(settings) {
 }
 const checkingBankNoteHtml = (settings) => (checkingBankNote(settings) ? `<div class="checking-bank-note">${checkingBankNote(settings)}</div>` : "");
 const checkingWhyButtonHtml = `<button class="checking-why-button" data-open-checking-why>How is this worked out &#8250;</button>`;
-const checkingLinkHtml = (opens, title, detail) => `<button class="checking-link" ${opens}><span><b>${title}</b><em>${detail}</em></span><i aria-hidden="true">&#8250;</i></button>`;
-const checkingDaysLinkHtml = checkingLinkHtml("data-open-checking-days", "Last 10 days", "What came in and went out, day by day");
-const checkingSheetLinksHtml = `<div class="checking-links">${checkingLinkHtml("data-open-checking-why", "How this number adds up", "The bank's number and the app's")}${checkingDaysLinkHtml}</div>`;
+
+// The pieces both sheets and Since yesterday are made of. A row: words, an amount that is never cut, and a chevron when it opens something.
+const checkingRowInsideHtml = (title, detail, amount, amountClass = "") => `<span class="checking-words"><b>${title}</b>${detail ? `<em>${detail}</em>` : ""}</span><span class="checking-amount ${amountClass}">${amount}</span>`;
+const checkingRowHtml = (opens, title, detail = "", amount = "", amountClass = "") => `<button class="checking-row" ${opens}>${checkingRowInsideHtml(title, detail, amount, amountClass)}<i class="checking-chevron" aria-hidden="true"></i></button>`;
+const checkingFoldHtml = (key, summaryInside, body, foldClass = "") => `<details class="checking-fold ${foldClass}" data-checking-fold="${key}"><summary class="checking-row">${summaryInside}<i class="checking-chevron" aria-hidden="true"></i></summary><div class="checking-fold-body">${body}</div></details>`;
+const checkingLeadHtml = (label, bigHtml, status) => `<div class="checking-lead"><span>${label}</span><b>${bigHtml}</b>${status}</div>`;
+const checkingStatusHtml = (mood, text) => `<span class="checking-status ${mood}"><i class="checking-dot" aria-hidden="true"></i>${text}</span>`;
+const checkingWhyRowHtml = checkingRowHtml("data-open-checking-why", "How this number adds up");
+const checkingDaysRowHtml = checkingRowHtml("data-open-checking-days", "Last 10 days");
 
 const signedMoney = (amount) => `${amount > 0 ? "+" : ""}${formatMoney(amount)}`;
 const cardPaymentName = (payment) => escapeHtml(`${payment.name || "Card"} payment`);
 
 function heldPaymentHtml(payment) {
   const isLate = todayText() > payment.expected_by;
-  const when = `Paid on the card ${shortMonthDay(payment.date)}. ${!payment.is_counted ? "You said not to count it." : isLate ? "Later than usual; still not on checking." : `Should leave checking by about ${shortMonthDay(payment.expected_by)}.`}`;
-  return `<div class="checking-step${payment.is_counted ? "" : " is-off"}"><span><b>${cardPaymentName(payment)}</b><em>${when}</em>
-      <button class="checking-count" data-count-payment="${escapeHtml(payment.id)}">${payment.is_counted ? "Don't count this one" : "Count it again"}</button></span><b class="checking-amount">${formatMoney(-payment.amount)}</b></div>`;
+  const when = !payment.is_counted ? "Not counted" : `Posted ${shortMonthDay(payment.date)} &middot; ${isLate ? "later than usual" : `due out by ${shortMonthDay(payment.expected_by)}`}`;
+  return `<div class="checking-item${payment.is_counted ? "" : " is-off"}">${checkingRowInsideHtml(escapeHtml(payment.name || "Card payment"), when, formatMoney(-payment.amount))}
+      <button class="checking-count" data-count-payment="${escapeHtml(payment.id)}" data-count-again="${!payment.is_counted}">${payment.is_counted ? "Don't count this one" : "Undo, count it again"}</button></div>`;
 }
 
+// One quiet line; every account's own time is behind the tap.
 function balanceTimesHtml() {
-  const times = Object.values(readJsonFromStorage(BALANCE_TIMES_KEY, {}));
+  const times = Object.values(readJsonFromStorage(BALANCE_TIMES_KEY, {})).sort((first, second) => first.ms - second.ms);
   if (!times.length) return "";
+  const oldest = readTimeText(times[0].ms), newest = readTimeText(times[times.length - 1].ms);
   const rows = times.map((time) => `<div class="checking-time"><span>${escapeHtml(time.label)}</span><span>${readTimeText(time.ms)}${time.is_live === false ? " &middot; saved copy" : ""}</span></div>`).join("");
-  const savedCopyNote = times.some((time) => time.is_live === false) ? `<p>A saved copy can be a few hours older than its time.</p>` : "";
-  return `<details class="checking-times"><summary>When each balance was read</summary>${rows}${savedCopyNote}</details>`;
+  const savedCopyNote = times.some((time) => time.is_live === false) ? `<p class="checking-quiet">A saved copy can be a few hours older than its time.</p>` : "";
+  return checkingFoldHtml("times", `<span>${oldest === newest ? `All balances read ${newest}` : `Balances read ${oldest} to ${newest}`}</span>`, rows + savedCopyNote, "checking-times");
 }
 
 function checkingWhyHtml(settings) {
   const { app, bank, held, pending, other } = checkingNumberParts(settings);
   const checkingTime = Object.values(readJsonFromStorage(BALANCE_TIMES_KEY, {})).find((time) => time.label === "Checking");
   const lastRefreshMs = checkingTime ? checkingTime.ms : Number(localStorage.getItem(LAST_REFRESH_KEY)) || 0;
-  const hero = `<div class="checking-hero"><span class="small">Checking in the app</span><div class="big-number">${moneyHtml(app)}</div><span class="small">${bank === null ? "Typed in, or from your other phone" : Math.abs(app - bank) < 0.005 ? "Same as your bank" : `${formatMoney(Math.abs(app - bank))} ${app < bank ? "less" : "more"} than your bank`}</span></div>`;
-  if (bank === null) return hero + `<p class="checking-quiet">Link your bank in Settings to compare it here.</p>`;
+  if (bank === null) return checkingLeadHtml("Checking", moneyHtml(app), checkingStatusHtml("", "Typed in, or from your other phone")) + `<p class="checking-quiet">Link your bank in Settings to compare it here.</p>`;
   // Right after an app update the payments held back are not saved by name yet; the next refresh saves them.
   const isHeldBeforeUpdate = other < 0 && !readJsonFromStorage(CHECKING_HELD_DAYS_KEY, {})[settings.starting_balances.as_of_date];
   const [otherTitle, otherDetail] = isHeldBeforeUpdate ? ["Card payment on its way", "Refresh to see which one"] : ["Changed since", "Typed in, undone or from your other phone"];
-  const steps = `<div class="checking-steps"><div class="checking-step"><span><b>Bank says</b><em>${lastRefreshMs ? `as of ${readTimeText(lastRefreshMs)}` : "last refresh"}</em></span><b class="checking-amount">${formatMoney(bank)}</b></div>
-    ${held.map(heldPaymentHtml).join("")}
-    ${Math.abs(other) >= 0.005 ? `<div class="checking-step"><span><b>${otherTitle}</b><em>${otherDetail}</em></span><b class="checking-amount">${signedMoney(other)}</b></div>` : ""}
-    <div class="checking-step is-total"><span><b>App shows</b></span><b class="checking-amount">${formatMoney(app)}</b></div></div>`;
-  const pendingNote = checkingTime && checkingTime.is_posted_only ? "Your bank sent only its posted balance, so these may not be in it yet" : "Already in the bank's number, so not taken off again";
-  const pendingRows = pending.length ? `<div class="checking-pending"><b>Pending going out</b><em>${pendingNote}</em>${pending.map((charge) => checkingLineHtml({ id: charge.transaction_id, amount: -charge.amount, pending: true }, charge)).join("")}</div>` : "";
-  return hero + steps + pendingRows + `<div class="checking-links">${checkingDaysLinkHtml}</div>` + balanceTimesHtml();
+  const heldTotal = heldTotalOf(held), hasOther = Math.abs(other) >= 0.005, isSame = Math.abs(app - bank) < 0.005;
+  const status = isSame ? checkingStatusHtml("is-same", "Matches your bank")
+    : checkingStatusHtml("is-different", isHeldBeforeUpdate || !hasOther ? `${formatMoney(bank - app)} on its way out` : `${formatMoney(Math.abs(app - bank))} ${app < bank ? "less" : "more"} than your bank`);
+  const sumLine = (label, detail, amount, lineClass = "") => `<div class="checking-sum ${lineClass}"><span>${label}${detail ? ` <em>${detail}</em>` : ""}</span><b>${amount}</b></div>`;
+  const sum = `<div class="checking-sums">${sumLine("Bank says", lastRefreshMs ? readTimeText(lastRefreshMs) : "last refresh", formatMoney(bank))}
+    ${heldTotal ? sumLine("On its way out", "", formatMoney(-heldTotal)) : ""}${hasOther ? sumLine(otherTitle, otherDetail, signedMoney(other)) : ""}
+    ${isSame && !hasOther ? "" : sumLine("App shows", "", formatMoney(app), "is-total")}</div>`;
+  const heldFold = held.length ? checkingFoldHtml("held", checkingRowInsideHtml(`On its way out (${held.length})`, "", heldTotal ? formatMoney(-heldTotal) : "not counted"), held.map(heldPaymentHtml).join("")) : "";
+  const isPostedOnly = checkingTime && checkingTime.is_posted_only;
+  const pendingFold = pending.length ? checkingFoldHtml("pending", checkingRowInsideHtml(isPostedOnly ? `Pending (${pending.length})` : `Already in the bank (${pending.length})`, "", formatMoney(-pending.reduce((total, charge) => total + charge.amount, 0))),
+    `<p class="checking-quiet">${isPostedOnly ? "Your bank sent only its posted balance, so these may not be in it yet." : "Pending, and already in your bank's number, so not taken off again."}</p>${pending.map((charge) => checkingLineHtml({ id: charge.transaction_id, amount: -charge.amount }, charge)).join("")}`) : "";
+  return checkingLeadHtml("Checking", moneyHtml(app), status) + sum + `<div class="checking-list">${heldFold}${pendingFold}${checkingDaysRowHtml}</div>` + balanceTimesHtml();
 }
 
 // One tap leaves a held-back payment out (or takes it off again): the number changes at once and stays that way on later refreshes.
@@ -123,20 +135,20 @@ function checkingChangeSince(settings, compareDate, appBefore) {
   const { checking_balance: appNow, as_of_date: asOfDate } = settings.starting_balances;
   return checkingChangeParts({ appBefore, appNow, rawBefore: bankDays[lastDayBefore(bankDays, addDays(compareDate, 1))], rawNow: bankDays[asOfDate] });
 }
-const upOrDownText = (amount) => (amount === 0 ? "no change" : `${amount > 0 ? "up" : "down"} ${formatMoney(Math.abs(amount))}`);
-// "bank down $200.00 + card payment on its way $700.00". Empty when the bank's change is the whole story.
-function checkingPartsText(parts) {
+// The change in two: what the bank did, and the app's own part. Empty when the bank's change is the whole story.
+function checkingSplitHtml(parts) {
   if (!parts || Math.abs(parts.heldChange) < 0.01) return "";
-  return `bank ${upOrDownText(parts.bankChange)} ${parts.heldChange < 0 ? `+ card payment on its way ${formatMoney(-parts.heldChange)}` : `(${formatMoney(parts.heldChange)} was already off here)`}`;
+  const chip = (label, amount) => `<div><span>${label}</span><b>${amount === 0 ? "No change" : signedMoney(amount)}</b></div>`;
+  return `<div class="checking-split">${chip("Bank", parts.bankChange)}${chip(parts.heldChange < 0 ? "Card payment on its way" : "Already taken off here", parts.heldChange)}</div>`;
 }
 // Since yesterday > Checking: the bank's lines first, then the app's own part.
 function checkingChangeRows(settings, parts, checkingChange, compareDate) {
   if (!parts) return [{ title: "Change", sub: "", amount: signedMoney(checkingChange) }];
   const transactions = loadTransactionStore().transactions;
   const newDays = lastCheckingDays(settings).filter((day) => day.date > compareDate);
-  const lines = newDays.flatMap((day) => day.lines).map((line) => ({ title: escapeHtml(merchantName(transactions[line.id])), sub: `${shortMonthDay(line.date)}${line.pending ? " &middot; pending" : ""}`, amount: signedMoney(line.amount) }));
+  const lines = newDays.flatMap((day) => day.lines).map((line) => ({ title: escapeHtml(shortBankText(merchantName(transactions[line.id]))), sub: `${shortMonthDay(line.date)}${line.pending ? " &middot; pending" : ""}`, amount: signedMoney(line.amount) }));
   const unlisted = timingCents(parts.bankChange - newDays.flatMap((day) => day.lines).reduce((sum, line) => sum + line.amount, 0));
-  if (Math.abs(unlisted) >= 0.01) lines.push({ title: "Not listed by the bank yet", sub: "its balance moved first", amount: signedMoney(unlisted) });
+  if (Math.abs(unlisted) >= 0.01) lines.push({ title: "A few items not loaded yet", sub: "the bank's balance moved first", amount: signedMoney(unlisted) });
   if (Math.abs(parts.heldChange) >= 0.01) lines.push(parts.heldChange < 0
     ? { title: "Card payment on its way", sub: "the card shows it paid", amount: signedMoney(parts.heldChange) }
     : { title: "Already off in the app", sub: "a card payment counted earlier", amount: signedMoney(parts.heldChange) });
@@ -157,26 +169,44 @@ function lastCheckingDays(settings) {
 }
 
 function checkingLineHtml(line, transaction) {
-  return `<button class="checking-line" data-checking-line="${escapeHtml(line.id)}"><span>${escapeHtml(merchantName(transaction))}${line.pending ? ` <em>pending</em>` : ""}</span><b class="${line.amount > 0 ? "positive" : ""}">${signedMoney(line.amount)}</b></button>`;
+  return `<button class="checking-line" data-checking-line="${escapeHtml(line.id)}"><span>${escapeHtml(shortBankText(merchantName(transaction)))}</span>${line.pending ? `<em>pending</em>` : ""}<b class="checking-amount${line.amount > 0 ? " is-up" : ""}">${signedMoney(line.amount)}</b></button>`;
 }
+const checkingPlainLineHtml = (label, amount) => `<div class="checking-line is-plain"><span>${label}</span><b class="checking-amount">${amount}</b></div>`;
 
 function checkingDayHtml(day, transactions) {
-  const dayName = day.date === todayText() ? "Today" : day.date === addDays(todayText(), -1) ? "Yesterday" : formatDate(day.date);
+  const dayName = day.date === todayText() ? "Today" : day.date === addDays(todayText(), -1) ? "Yesterday" : `${new Date(day.date + "T12:00:00").toLocaleDateString("en-US", { weekday: "short" })} ${Number(day.date.slice(8))}`;
+  const isMoved = Math.abs(day.change) >= 0.01, isUnlisted = Math.abs(day.unlisted) >= 0.01, isAppDifferent = Math.abs(day.app_balance - day.balance) >= 0.005;
+  const headline = escapeHtml(checkingDayHeadline(day, (line) => shortBankText(merchantName(transactions[line.id]))));
+  const quietLines = `${isUnlisted ? `<em>a few items not loaded yet</em>` : ""}${isAppDifferent ? `<em>app ${formatMoney(day.app_balance)}</em>` : ""}`;
   const lines = [...day.lines].sort((first, second) => Math.abs(second.amount) - Math.abs(first.amount)).map((line) => checkingLineHtml(line, transactions[line.id])).join("");
-  const counted = day.held.filter((payment) => payment.is_counted);
-  const appNote = Math.abs(day.app_balance - day.balance) < 0.005 ? "" : `<div class="checking-day-note"><span>App showed <b>${formatMoney(day.app_balance)}</b></span><em>${counted.length ? `${counted.map((payment) => `${cardPaymentName(payment)} ${formatMoney(payment.amount)}`).join(" and ")} on its way` : "a card payment was on its way"}</em></div>`;
-  const unlisted = Math.abs(day.unlisted) < 0.01 ? "" : `<div class="checking-line is-plain"><span>Not listed by the bank yet</span><b>${signedMoney(day.unlisted)}</b></div>`;
-  return `<details class="checking-day"><summary><span><b>${dayName}</b><em>${checkingDayHeadline(day, formatMoney)}</em></span><span class="checking-day-end"><b>${formatMoney(day.balance)}</b>${appNote ? `<em>app ${formatMoney(day.app_balance)}</em>` : ""}</span></summary>
-    <div class="checking-day-body">${lines}${unlisted}${lines || unlisted ? "" : `<p class="checking-quiet">Nothing came in or went out.</p>`}${appNote}${day.is_worked_out ? `<p class="checking-quiet">App not refreshed that day; worked out from the bank's lines.</p>` : ""}</div></details>`;
+  const onItsWay = day.held.filter((payment) => payment.is_counted).map((payment) => `${cardPaymentName(payment)} ${formatMoney(payment.amount)}`).join(" and ");
+  return checkingFoldHtml(`day-${day.date}`, `<span class="checking-day-name">${dayName}</span><i class="checking-dot${isMoved ? (day.change > 0 ? " is-up" : " is-down") : ""}" aria-hidden="true"></i><span class="checking-words"><b>${headline}</b>${quietLines}</span><span class="checking-amount${day.change > 0 ? " is-up" : ""}">${isMoved ? signedMoney(day.change) : ""}</span>`,
+    `${lines}${isUnlisted ? checkingPlainLineHtml("Not loaded yet", signedMoney(day.unlisted)) : ""}${checkingPlainLineHtml(`Bank balance, ${shortMonthDay(day.date)}`, formatMoney(day.balance))}
+    ${isAppDifferent ? checkingPlainLineHtml("App showed", formatMoney(day.app_balance)) + `<p class="checking-quiet">${onItsWay || "A card payment"} ${onItsWay ? "on its way" : "was on its way"}.</p>` : ""}${day.is_worked_out ? `<p class="checking-quiet">App not refreshed that day; worked out from the bank's lines.</p>` : ""}`, "checking-day");
+}
+
+function quietDaysHtml(days, transactions) {
+  const newest = days[0].date, oldest = days[days.length - 1].date;
+  const newestWords = newest === todayText() ? "today" : shortMonthDay(newest);
+  return checkingFoldHtml(`quiet-${newest}`, `<span class="checking-words"><b>${days.length} quiet day${days.length === 1 ? "" : "s"}</b></span><span class="checking-amount">${days.length === 1 ? newestWords : `${shortMonthDay(oldest)} to ${newestWords}`}</span>`, days.map((day) => checkingDayHtml(day, transactions)).join(""), "checking-quiet-days");
+}
+
+// The bank's balance as one thin line, its first and last amount underneath.
+function balanceLineHtml(balances) {
+  const low = Math.min(...balances), high = Math.max(...balances);
+  const lastFromTop = 28 - ((balances[balances.length - 1] - low) / (high - low || 1)) * 24; // the same scale as sparklineHtml
+  return `<div class="checking-trend"><div>${sparklineHtml(balances.map((value) => ({ value })), "var(--checking-color)")}<i style="top:${((lastFromTop / 30) * 100).toFixed(1)}%"></i></div><span>${formatMoney(balances[0])}</span><span>${formatMoney(balances[balances.length - 1])}</span></div>`;
 }
 
 function lastTenDaysHtml(settings) {
   const days = lastCheckingDays(settings);
   if (!days.length) return `<p class="checking-quiet">Your days show here after the next bank refresh.</p>`;
   const transactions = loadTransactionStore().transactions;
-  const change = timingCents(days.reduce((sum, day) => sum + day.change, 0));
-  return `<div class="checking-hero"><span class="small">Bank balance, 10 days</span><div class="big-number">${change === 0 ? "No change" : `${change > 0 ? "&#9650;" : "&#9660;"} ${moneyHtml(Math.abs(change))}`}</div><span class="small">${formatMoney(days[days.length - 1].balance - days[days.length - 1].change)} to ${formatMoney(days[0].balance)}</span></div>
-    <div class="checking-days">${days.map((day) => checkingDayHtml(day, transactions)).join("")}</div>`;
+  const oldestDay = days[days.length - 1];
+  const balances = [timingCents(oldestDay.balance - oldestDay.change), ...days.map((day) => day.balance).reverse()];
+  const change = timingCents(days[0].balance - balances[0]);
+  return `<p class="checking-sentence">${change === 0 ? "No change" : `${change > 0 ? "Up" : "Down"} <b>${formatMoney(Math.abs(change))}</b>`} at your bank over ${days.length} days</p>${balanceLineHtml(balances)}
+    <div class="checking-list checking-days">${groupQuietDays(days).map((group) => (group.is_quiet ? quietDaysHtml(group.days, transactions) : checkingDayHtml(group.days[0], transactions))).join("")}</div>`;
 }
 
 function openCheckingSheet(title, bodyHtml) {
@@ -187,8 +217,12 @@ function openCheckingSheet(title, bodyHtml) {
     if (event.target === cover || event.target.closest("[data-close-checking]")) { cover.remove(); return; }
     const countButton = event.target.closest("[data-count-payment]");
     if (!countButton) return;
-    setPaymentCounted(countButton.dataset.countPayment, countButton.textContent === "Count it again");
+    const openFolds = [...cover.querySelectorAll("[data-checking-fold][open]")].map((fold) => fold.dataset.checkingFold);
+    setPaymentCounted(countButton.dataset.countPayment, countButton.dataset.countAgain === "true");
     cover.querySelector(".checking-body").innerHTML = bodyHtml(loadSettings());
+    for (const fold of cover.querySelectorAll("[data-checking-fold]")) fold.open = openFolds.includes(fold.dataset.checkingFold);
+    const sameButton = [...cover.querySelectorAll("[data-count-payment]")].find((button) => button.dataset.countPayment === countButton.dataset.countPayment);
+    if (sameButton) sameButton.focus({ preventScroll: true });
   });
   document.body.appendChild(cover);
 }

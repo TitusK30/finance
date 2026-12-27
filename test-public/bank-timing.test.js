@@ -212,7 +212,7 @@ test("the last days: each day's balance, what moved it, and the app's own number
   assert.equal(days.length, 10);
   const dayOn = (date) => days.find((day) => day.date === date);
   assert.deepEqual([days[0].date, days[0].balance, days[0].change, days[0].app_balance, days[0].unlisted], [SUNDAY, 2800, -200, 2100, 0]);
-  assert.equal(timing.checkingDayHeadline(days[0], (amount) => "$" + amount), "Down $200 \u00b7 1 transfer");
+  assert.equal(timing.checkingDayHeadline(days[0]), "Transfer");
   // The $25 came in after the app last looked on the 24th, so it belongs to the 25th, a day worked back from the 26th.
   assert.deepEqual([dayOn("2026-12-24").lines.length, dayOn("2026-12-25").lines.map((line) => line.id), dayOn("2026-12-25").is_worked_out], [0, ["evening"], true]);
   assert.deepEqual([dayOn("2026-12-22").balance, dayOn("2026-12-23").balance, dayOn("2026-12-23").change], [3085, 3025, -60]);
@@ -223,6 +223,32 @@ test("the last days: a drop the bank has not explained is said, and no balance m
   const store = storeOf([]);
   const [today] = timing.checkingDayByDay({ store, checkingMask: "1111", today: SUNDAY, rawBalancesByDay: { "2026-12-26": 3000, [SUNDAY]: 2300 } });
   assert.deepEqual([today.unlisted, today.change], [-700, -700]);
-  assert.equal(timing.checkingDayHeadline(today, String), "Down 700 \u00b7 something not listed yet");
+  assert.equal(timing.checkingDayHeadline(today), "Balance moved");
   assert.deepEqual(timing.checkingDayByDay({ store, checkingMask: "1111", today: SUNDAY, rawBalancesByDay: {} }), []);
+});
+
+test("a day in a few words", () => {
+  const dayWith = (...kinds) => ({ unlisted: 0, lines: kinds.map((kind, position) => ({ id: String(position), kind })) });
+  const wordsFor = (...kinds) => timing.checkingDayHeadline(dayWith(...kinds), () => "Corner Market");
+  assert.equal(wordsFor(), "No change");
+  assert.equal(wordsFor("paycheck"), "Paycheck");
+  assert.equal(wordsFor("card"), "Card payment");
+  assert.equal(wordsFor("charge"), "Corner Market");
+  assert.equal(wordsFor("charge", "transfer", "transfer"), "2 transfers, 1 charge");
+  assert.equal(wordsFor("charge", "paycheck", "transfer", "charge"), "1 paycheck, 3 more");
+});
+
+test("quiet days are put together, and a day the app moved away from the bank's number is not quiet", () => {
+  const day = (date, change, appDifference = 0, lines = []) => ({ date, change, balance: 100, app_balance: 100 + appDifference, lines });
+  const groupsOf = (days) => timing.groupQuietDays(days).map((group) => (group.is_quiet ? "quiet " : "") + group.days.map((one) => one.date).join(","));
+  assert.deepEqual(groupsOf([day("6", -5), day("5", 0), day("4", 0), day("3", 0), day("2", 9), day("1", 0)]), ["6", "quiet 5,4,3", "2", "quiet 1"]);
+  assert.deepEqual(groupsOf([day("4", 0, -70), day("3", 0, -70), day("2", 0), day("1", 0)]), ["quiet 4", "3", "quiet 2,1"]);
+  assert.deepEqual(groupsOf([day("2", 0, 0, [{ id: "in" }, { id: "out" }]), day("1", 0)]), ["2", "quiet 1"]); // in and out the same amount is not nothing
+  assert.deepEqual(groupsOf([]), []);
+});
+
+test("a bank's line without its long reference numbers", () => {
+  assert.equal(timing.shortBankText("Sample Transfer to Alex Sample 5550001111"), "Sample Transfer to Alex Sample");
+  assert.equal(timing.shortBankText("Sample Store #1204"), "Sample Store #1204");
+  assert.equal(timing.shortBankText("5550001111"), "5550001111");
 });

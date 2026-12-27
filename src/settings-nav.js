@@ -220,7 +220,7 @@ function slideBetweenPages(direction, change, isHeld = false) {
 document.addEventListener("click", (event) => {
   const summary = event.target.closest("summary");
   const fold = summary && summary.parentElement;
-  if (!fold || !fold.matches(".setup-list, .push-more, .backup-more") || motionIsReduced()) return;
+  if (!fold || !fold.matches(".setup-list, .push-more, .backup-more, .checking-fold") || motionIsReduced()) return;
   event.preventDefault();
   const body = summary.nextElementSibling;
   const isOpening = !fold.open || fold.classList.contains("is-closing");
