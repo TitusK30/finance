@@ -225,7 +225,7 @@ const netWorthTool = {
     return `<div class="tool-hero"><div class="tool-hero-label">Net worth</div><div class="tool-hero-big">${formatMoney(netWorth(settings))}</div>
         <div class="holdings-gain">${monthChangePillHtml(changeThisMonth(worthHistory, todayText()))}</div>${sparklineHtml(weeklyPoints(worthHistory), "var(--c-fbbf24)")}</div>
       <div class="tool-section-title">From your accounts</div>
-      ${netWorthRowHtml("Checking", settings.starting_balances.checking_balance)}
+      ${netWorthRowHtml("Checking", settings.starting_balances.checking_balance, checkingBankNote(settings))}
       ${netWorthRowHtml("Savings", settings.starting_balances.savings_balance)}
       ${settings.retirement.balance ? netWorthRowHtml("Retirement", settings.retirement.balance) : ""}
       ${settings.hsa.balance ? netWorthRowHtml("HSA", settings.hsa.balance) : ""}

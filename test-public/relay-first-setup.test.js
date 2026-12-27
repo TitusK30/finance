@@ -135,6 +135,10 @@ test("the app hears whether a new login's history has arrived, and loans carry t
   assert.equal((await world.ask("/transactions", { key: "k", body: {} })).items[0].history_status, "INITIAL_UPDATE_COMPLETE");
   const [loan] = (await world.ask("/refresh", { key: "k" })).accounts;
   assert.deepEqual([loan.loan_rate_percent, loan.loan_payment, loan.next_due_date], [6.1, 1500, "2026-02-01"]);
+  // The app can tell a balance asked from the bank just now from Plaid's saved copy, also when the live question fails.
+  world.plaid["/accounts/balance/get"] = () => ({ accounts: [{ account_id: "checking-1", type: "depository", balances: { current: 10, available: 10, last_updated_datetime: "2026-02-01T10:00:00Z" } }] });
+  const [live] = (await world.ask("/refresh?live=1", { key: "k" })).accounts;
+  assert.deepEqual([loan.balance_is_live, loan.balance_updated_at, live.balance_is_live, live.balance_updated_at], [false, null, true, "2026-02-01T10:00:00Z"]);
 });
 
 test("opening /hello in a browser gives a plain checklist, and never a value", async (t) => {

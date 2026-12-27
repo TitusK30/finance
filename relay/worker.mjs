@@ -343,7 +343,8 @@ async function accountsWithBalances(env, accessToken, wantsLiveBalances) {
   if (!wantsLiveBalances) return (await callPlaid(env, "/accounts/get", { access_token: accessToken })).accounts;
   const oldestAcceptable = new Date(Date.now() - FRESH_ENOUGH_DAYS * 86400000).toISOString();
   try {
-    return (await callPlaid(env, "/accounts/balance/get", { access_token: accessToken, options: { min_last_updated_datetime: oldestAcceptable } })).accounts;
+    const { accounts } = await callPlaid(env, "/accounts/balance/get", { access_token: accessToken, options: { min_last_updated_datetime: oldestAcceptable } });
+    return accounts.map((account) => ({ ...account, balance_is_live: true }));
   } catch (error) {
     return (await callPlaid(env, "/accounts/get", { access_token: accessToken })).accounts; // cached balances
   }
@@ -475,6 +476,9 @@ async function refreshEverything(env, wantsLiveBalances, relayAddress) {
           current: account.balances.current,
           available: account.balances.available,
           limit: account.balances.limit,
+          // How fresh this balance is, so the app can say so: asked from the bank just now, or Plaid's saved copy.
+          balance_is_live: Boolean(account.balance_is_live),
+          balance_updated_at: account.balances.last_updated_datetime || null,
           ...(cardDetails[account.account_id] || {}),
         });
       }

@@ -113,6 +113,8 @@ function sampleStoredEntries(today) {
     finance_price_changes_ignored: ["streaming|15.99"], finance_alerts_dismissed: { "low|2026": savedMs }, finance_os_bills_filter: { payers: null, range: "all", sort: "amount" },
     finance_balance_snapshots: { [day(today, -1)]: { checking: 3300, savings: 5400, cards: 600, retirement: 45000 } }, finance_os_holdings_history: { [day(today, -2)]: 45000, [day(today, -1)]: 45100 },
     finance_os_holdings: { as_of: day(today, -1), holdings: [], problems: [], relay_is_old: false }, finance_card_logos: {}, finance_checking_bank_days: { [day(today, -1)]: 3300 }, finance_card_payments_left_checking: {},
+    finance_checking_held_days: { [day(today, -1)]: [{ id: "sample-payment", account_id: "card-3333", name: "Sample Card", amount: 60, date: day(today, -1), expected_by: day(today, 1), is_counted: false }] },
+    finance_card_payments_not_counted: { "sample-payment": day(today, -1) }, finance_balance_times: { "checking-1": { label: "Checking", ms: savedMs, is_live: true } },
     finance_before_auto_setup: { credit_cards: {} }, finance_sync_state: { snapshot, stamps: { savings_goals: savedMs - 5000 }, last_ms: savedMs - 4000 },
     finance_os_pin: { salt: "sample-salt", hash: "sample-hash" }, finance_push_device: { device_id: "sample-device", device_secret: "sample-device-secret", is_on: true, public_key: "sample", preferences: { transactions: false, reminder_minute: 450, quiet_on: true } },
     finance_transactions_pulled: { "sample-item": savedMs }, finance_os_before_refresh: { credit_cards: {} },

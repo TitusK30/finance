@@ -509,7 +509,7 @@ const setupPartBody = {
           otherPay.map((other, position) => setupItemHtml(`otherpay:${position}`, other.name, payScheduleText(other), formatMoney(other.usual_take_home_amount), `data-setup-remove-otherpay="${position}"`)).join(""), "otherpay:", "Add a paycheck") : ""));
   },
   checking: (settings) => setupGroupHtml(
-    setupRowHtml("balances", "coins", "blue", "Balances", `Checking ${formatMoney(settings.starting_balances.checking_balance || 0)}${settings.starting_balances.savings_balance ? ` · Savings ${formatMoney(settings.starting_balances.savings_balance)}` : ""}${hasRelay() ? " · from your bank" : ""}`)
+    setupRowHtml("balances", "coins", "blue", "Balances", `Checking ${formatMoney(settings.starting_balances.checking_balance || 0)}${checkingBankNote(settings) ? ` (${checkingBankNote(settings)})` : ""}${settings.starting_balances.savings_balance ? ` · Savings ${formatMoney(settings.starting_balances.savings_balance)}` : ""}${hasRelay() ? " · from your bank" : ""}`)
     + setupRowHtml("floor", "shield", "amber", "Safety floor", `Warn me below ${formatMoney(settings.minimum_checking_floor ?? 0)}`)
     + setupRowHtml("everyday", "cart", "orange", "Everyday spending", settings.optional_monthly_variable_spending_allowance ? `${formatMoney(settings.optional_monthly_variable_spending_allowance)} a month` : "Not counted")),
   cards: (settings, cards = Object.entries(settings.credit_cards)) => setupGroupHtml(

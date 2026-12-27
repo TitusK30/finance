@@ -34,7 +34,10 @@ The readable copy of `BACKUP_REGISTRY` and `SETTINGS_REGISTRY` in `src/data-safe
 | `finance_auto_setup_ms` | When the bank history was first read, so it is not read over your edits again |
 | `finance_auto_maintain_day` | Day of the last daily upkeep |
 | `finance_before_auto_setup` | Settings before the bank filled them in (its Undo) |
-| `finance_checking_bank_days` | The bank's own checking balance per day (14 days) |
+| `finance_checking_bank_days` | The bank's own checking balance per day (30 days) |
+| `finance_checking_held_days` | Card payments held back from checking, per day (30 days) |
+| `finance_card_payments_not_counted` | Card payments you said not to take off checking |
+| `finance_balance_times` | When each account's balance was last read |
 | `finance_card_payments_left_checking` | Card payments found gone from checking |
 | `finance_last_refresh_ms` | Time of the last refresh |
 | `finance_last_live_balance_day` | Day of the last live balance |

@@ -80,36 +80,45 @@ function balanceChanges(currentBalances) {
   snapshots[today] = currentBalances;
   const keptDates = Object.keys(snapshots).sort().slice(-14);
   localStorage.setItem(BALANCE_SNAPSHOTS_KEY, JSON.stringify(Object.fromEntries(keptDates.map((date) => [date, snapshots[date]]))));
-  return { previous: compareDate ? snapshots[compareDate] : null, sinceText: !compareDate ? "" : daysBetween(compareDate, today) === 1 ? "since yesterday" : `since ${shortMonthDay(compareDate)}` };
+  return { previous: compareDate ? snapshots[compareDate] : null, compareDate, sinceText: !compareDate ? "" : daysBetween(compareDate, today) === 1 ? "since yesterday" : `since ${shortMonthDay(compareDate)}` };
 }
 
 // Card payments to take off checking because the card shows them paid but checking does not list them yet
 // (unclearedCardPaymentsFromChecking). One the bank's checking balance already fell by is not taken off again.
-// The bank's own checking balance is kept per day on this phone (14 days) to see how far it fell.
+// The bank's own checking balance and the payments held back are kept per day on this phone (30 days), so checking-page.js can
+// explain the number and show the last days.
 const CHECKING_BANK_DAYS_KEY = "finance_checking_bank_days";
 const LEFT_CARD_PAYMENTS_KEY = "finance_card_payments_left_checking";
 function cardPaymentsStillHeld(store, settings, bankAccounts) {
-  const checkingMask = (settings.account_masks || {}).checking;
-  const checkingAccount = (bankAccounts || []).find((account) => account.type === "depository" && account.mask === checkingMask);
+  const savedMask = (settings.account_masks || {}).checking;
+  const checkingAccounts = (bankAccounts || []).filter((account) => account.type === "depository" && (savedMask ? account.mask === savedMask : account.subtype === "checking"));
+  const checkingAccount = savedMask || checkingAccounts.length === 1 ? checkingAccounts[0] : null; // the first refresh has no saved digits yet
+  const checkingMask = checkingAccount ? checkingAccount.mask : savedMask;
   const rawNow = checkingAccount ? checkingAccount.available ?? checkingAccount.current : null;
   const bankDays = readJsonFromStorage(CHECKING_BANK_DAYS_KEY, {});
-  const { heldTotal, leftChecking } = heldCardPayments({
+  const { held, heldTotal, leftChecking } = heldCardPayments({
     store, checkingMask, today: todayText(), rawNow, rawBalancesByDay: bankDays,
     homeSnapshotsByDay: readJsonFromStorage(BALANCE_SNAPSHOTS_KEY, {}), leftBefore: readJsonFromStorage(LEFT_CARD_PAYMENTS_KEY, {}),
+    notCounted: readJsonFromStorage(NOT_COUNTED_PAYMENTS_KEY, {}),
   });
   localStorage.setItem(LEFT_CARD_PAYMENTS_KEY, JSON.stringify(leftChecking));
   if (typeof rawNow === "number") {
-    bankDays[todayText()] = rawNow;
-    const keptDates = Object.keys(bankDays).sort().slice(-14);
-    localStorage.setItem(CHECKING_BANK_DAYS_KEY, JSON.stringify(Object.fromEntries(keptDates.map((date) => [date, bankDays[date]]))));
+    localStorage.setItem(CHECKING_BANK_DAYS_KEY, JSON.stringify(newestDays({ ...bankDays, [todayText()]: rawNow }, 30)));
+    rememberHeldPayments(held.map((payment) => ({ ...payment, name: cardNameForAccount(settings, store, payment.account_id) })));
   }
   return heldTotal;
+}
+
+// Home's saved balances, as if today's held-back card payments had been held back then too (snapshotsOnTodaysBasis).
+function comparableSnapshots(settings) {
+  const heldNow = heldPaymentsOn(settings.starting_balances.as_of_date);
+  return snapshotsOnTodaysBasis(readJsonFromStorage(BALANCE_SNAPSHOTS_KEY, {}), heldNow, readJsonFromStorage(CHECKING_HELD_DAYS_KEY, {}), readJsonFromStorage(CHECKING_BANK_DAYS_KEY, {}));
 }
 
 // Checking bills and card payments that came due and that the bank has not shown as a charge yet, less the ones that how far
 // checking fell since the last day this phone saw already covers (stillOwedAfterCheckingDrop in bank-timing.js).
 function billsNotYetInBalance(settings, billsStillOwed) {
-  const snapshots = readJsonFromStorage(BALANCE_SNAPSHOTS_KEY, {});
+  const snapshots = comparableSnapshots(settings);
   const before = snapshots[lastDayBefore(snapshots, todayText())] || {};
   return stillOwedAfterCheckingDrop(billsStillOwed, before.checking, settings.starting_balances.checking_balance);
 }
@@ -127,7 +136,7 @@ function showBalances(settings) {
   const { previous, sinceText } = balanceChanges(current);
   const change = (key) => previous ? changeLineHtml(current[key], previous[key], sinceText) : "";
   document.getElementById("balance-tiles").innerHTML = `<div class="horizon-grid">
-    <div class="tile balance-tile balance-checking"><div class="small">Checking</div><div class="big-number">${moneyHtml(checking_balance)}</div>${change("checking")}</div>
+    <div class="tile balance-tile balance-checking" data-open-checking-why role="button" tabindex="0" aria-label="Checking ${formatMoney(checking_balance)}: how this number adds up"><div class="small">Checking &#8250;</div><div class="big-number">${moneyHtml(checking_balance)}</div>${change("checking")}${checkingBankNoteHtml(settings)}</div>
     <div class="tile balance-tile balance-savings"><div class="small">Savings</div><div class="big-number">${settings.account_masks && settings.account_masks.savings ? moneyHtml(savings_balance) : editableNumber("starting_balances.savings_balance", "Savings balance", savings_balance, true)}</div>${change("savings")}</div>
     <div class="tile balance-tile balance-retirement"><div class="small">Retirement</div><div class="big-number">${settings.retirement.linked ? moneyHtml(settings.retirement.balance) : editableNumber("retirement.balance", "Retirement balance", settings.retirement.balance, true)}</div>${change("retirement")}</div>
     <div class="tile balance-tile balance-networth" data-open-networth role="button"><div class="small">Net worth &#8250;</div><div class="big-number">${moneyHtml(netWorth(settings))}</div>${change("networth")}</div></div>`;
@@ -353,12 +362,11 @@ function showCards(settings) {
 }
 
 // One line of the timeline: an icon, the label (with a card's open or closed tag) and the amount.
-// Today's balance line: the number the bank shows now. When bills from the last few days have not reached the bank yet,
-// a tiny pill quietly shows where checking lands once they do.
+// Today's balance line: always the same number as Home's Checking tile. When something still comes out (or in) today, or bills from
+// the last few days have not reached the bank yet, a tiny pill quietly shows where checking lands after them.
 function todayBalanceHtml(settings, forecast) {
-  const onTheWay = forecast.today.events.some((event) => event.is_on_the_way);
-  const shownNow = onTheWay ? settings.starting_balances.checking_balance : forecast.today.checking_balance;
-  const landsAt = onTheWay ? `<span class="lands-pill" title="After the bills on their way">&#9719; ${formatMoney(forecast.today.checking_balance)}</span>` : "";
+  const shownNow = settings.starting_balances.checking_balance;
+  const landsAt = Math.abs(forecast.today.checking_balance - shownNow) >= 0.005 ? `<span class="lands-pill" title="After what is listed here">&#9719; ${formatMoney(forecast.today.checking_balance)}</span>` : "";
   return `<div class="timeline-balance small">${landsAt}balance <b>${formatMoney(shownNow)}</b></div>`;
 }
 
@@ -373,7 +381,7 @@ function timelineEventHtml(event) {
 // A card payment's reason (event.why) stays hidden until its row is tapped; Today does the same for a payment it skipped.
 document.addEventListener("click", (event) => {
   const row = event.target.closest("[data-why-tap]");
-  if (row) row.setAttribute("aria-expanded", String(row.getAttribute("aria-expanded") !== "true"));
+  if (row && !event.target.closest("button")) row.setAttribute("aria-expanded", String(row.getAttribute("aria-expanded") !== "true"));
 });
 
 // A timeline: one row per day that has something happening, with the date on a rail, the events as lines and the day's ending balance.
@@ -400,8 +408,8 @@ function showCalendar(forecast, settings) {
   const todayIsQuiet = !alreadyInBalance && forecast.today.events.length === 0;
   dayBlocks.unshift(`<div class="timeline-day"><div class="timeline-date"><span class="small">${todayParts.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" })}</span><b>${todayParts.getUTCDate()}</b><span class="small">${todayParts.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" })}</span></div>
       <div class="timeline-dot"></div>
-      ${todayIsQuiet ? `<div class="tile today-hero"${todayTap}><div class="today-eyebrow">Today \u00b7 Checking</div><div class="today-number">${formatMoney(forecast.today.checking_balance)}</div><div class="small">Nothing scheduled today</div>${skippedPayments}</div>`
-        : `<div class="tile timeline-card"${todayTap}><div class="timeline-event"><span class="timeline-label">Today</span></div>${alreadyInBalance}${forecast.today.events.map(timelineEventHtml).join("")}${skippedPayments}${todayBalanceHtml(settings, forecast)}</div>`}</div>`);
+      ${todayIsQuiet ? `<div class="tile today-hero"${todayTap}><div class="today-eyebrow">Today \u00b7 Checking</div><div class="today-number">${formatMoney(forecast.today.checking_balance)}</div><div class="small">Nothing scheduled today</div>${skippedPayments}${checkingWhyButtonHtml}</div>`
+        : `<div class="tile timeline-card"${todayTap}><div class="timeline-event"><span class="timeline-label">Today</span></div>${alreadyInBalance}${forecast.today.events.map(timelineEventHtml).join("")}${skippedPayments}${todayBalanceHtml(settings, forecast)}${checkingWhyButtonHtml}</div>`}</div>`);
   document.getElementById("calendar-list").innerHTML = `<div class="timeline">${dayBlocks.join("")}</div>`;
 }
 
@@ -517,7 +525,7 @@ function showHomeChanges(settings, forecast) {
   const today = todayText();
   const yesterday = addDays(today, -1);
   const checking = settings.starting_balances.checking_balance;
-  const { previous } = balanceChanges({ checking, savings: settings.starting_balances.savings_balance, retirement: settings.retirement.balance, networth: netWorth(settings) });
+  const { previous, compareDate } = balanceChanges({ checking, savings: settings.starting_balances.savings_balance, retirement: settings.retirement.balance, networth: netWorth(settings) });
   const nameOf = (charge) => escapeHtml(charge.merchant_name || charge.name || "Charge");
   const happened = [], comingUp = [];
   for (const deposit of payDeposits(store, settings, (transaction) => transaction.date >= yesterday)) {
@@ -546,17 +554,19 @@ function showHomeChanges(settings, forecast) {
     sinceYesterdayDetails[tileKey] = { label, bigHtml, smallText, accentClass, rows };
     return `<button class="tile balance-tile yd-tap ${accentClass}" data-yd-tile="${tileKey}" aria-label="${label}: see details"><div class="small">${label}</div><div class="big-number">${bigHtml}</div><div class="balance-change">${smallText}</div></button>`;
   };
+  const parts = checkingChange === null ? null : checkingChangeSince(settings, compareDate, previous.checking);
+  const partsText = checkingPartsText(parts);
   const checkingRows = checkingChange === null ? [] : [
-    { title: "Yesterday", sub: "last saved balance", amount: formatMoney(previous.checking) },
-    { title: "Now", sub: "after your latest refresh", amount: formatMoney(checking) },
-    { title: "Change", sub: checkingChange > 0 ? "up" : checkingChange < 0 ? "down" : "no change", amount: `${checkingChange > 0 ? "+" : checkingChange < 0 ? "-" : ""}${formatMoney(Math.abs(checkingChange))}` }];
+    { title: compareDate === yesterday ? "Yesterday" : shortMonthDay(compareDate), sub: "what the app showed", amount: formatMoney(previous.checking) },
+    ...checkingChangeRows(settings, parts, checkingChange, compareDate),
+    { title: "Now", sub: "what the app shows", amount: formatMoney(checking) }];
   const tiles = [];
   tiles.push(tile("checking", "balance-checking", "Checking", checkingChange === null || checkingChange === 0 ? "No change" : `<span class="${checkingChange > 0 ? "change-up" : "change-down"}">${checkingChange > 0 ? "\u25b2" : "\u25bc"} ${moneyHtml(Math.abs(checkingChange))}</span>`, `now ${formatMoney(checking)}`, checkingRows));
   tiles.push(tile("charges", "yd-tile-spend", "New charges", moneyHtml(charges.length ? charges[0].value : 0), charges.length ? charges[0].count : "none yet", chargeRows));
   tiles.push(tile("in", "balance-savings", "Money in", moneyIn.length ? `<span class="change-up">+${moneyHtml(sumOf(moneyIn))}</span>` : moneyHtml(0), moneyIn.length === 1 ? moneyIn[0].title : moneyIn.length ? `${moneyIn.length} deposits` : "none yet", moneyIn.map((row) => ({ title: row.title, sub: row.sub, amount: row.amount }))));
   tiles.push(tile("due", "yd-tile-due", "Due next 3 days", moneyHtml(sumOf(comingUp)), comingUp.length ? `${comingUp.length} bill${comingUp.length === 1 ? "" : "s"} \u00b7 ${comingUp[0].title}` : "nothing due", comingUp.map((row) => ({ title: row.title, sub: row.sub, amount: row.amount }))));
-  sinceYesterdayHtml = `<div class="yd-tiles"><div class="horizon-grid">${tiles.join("")}</div></div>`;
-  const hint = checkingChange ? `Checking ${checkingChange > 0 ? "\u25b2" : "\u25bc"} ${formatMoney(Math.abs(checkingChange))}` : `${happened.length + comingUp.length} thing${happened.length + comingUp.length === 1 ? "" : "s"} to see`;
+  sinceYesterdayHtml = `<div class="yd-tiles">${partsText ? `<p class="yd-why">${partsText}</p>` : ""}<div class="horizon-grid">${tiles.join("")}</div>${checkingSheetLinksHtml}</div>`;
+  const hint = checkingChange ? `Checking ${checkingChange > 0 ? "\u25b2" : "\u25bc"} ${formatMoney(Math.abs(checkingChange))}${partsText ? `: ${partsText}` : ""}` : `${happened.length + comingUp.length} thing${happened.length + comingUp.length === 1 ? "" : "s"} to see`;
   box.innerHTML = `<button class="tile yd-prompt" data-open-since-yesterday><span class="yd-prompt-icon">&#10024;</span><span><b>See what happened since yesterday!</b><span class="small">${hint}</span></span><span class="outlook-chevron">&#8250;</span></button>`;
 }
 setInterval(() => { if (!document.hidden && document.getElementById("data-status").textContent !== "Refreshing...") showStatusLine(); }, 30000);
@@ -629,9 +639,7 @@ function showEverything() {
   document.getElementById("home-content").hidden = !settings || !basicsAreSet(settings);
   if (!settings) { document.getElementById("start-here").hidden = true; setTimeout(offerRelayRestoreOnFreshPhone, 0); return; }
   showStartHere(settings);
-  let balanceSnapshots = {};
-  try { balanceSnapshots = JSON.parse(localStorage.getItem(BALANCE_SNAPSHOTS_KEY)) || {}; } catch (error) { balanceSnapshots = {}; }
-  setCheckingHistory(settings.starting_balances.checking_balance, balanceSnapshots);
+  setCheckingHistory(settings.starting_balances.checking_balance, comparableSnapshots(settings));
   const typedPay = expectedPaychecks(loadTransactionStore(), settings, todayText());
   setPaidEarlyDates([...paidEarlyPaydays(loadTransactionStore(), settings, todayText()), ...typedPay.replacedPaydays]);
   const billsUnseenThisMonth = (matchBills(settings, loadTransactionStore(), loadBillMarks(), todayText()).byMonth[todayText().slice(0, 7)] || { unseen: [] }).unseen;
@@ -1092,7 +1100,8 @@ async function refreshFromBankOnce(quiet) {
   }
   const unclearedCardPayments = cardPaymentsStillHeld(transactionStore, settings, refresh.accounts);
   const cardStatementEstimates = statementEstimatesFor(settings, refresh.accounts, Object.values(transactionStore.transactions || {}), todayText());
-  let result = applyRefresh(settings, refresh, todayText(), pendingTotals, unclearedCardPayments, cardStatementEstimates);
+  const refreshForCards = { ...refresh, accounts: cardAccountsWithListedPayments(refresh.accounts, transactionStore) };
+  let result = applyRefresh(settings, refreshForCards, todayText(), pendingTotals, unclearedCardPayments, cardStatementEstimates);
   if (readsNewWay) result.needChoice = result.needChoice.filter((question) => question.maskGroup === "card_masks"); // checking and savings were picked by what they do
   if (result.needChoice.length > 0 && !quiet) {
     // Ask once which account is which. The answer is remembered by last four digits.
@@ -1102,7 +1111,7 @@ async function refreshFromBankOnce(quiet) {
       const chosen = question.candidates[Number(prompt(`Which one is ${question.label}? Enter its number, or cancel to skip.\n${list}`)) - 1];
       if (chosen) withAnswers[question.maskGroup] = { ...withAnswers[question.maskGroup], [question.slot]: chosen.mask };
     }
-    result = applyRefresh(withAnswers, refresh, todayText(), pendingTotals, unclearedCardPayments, cardStatementEstimates);
+    result = applyRefresh(withAnswers, refreshForCards, todayText(), pendingTotals, unclearedCardPayments, cardStatementEstimates);
     // A card that got new last digits (replaced card): fold its old charges into the new account.
     for (const [cardKey, oldMask] of Object.entries(settings.card_masks || {})) {
       const newMask = (result.settings.card_masks || {})[cardKey];
@@ -1130,6 +1139,7 @@ async function refreshFromBankOnce(quiet) {
   if (upkeepChanges.length) showToast(upkeepChanges.length === 1 ? upkeepChanges[0] : `${upkeepChanges.length} updates from your bank. See Set up.`);
   localStorage.setItem(LAST_REFRESH_KEY, String(Date.now()));
   saveHoldings(refresh.holdings, todayText(), refresh.holdings_problems);
+  rememberBalanceTimes(result.settings, refresh);
   const problems = [...(refresh.problems || []), ...transactionProblems].map((problem) => `${problem.login}: ${relayErrorText(problem.error)}`);
   say(`Updated at ${new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}.`
     + (result.skipped.length ? " Skipped: " + result.skipped.join(", ") + "." : "")
