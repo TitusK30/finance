@@ -303,6 +303,14 @@ function isSavingsMove(transaction) {
 function isTransferCountedAsSpending(transaction) {
   return transaction.category === "TRANSFER_OUT" && transaction.amount > 0 && Boolean(savedFor(transactionCategoryOverrides, transaction));
 }
+// A bank line that is plainly a transfer (the bank's own category, a transfer word, a payment-app friend, or a savings word) is never spending
+// until you hold it and pick a category. Only bank accounts: a card purchase with "transfer" in its name is still a purchase.
+function isBankTransferLine(transaction, store) {
+  if (savedFor(transactionCategoryOverrides, transaction)) return false;
+  if (((store.accounts[transaction.account_id] || {}).type) !== "depository") return false;
+  const text = plainMerchantText(transaction);
+  return /^TRANSFER/.test(String(transaction.category || "")) || TRANSFER_TEXT.test(text) || /\bzelle\b|\bvenmo\b(?! ?\*)|cash ?app|apple cash/.test(text) || isSavingsMove(transaction);
+}
 function isMoneyMovedNotSpent(transaction) {
   return isCardPayment(transaction) || isSavingsMove(transaction) || ownTransferIds.has(transaction.transaction_id);
 }
@@ -339,7 +347,7 @@ function isUnlabeledMoneyMove(transaction, store) {
 // A charge you marked as a duplicate, or one paid back in full, is left out.
 function spendingCharges(store) {
   const charges = Object.values(store.transactions)
-    .filter((transaction) => (!NOT_SPENDING_CATEGORIES.includes(transaction.category) || isTransferCountedAsSpending(transaction)) && !isMoneyMovedNotSpent(transaction) && !isUnlabeledMoneyMove(transaction, store) && !chargeFlagOf(transaction).duplicate)
+    .filter((transaction) => (!NOT_SPENDING_CATEGORIES.includes(transaction.category) || isTransferCountedAsSpending(transaction)) && !isMoneyMovedNotSpent(transaction) && !isBankTransferLine(transaction, store) && !isUnlabeledMoneyMove(transaction, store) && !chargeFlagOf(transaction).duplicate)
     .map((transaction) => {
       const theirShare = paybackShareOf(transaction);
       const purchaseDate = purchaseDateOf(transaction);
