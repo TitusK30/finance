@@ -303,11 +303,12 @@ function isSavingsMove(transaction) {
 function isTransferCountedAsSpending(transaction) {
   return transaction.category === "TRANSFER_OUT" && transaction.amount > 0 && Boolean(savedFor(transactionCategoryOverrides, transaction));
 }
-// A bank line that is plainly a transfer (the bank's own category, a transfer word, a payment-app friend, or a savings word) is never spending
+// A bank line that is plainly a transfer or a deposit (money in that is not a refund, the bank's own category, a transfer word, a payment-app friend, or a savings word) is never spending
 // until you hold it and pick a category. Only bank accounts: a card purchase with "transfer" in its name is still a purchase.
 function isBankTransferLine(transaction, store) {
   if (savedFor(transactionCategoryOverrides, transaction)) return false;
   if (((store.accounts[transaction.account_id] || {}).type) !== "depository") return false;
+  if (transaction.amount < 0 && !isRefund(transaction)) return true; // money coming into a bank account (a check deposited by phone, a transfer in) is not a refund of spending
   const text = plainMerchantText(transaction);
   return /^TRANSFER/.test(String(transaction.category || "")) || TRANSFER_TEXT.test(text) || /\bzelle\b|\bvenmo\b(?! ?\*)|cash ?app|apple cash/.test(text) || isSavingsMove(transaction);
 }

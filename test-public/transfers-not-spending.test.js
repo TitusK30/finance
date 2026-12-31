@@ -36,3 +36,14 @@ test("a card purchase with the word transfer in it is still a purchase", () => {
   const store = storeWith([{ name: "Sample Transfer Bakery", amount: 9, category: "FOOD_AND_DRINK", account_id: "card1" }]);
   assert.equal(spending.spendingCharges(store).length, 1);
 });
+
+test("a deposit into a bank account is not spending and does not lower it, but a merchant refund still does", () => {
+  spending.setTransactionCategories({});
+  const store = storeWith([
+    { name: "Remote Online Deposit", amount: -5000, category: "OTHER" },
+    { name: "Sample Shop", amount: 40, category: "GENERAL_MERCHANDISE" },
+    { name: "Sample Shop refund", amount: -15, category: "GENERAL_MERCHANDISE" },
+  ]);
+  const total = spending.spendingCharges(store).reduce((sum, charge) => sum + charge.amount, 0);
+  assert.equal(Math.round(total * 100) / 100, 25);
+});
