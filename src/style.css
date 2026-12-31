@@ -3820,4 +3820,8 @@ html[data-style="classic"] :is(.checking-list, .checking-split > div) { border-r
   .checking-day > .checking-row > .checking-dot { grid-column: 1; }
 }
 @media (prefers-reduced-motion: reduce) { .checking-chevron { transition: none; } .yd-detail { animation: none; } }
+/* What's counted (Spending, tap the total): the same sheet, with a quiet end */
+[data-open-counted] { cursor: pointer; }
+.counted-button { display: block; min-height: 44px; margin: 6px 0 -10px; padding: 8px 0; border: 0; background: none; color: var(--muted-text); font: inherit; font-size: 13px; text-align: left; }
+.counted-out { padding: 0 14px; font-size: 13px; color: var(--muted-text); } .counted-out > b { font-weight: 600; color: var(--soft-text); }
 /* ---- End of checking explained ---- */

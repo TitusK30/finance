@@ -151,11 +151,8 @@ function monthOutlookHtml(settings) {
     ? `<div class="tile small">Left to spend fills in after your next refresh.</div>`
     : `<div class="tile empty-start"><span class="empty-start-icon">&#128181;</span><b>See what is left to spend</b><span>Link your bank and this shows what is left this month after bills.</span><button class="add-dashed" data-setup-open="relay">+ Connect my bank</button></div>`;
   const billMatches = matchBills(settings, store, loadBillMarks(), todayText());
-  // Everything else = non-bill spending, plus money sent out by Zelle, Venmo and transfers, minus money received that way.
-  const transfers = transfersInMonth(store, yearMonth, settings, (charge) => Boolean(billMatches.billCharges[charge.transaction_id]));
-  const monthSpending = monthlyBreakdown(nonBillCharges(settings, store, billMatches), yearMonth);
-  const everythingElse = monthSpending.total + transfers.totalOut - transfers.totalIn;
-  const billsCharged = Object.values(store.transactions).filter((charge) => billMatches.billCharges[charge.transaction_id] && charge.date.startsWith(yearMonth) && charge.amount > 0).reduce((sum, charge) => sum + charge.amount, 0);
+  // The same sum as Total spent on Spending: transfers and savings are never in it.
+  const { everythingElse, billsTotal: billsCharged } = monthSpendingTotals(store, nonBillCharges(settings, store, billMatches), billMatches.billCharges, yearMonth);
   const billsUnpaid = billsStillToPay(billMatches, yearMonth).reduce((sum, bill) => sum + bill.amount, 0);
   const earnedSoFar = earnedInMonth(store, yearMonth, settings).total;
   const ahead = paydaysAhead(settings, store, yearMonth);
@@ -291,12 +288,8 @@ function showMonthReview(settings) {
   if (Number(todayText().slice(8, 10)) > 7 || !hasMonth || localStorage.getItem(REVIEW_HIDDEN_KEY) === thisMonth) { box.innerHTML = ""; return; }
   const billMatches = matchBills(settings, store, loadBillMarks(), todayText());
   const charges = nonBillCharges(settings, store, billMatches);
-  const isBill = (charge) => Boolean(billMatches.billCharges[charge.transaction_id]);
-  const transfers = transfersInMonth(store, reviewedMonth, settings, isBill);
-  const monthCharges = monthlyBreakdown(charges, reviewedMonth);
-  const billsPaid = Object.values(store.transactions).filter((charge) => isBill(charge) && charge.date.startsWith(reviewedMonth) && charge.amount > 0).reduce((sum, charge) => sum + charge.amount, 0);
+  const { month: monthCharges, total: spent } = monthSpendingTotals(store, charges, billMatches.billCharges, reviewedMonth);
   const earned = earnedInMonth(store, reviewedMonth, settings).total;
-  const spent = monthCharges.total + billsPaid + transfers.totalOut - transfers.totalIn;
   const net = earned - spent;
   const facts = monthReviewFacts(budgetRows(settings, monthCharges), monthComparison(charges, reviewedMonth));
   const monthName = monthLabel(reviewedMonth).split(" ")[0];
@@ -466,7 +459,7 @@ function payWentAnswerHtml(settings, store, yearMonth, billsTotal, spentExcludin
     <div class="versus-net ${net >= 0 ? "positive" : "negative"}">${net >= 0 ? "+" : "&minus;"}${formatMoney(Math.abs(net))} <span>${net >= 0 ? "left over" : "overspent"} in ${monthName}</span></div>${match}${notice}</div>`;
 }
 
-function spendingQuestionsHtml({ settings, store, month, merchantRows, allCharges, charges, billsTotal, transfersNetOut, spentTotal, billsStillToPayTotal, savingsMoves, isBill }) {
+function spendingQuestionsHtml({ settings, store, month, merchantRows, allCharges, charges, billsTotal, spentTotal, billsStillToPayTotal, savingsMoves, billCharges }) {
   const yearMonth = spendingMonthShown;
   const isCurrent = yearMonth === todayText().slice(0, 7);
   const earnedSoFar = earnedInMonth(store, yearMonth, settings).total;
@@ -493,7 +486,7 @@ function spendingQuestionsHtml({ settings, store, month, merchantRows, allCharge
     eatingout: eatingOutAnswerHtml(visitStats(charges.filter((charge) => charge.date.startsWith(yearMonth) && categoryOf(charge) === "FOOD_AND_DRINK")), (usualAverages.find((entry) => entry.category === "FOOD_AND_DRINK") || {}).average, isCurrent, daysInShownMonth / daysSoFar),
     paywent: isCurrent ? "" : payWentAnswerHtml(settings, store, yearMonth, billsTotal, Math.round((spentTotal - billsTotal) * 100) / 100),
     earnedspent: earnedSpentAnswerHtml(earnedVersusSpent({ earnedSoFar, payStillAhead: paydaysAhead(settings, store, yearMonth).amount, spentSoFar: spentTotal, billsStillToPay: isCurrent ? billsStillToPayTotal : 0 }), isCurrent, monthLabel(yearMonth).split(" ")[0]),
-    pie: spendingPieHtml(spendingPieSlices(month.categories, billsTotal, transfersNetOut)),
+    pie: spendingPieHtml(spendingPieSlices(month.categories, billsTotal)),
     places: merchantRows ? `<div class="places-tile">${merchantRows}</div>` : "",
     pace: paceTileHtml(allCharges, yearMonth),
     vslast: !isCurrent ? "" : vsLastMonthHtml(charges, yearMonth).replace("<details", "<details open"),
@@ -502,7 +495,7 @@ function spendingQuestionsHtml({ settings, store, month, merchantRows, allCharge
     outlook: outlookAnswerHtml(monthEndOutlook(month.total, yearMonth, todayText()), monthlyBreakdown(charges, previousYearMonth(yearMonth)).total, yearMonth),
     bycard: byCardAnswerHtml(spendingByAccount(allCharges, yearMonth).map((entry) => ({ ...entry, name: cardNameForAccount(settings, store, entry.accountId) || "Other account" }))),
     trend: trendAnswerHtml(fullMonthsOfHistory(recentYearMonths(yearMonth, 6), earliestTransactionDate(store), yearMonth).map((monthKey) => ({ yearMonth: monthKey,
-      total: Math.round((monthlyBreakdown(charges, monthKey).total + Object.values(store.transactions).filter((charge) => isBill(charge) && charge.date.startsWith(monthKey) && charge.amount > 0).reduce((sum, charge) => sum + charge.amount, 0)) * 100) / 100 })), yearMonth),
+      total: monthSpendingTotals(store, charges, billCharges, monthKey).total })), yearMonth),
   };
   const bubbles = SPENDING_QUESTIONS.filter(([key]) => spendingAnswers[key]).map((entry) => `<button class="question-bubble" data-spending-question="${entry[0]}"><span class="question-icon">${entry[1]}</span><span>${spendingQuestionText(entry, yearMonth)}</span></button>`).join("");
   const questionCount = SPENDING_QUESTIONS.filter(([key]) => spendingAnswers[key]).length;
@@ -544,7 +537,7 @@ function earnedSpentAnswerHtml(result, isCurrent, monthName) {
     <div class="answer-note">${trendPillHtml(-result.estimatedLeft, `${formatMoney(Math.abs(result.estimatedLeft))} ${result.estimatedLeft >= 0 ? "left" : "over"} by month end (estimate)`)}</div>` : "";
   return `<div class="answer-headline">${headline}</div>${bar("is-earned", isCurrent ? "Earned so far" : `Earned in ${monthName}`, result.earnedSoFar)}${bar("is-spent", isCurrent ? "Spent so far" : `Spent in ${monthName}`, result.spentSoFar)}
     <div class="versus-net ${result.netSoFar >= 0 ? "positive" : "negative"}">${result.netSoFar >= 0 ? "+" : "&minus;"}${formatMoney(Math.abs(result.netSoFar))} <span>${isCurrent ? `${result.netSoFar >= 0 ? "ahead" : "behind"} so far` : result.netSoFar >= 0 ? "left over" : "overspent"}</span></div>
-    ${estimate}<div class="small insight-foot">Spent includes bills, subscriptions and money sent by transfer. Savings moves and card payments are left out.</div>`;
+    ${estimate}<div class="small insight-foot">Spent includes bills and subscriptions. Transfers, savings moves and card payments are left out.</div>`;
 }
 
 function byCardAnswerHtml(rows) {
@@ -691,6 +684,29 @@ document.addEventListener("click", (event) => {
   document.getElementById("page-spending").appendChild(cover); // inside the page so the Spending styles apply
 });
 
+// "What's counted" (tap the big total): the total, then bills and each category that add up to it, each opening to its charges,
+// and at the end what was left out. Built from the same sum as the page, so it can never tell another story.
+function whatsCountedHtml(settings) {
+  const store = loadTransactionStore();
+  const { billCharges } = matchBills(settings, store, loadBillMarks(), todayText());
+  const { month, bills, billsTotal, total } = monthSpendingTotals(store, nonBillCharges(settings, store, { billCharges }), billCharges, spendingMonthShown);
+  const { transfers, savings, cardPayments, loanPayments } = notCountedInMonth(store, billCharges, spendingMonthShown, settings);
+  const line = (name, amount) => `<div class="checking-line is-plain"><span>${name}</span><b>${amount}</b></div>`;
+  const chargeLines = (charges) => charges.map((charge) => line(`${shortMonthDay(charge.date)} &middot; ${escapeHtml(merchantName(charge))}`, formatMoney(charge.amount))).join("");
+  const fold = (key, name, amount, body) => checkingFoldHtml(escapeHtml(key), checkingRowInsideHtml(name, "", amount), body);
+  const inAndOut = (moneyIn, moneyOut) => `${formatMoney(moneyIn)} in &middot; ${formatMoney(moneyOut)} out`;
+  const leftOut = [
+    transfers.items.length ? line("Transfers", inAndOut(transfers.totalIn, transfers.totalOut)) : "",
+    savings.items.length ? line("Savings", inAndOut(savings.toSavings, savings.fromSavings)) : "",
+    cardPayments ? line("Card payments", formatMoney(cardPayments)) : "",
+    loanPayments ? line("Loan payments not on your Bills tab", formatMoney(loanPayments)) : "",
+  ].join("");
+  return checkingLeadHtml(monthLabel(spendingMonthShown), moneyHtml(total), "")
+    + `<div class="checking-list">${bills.length ? fold("BILLS", "Bills and subscriptions", formatMoney(billsTotal), chargeLines(bills)) : ""}${month.categories.map((entry) => fold(entry.category, escapeHtml(entry.name), formatMoney(entry.total), chargeLines(entry.charges))).join("")}</div>`
+    + `<div class="counted-out"><b>Not counted</b>${leftOut || line("Transfers, savings, card payments", "none")}</div>`;
+}
+document.addEventListener("click", (event) => { if (event.target.closest("[data-open-counted]")) openCheckingSheet("What's counted", whatsCountedHtml); });
+
 function showSpendingPage(settings) {
   const page = document.getElementById("page-spending");
   const store = loadTransactionStore();
@@ -711,16 +727,13 @@ function showSpendingPage(settings) {
   const months = monthsWithSpending(allCharges);
   if (!months.includes(spendingMonthShown)) spendingMonthShown = months[0];
   const position = months.indexOf(spendingMonthShown);
-  const month = monthlyBreakdown(charges, spendingMonthShown);
+  const { month, bills: billRows, billsTotal, everythingElse: everythingElseTotal, total: spentTotal } = monthSpendingTotals(store, charges, billMatches.billCharges, spendingMonthShown);
   const transfers = transfersInMonth(store, spendingMonthShown, settings, isBill);
-  const everythingElseTotal = Math.round((month.total + transfers.totalOut - transfers.totalIn) * 100) / 100;
   const olderMonth = months[position + 1];
   const newerMonth = months[position - 1];
   const monthButton = (label, target) => target ? `<button class="small-button" data-spending-month="${target}">${label}</button>` : `<button class="small-button" disabled>${label}</button>`;
 
-    // Bills and subscriptions in this month (leftover from the totals above) and the ones not seen yet.
-  const billRows = Object.values(store.transactions).filter((charge) => isBill(charge) && charge.date.startsWith(spendingMonthShown) && charge.amount > 0).sort((first, second) => first.date.localeCompare(second.date));
-  const billsTotal = billRows.reduce((sum, charge) => sum + charge.amount, 0);
+  // Bills and subscriptions in this month not seen yet.
   const notSeen = billsStillToPay(billMatches, spendingMonthShown);
   const neverCharged = (billMatches.byMonth[spendingMonthShown] || {}).neverCharged || [];
   const stillToPay = Math.round(notSeen.reduce((sum, bill) => sum + bill.amount, 0) * 100) / 100;
@@ -736,7 +749,7 @@ function showSpendingPage(settings) {
     ${notSeen.length ? `<div class="open-group-label">Still to pay this month</div>${notSeen.map((bill) => openRowHtml(dateBadgeHtml(bill.expected), escapeHtml(bill.name), bill.overdue ? `<span class="pending-tag overdue-tag">\u26a0\ufe0f past due</span>` : `due ${shortMonthDay(bill.expected)}`, formatMoney(bill.amount), ` class="open-row open-row-faded"`)).join("")}` : ""}
     ${neverCharged.length ? `<div class="open-group-label">\u26a0\ufe0f Never charged (not counted)</div>${neverCharged.map((bill) => openRowHtml(dateBadgeHtml(bill.expected), escapeHtml(bill.name), `due ${shortMonthDay(bill.expected)}`, formatMoney(bill.amount), ` class="open-row open-row-faded"`)).join("")}` : ""}</details>` : "";
 
-  const pending = pendingCharges(store).filter((charge) => !isBill(charge) && !isMoneyMovedNotSpent(charge) && charge.date.startsWith(spendingMonthShown));
+  const pending = charges.filter((charge) => charge.pending && charge.amount > 0 && charge.date.startsWith(spendingMonthShown)); // part of the total, so a pending transfer is not here
   const pendingTile = pending.length ? `<details class="tile category-tile spending-accent" style="--tile-accent:var(--warning)"><summary><div class="tile-row"><b>Pending</b><b class="amber-text">${formatMoney(pending.reduce((sum, charge) => sum + charge.amount, 0))}</b></div>
 </summary>${pending.map((charge) => chargeRowHtml(settings, store, charge)).join("")}</details>` : "";
 
@@ -746,7 +759,7 @@ function showSpendingPage(settings) {
     const overBudget = limit > 0 && entry.total > limit;
     const budgetNote = limit > 0 ? ` · <span class="${overBudget ? "negative" : ""}">${formatMoney(entry.total)} of ${formatMoney(limit)} budget</span>` : "";
     return `<details class="tile category-tile spending-accent" style="--tile-accent:${CATEGORY_COLORS[entry.category] || "var(--muted-text)"}">
-    <summary><div class="tile-row"><b>${entry.name}</b><b>${formatMoney(entry.total)}</b></div>
+    <summary><div class="tile-row"><b>${escapeHtml(entry.name)}</b><b>${formatMoney(entry.total)}</b></div>
       <div class="bar"><div class="bar-fill" style="width:${entry.share}%${overBudget ? ";background:var(--bad)" : ""}"></div></div>
       <div class="small">${entry.share}% of the month · ${entry.charges.length} charge${entry.charges.length === 1 ? "" : "s"}${budgetNote}</div></summary>
     ${entry.charges.map((charge) => chargeRowHtml(settings, store, charge)).join("")}</details>`;
@@ -758,7 +771,7 @@ function showSpendingPage(settings) {
   const transferRows = transfers.items.map((transfer) => openRowHtml(dateBadgeHtml(transfer.date), escapeHtml(merchantName(transfer)), transfer.amount < 0 ? "money in" : "money out", `<span class="amount-nowrap ${transfer.amount < 0 ? "positive" : "negative"}">${transfer.amount < 0 ? "+" : "&minus;"}${formatMoney(Math.abs(transfer.amount))}</span>`, ` class="open-row charge-row transfer-row" data-charge-id="${escapeHtml(transfer.transaction_id)}"`)).join("");
   const netTransfers = Math.round((transfers.totalIn - transfers.totalOut) * 100) / 100;
   const transfersTile = transfers.items.length ? `<details class="tile category-tile spending-accent" style="--tile-accent:${netTransfers >= 0 ? "var(--good)" : "var(--bad)"}"><summary><div class="tile-row"><b>Transfers</b><b class="${netTransfers >= 0 ? "positive" : "negative"}">${netTransfers >= 0 ? "+" : "&minus;"}${formatMoney(Math.abs(netTransfers))}</b></div>
-    <div class="small">${transfers.items.length} transfer${transfers.items.length === 1 ? "" : "s"}</div></summary>${transferRows}</details>` : "";
+    <div class="small">${transfers.items.length} transfer${transfers.items.length === 1 ? "" : "s"} · not counted as spending</div></summary>${transferRows}</details>` : "";
 
   // Money moved to or from your savings (found by the savings words in Set up). Not spending, just shown here.
   const savingsMoves = savingsMovesInMonth(store, spendingMonthShown, settings);
@@ -781,18 +794,18 @@ function showSpendingPage(settings) {
       <span class="month-result-item">Net <b class="${netThatMonth >= 0 ? "positive" : "negative"}">${netThatMonth >= 0 ? "+" : "&minus;"}${formatMoney(Math.abs(netThatMonth))}</b></span><i class="month-result-line ${netThatMonth >= 0 ? "is-good" : "is-bad"}"></i></div>`;
   }
   const heroTile = `<div class="tile spend-hero"><div class="hero-label">${spendingMonthShown === todayText().slice(0, 7) ? "Total spent this month" : `Total spent in ${monthLabel(spendingMonthShown).split(" ")[0]}`}</div>
-      <div class="huge-number">${moneyHtml(Math.round((everythingElseTotal + billsTotal) * 100) / 100)}</div>
+      <div class="huge-number" data-open-counted>${moneyHtml(spentTotal)}</div>
       <div class="split-bar"><div class="split-bills" style="width:${billsSharePercent}%"></div></div>
       <div class="spend-split">
         <div class="spend-split-card"><div class="spend-split-label"><span class="dot dot-bills"></span>Bills and subscriptions</div><div class="split-number">${formatMoney(billsTotal)}</div></div>
         <div class="spend-split-card"><div class="spend-split-label"><span class="dot dot-else"></span>Everything else</div><div class="split-number">${formatMoney(everythingElseTotal)}</div>${month.pendingTotal > 0 ? `<div class="spend-split-note">incl. ${formatMoney(month.pendingTotal)} pending</div>` : ""}</div>
       </div>
-      ${stillToPayLine}${monthResultLine}</div>`;
+      ${stillToPayLine}${monthResultLine}<button class="counted-button" data-open-counted>What's counted &#8250;</button></div>`;
   // Every block by its key; Customize Spending decides the order and which are shown.
   const spendingBlocks = { hero: heroTile, review: reviewBlockHtml(settings, store, allCharges), owed: owedBlockHtml(settings, store), pending: pendingTile, categories: categoryRows,
     bills: billsTile, transfers: transfersTile, savings: savingsTile, recurring: recurringTile,
-    questions: spendingQuestionsHtml({ settings, store, month, merchantRows, allCharges, charges, billsTotal, transfersNetOut: transfers.totalOut - transfers.totalIn,
-      spentTotal: everythingElseTotal + billsTotal, billsStillToPayTotal: stillToPay, savingsMoves, isBill }) };
+    questions: spendingQuestionsHtml({ settings, store, month, merchantRows, allCharges, charges, billsTotal,
+      spentTotal, billsStillToPayTotal: stillToPay, savingsMoves, billCharges: billMatches.billCharges }) };
   const layout = spendingLayoutOf(settings);
   page.innerHTML = `<h2>Spending</h2>
     <div class="tile-row month-nav">${monthButton("‹", olderMonth)}<b>${monthLabel(spendingMonthShown)}</b>${monthButton("›", newerMonth)}</div>

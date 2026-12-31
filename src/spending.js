@@ -303,14 +303,35 @@ function isSavingsMove(transaction) {
 function isTransferCountedAsSpending(transaction) {
   return transaction.category === "TRANSFER_OUT" && transaction.amount > 0 && Boolean(savedFor(transactionCategoryOverrides, transaction));
 }
-// A bank line that is plainly a transfer or a deposit (money in that is not a refund, the bank's own category, a transfer word, a payment-app friend, or a savings word) is never spending
-// until you hold it and pick a category. Only bank accounts: a card purchase with "transfer" in its name is still a purchase.
-function isBankTransferLine(transaction, store) {
-  if (savedFor(transactionCategoryOverrides, transaction)) return false;
-  if (((store.accounts[transaction.account_id] || {}).type) !== "depository") return false;
-  if (transaction.amount < 0 && !isRefund(transaction)) return true; // money coming into a bank account (a check deposited by phone, a transfer in) is not a refund of spending
+// A line that reads like money moved, by the bank's category, its words, or its other half on another of your accounts.
+// A card purchase with "transfer" in its name is still a purchase; on a card only a money app (Apple Cash, Cash App) or a payment to the card is a move.
+const SAVINGS_ACCOUNT_KINDS = ["savings", "cash management", "money market"];
+function readsLikeTransfer(transaction, store) {
+  const account = store.accounts[transaction.account_id] || {};
+  const category = String(transaction.category || "");
   const text = plainMerchantText(transaction);
-  return /^TRANSFER/.test(String(transaction.category || "")) || TRANSFER_TEXT.test(text) || /\bzelle\b|\bvenmo\b(?! ?\*)|cash ?app|apple cash/.test(text) || isSavingsMove(transaction);
+  const isUnsorted = !category || category === "OTHER"; // the bank did not say what it is
+  const isVague = isUnsorted || category === "GENERAL_SERVICES";
+  if (/^TRANSFER/.test(category)) return true;
+  if (account.type === "credit") {
+    if (transaction.amount < 0) return isUnsorted && !isRefund(transaction) && /\b(payment|autopay|pymt|pmt)\b/.test(text);
+    return /\bzelle\b|apple cash/.test(text) || (isVague && /\bvenmo\b|cash ?app\b/.test(text));
+  }
+  if (account.type !== "depository") return false;
+  if (TRANSFER_TEXT.test(text) || /\bzelle\b|\bvenmo\b|cash ?app|apple cash/.test(text) || isSavingsMove(transaction)) return true;
+  if (isUnsorted && (/\batm\b|cash withdrawal/.test(text) || (/\bpaypal\b/.test(text) && !/paypal ?\*/i.test(String(transaction.name || ""))))) return true;
+  if (isUnsorted && transaction.amount > 0 && SAVINGS_ACCOUNT_KINDS.includes(account.subtype)) return true; // money leaving the savings account itself
+  return isVague && ownMoveIds.has(transaction.transaction_id);
+}
+// Transfers and deposits (money into a bank account that is not a refund) are never spending until you hold one and pick a category.
+function isTransferLine(transaction, store) {
+  if (savedFor(transactionCategoryOverrides, transaction)) return false;
+  const isDeposit = transaction.amount < 0 && !isRefund(transaction) && (store.accounts[transaction.account_id] || {}).type === "depository";
+  return isDeposit || readsLikeTransfer(transaction, store);
+}
+// Paying a card or moving money to savings is not a bill, even when a bill's words happen to fit the line.
+function isNeverABill(transaction) {
+  return isSavingsMove(transaction) || (isCardPayment(transaction) && !isOtherLoanPayment(transaction));
 }
 function isMoneyMovedNotSpent(transaction) {
   return isCardPayment(transaction) || isSavingsMove(transaction) || ownTransferIds.has(transaction.transaction_id);
@@ -319,10 +340,10 @@ function isMoneyMovedNotSpent(transaction) {
 // The newer way also spots moves between your own accounts by their two sides: the same amount leaves one bank account and lands in
 // another within 4 days, and either line reads like a transfer.
 let ownTransferIds = new Set();
+let ownMoveIds = new Set(); // the same pairs, found in both ways of reading: only used to keep a move out of spending
 const TRANSFER_TEXT = /transfer|\bxfer\b|\btrnsfr\b|sweep|round ?up/;
 function setOwnTransferPairs(store) {
-  ownTransferIds = new Set();
-  if (!readsTheNewWay()) return;
+  ownMoveIds = new Set();
   const isBankAccount = (transaction) => (store.accounts[transaction.account_id] || {}).type === "depository";
   const looksLikeTransfer = (transaction) => /^TRANSFER/.test(String(transaction.category || "")) || TRANSFER_TEXT.test(plainMerchantText(transaction));
   const landedByAmount = {};
@@ -330,9 +351,10 @@ function setOwnTransferPairs(store) {
   for (const landed of bankLines) if (landed.amount < 0) (landedByAmount[(-landed.amount).toFixed(2)] = landedByAmount[(-landed.amount).toFixed(2)] || []).push(landed);
   for (const left of bankLines) {
     if (!(left.amount > 0)) continue;
-    const landed = (landedByAmount[left.amount.toFixed(2)] || []).find((other) => other.account_id !== left.account_id && !ownTransferIds.has(other.transaction_id) && daysApartOf(left.date, other.date) <= 4 && (looksLikeTransfer(left) || looksLikeTransfer(other)));
-    if (landed) { ownTransferIds.add(left.transaction_id); ownTransferIds.add(landed.transaction_id); }
+    const landed = (landedByAmount[left.amount.toFixed(2)] || []).find((other) => other.account_id !== left.account_id && !ownMoveIds.has(other.transaction_id) && daysApartOf(left.date, other.date) <= 4 && (looksLikeTransfer(left) || looksLikeTransfer(other)));
+    if (landed) { ownMoveIds.add(left.transaction_id); ownMoveIds.add(landed.transaction_id); }
   }
+  ownTransferIds = readsTheNewWay() ? ownMoveIds : new Set();
 }
 
 // A bank line with no category that is plainly not a purchase: a transfer, a loan payment, or money coming in that is not a refund.
@@ -343,12 +365,18 @@ function isUnlabeledMoneyMove(transaction, store) {
   return isPeerTransfer(transaction) || TRANSFER_TEXT.test(plainMerchantText(transaction)) || OTHER_LOAN_TEXT.test(plainMerchantText(transaction)) || /\batm\b|cash withdrawal/.test(plainMerchantText(transaction));
 }
 
+// The one test for "is this spending". Every total, category and list goes through it.
+function countsAsSpending(transaction, store) {
+  return (!NOT_SPENDING_CATEGORIES.includes(transaction.category) || isTransferCountedAsSpending(transaction)) && !isMoneyMovedNotSpent(transaction)
+    && !isTransferLine(transaction, store) && !isUnlabeledMoneyMove(transaction, store) && !chargeFlagOf(transaction).duplicate;
+}
+
 // Everything that counts as spending (card and bank purchases, refunds as negatives), newest first.
 // Each one is a copy: dated by when you bought it, less any share someone pays you back, with refunds tied to their purchase.
 // A charge you marked as a duplicate, or one paid back in full, is left out.
 function spendingCharges(store) {
   const charges = Object.values(store.transactions)
-    .filter((transaction) => (!NOT_SPENDING_CATEGORIES.includes(transaction.category) || isTransferCountedAsSpending(transaction)) && !isMoneyMovedNotSpent(transaction) && !isBankTransferLine(transaction, store) && !isUnlabeledMoneyMove(transaction, store) && !chargeFlagOf(transaction).duplicate)
+    .filter((transaction) => countsAsSpending(transaction, store))
     .map((transaction) => {
       const theirShare = paybackShareOf(transaction);
       const purchaseDate = purchaseDateOf(transaction);
@@ -525,7 +553,8 @@ function usualPayDeposit(store, settings) {
 }
 
 // Money moved in or out of your bank accounts that is neither pay nor spending: Zelle, Venmo, Cash App, PayPal,
-// Apple Cash and transfers the bank labels as transfers. Card payments are left out (cards are not bank accounts).
+// Apple Cash and transfers the bank labels as transfers, plus money sent from a card that way. Card payments are left out.
+// Never part of total spent, and a line that counts as spending is never listed here.
 // Transfers to or from your own savings are not spending and are skipped. Add other names to settings.transfers_ignore_text.
 function transfersInMonth(store, yearMonth, settings, isBill = () => false) {
   const inMonth = (transaction) => transaction.date.startsWith(yearMonth);
@@ -543,11 +572,10 @@ function transfersInMonth(store, yearMonth, settings, isBill = () => false) {
   };
   const items = Object.values(store.transactions).filter((transaction) => {
     if (ignoredWords.some((word) => plainMerchantText(transaction).includes(word)) || isSavingsAccountsOwnCopy(transaction)) return false;
-    if (transaction.pending || !transaction.date.startsWith(yearMonth) || payIds.has(transaction.transaction_id) || isBill(transaction) || isMoneyMovedNotSpent(transaction) || isTransferCountedAsSpending(transaction)) return false;
+    if (transaction.pending || !transaction.date.startsWith(yearMonth) || payIds.has(transaction.transaction_id) || isBill(transaction) || isMoneyMovedNotSpent(transaction) || isTransferCountedAsSpending(transaction) || countsAsSpending(transaction, store)) return false;
     const account = store.accounts[transaction.account_id];
-    if (!account || account.type !== "depository") return false;
-    const text = plainMerchantText(transaction);
-    return transaction.category === "TRANSFER_IN" || transaction.category === "TRANSFER_OUT" || /zelle|venmo|cash app|cashapp|paypal|apple cash/.test(text);
+    if (!account || (account.type !== "depository" && !(account.type === "credit" && transaction.amount > 0))) return false;
+    return readsLikeTransfer(transaction, store) || (account.type === "depository" && /paypal/.test(plainMerchantText(transaction)));
   }).sort((first, second) => second.date.localeCompare(first.date));
   const sumOf = (list) => roundCents(list.reduce((sum, transaction) => sum + Math.abs(transaction.amount), 0));
   return { items, totalIn: sumOf(items.filter((transaction) => transaction.amount < 0)), totalOut: sumOf(items.filter((transaction) => transaction.amount > 0)) };
@@ -601,6 +629,35 @@ function monthlyBreakdown(charges, yearMonth) {
   const topMerchants = Object.entries(merchantTotals).filter(([, amount]) => amount > 0).sort((first, second) => second[1] - first[1]).slice(0, 5).map(([name, amount]) => ({ name, amount }));
   const pendingTotal = roundCents(inMonth.filter((charge) => charge.pending && charge.amount > 0).reduce((sum, charge) => sum + charge.amount, 0));
   return { yearMonth, total, categories, topMerchants, pendingTotal };
+}
+
+// Bill charges that count in a month. A savings move, a card payment or a move between your own accounts never does,
+// even when it fits a bill's words, unless you marked it as a bill or picked its category by hand.
+function billChargesInMonth(store, billCharges, yearMonth) {
+  const isOwnMove = (charge) => isNeverABill(charge) || (ownMoveIds.has(charge.transaction_id) && readsLikeTransfer(charge, store));
+  const isChosenByHand = (charge) => billCharges[charge.transaction_id] === "Marked by you" || savedFor(transactionCategoryOverrides, charge);
+  return Object.values(store.transactions).filter((charge) => billCharges[charge.transaction_id] && charge.date.startsWith(yearMonth) && charge.amount > 0 && (isChosenByHand(charge) || !isOwnMove(charge)))
+    .sort((first, second) => first.date.localeCompare(second.date));
+}
+
+// The one place a month's spending is added up: total = bills + every category. Transfers and savings are in neither.
+// charges = spending that is not a bill (nonBillCharges); billCharges = what matchBills found.
+function monthSpendingTotals(store, charges, billCharges, yearMonth) {
+  const month = monthlyBreakdown(charges, yearMonth);
+  const bills = billChargesInMonth(store, billCharges, yearMonth);
+  const billsTotal = roundCents(bills.reduce((sum, charge) => sum + charge.amount, 0));
+  return { month, bills, billsTotal, everythingElse: month.total, total: roundCents(month.total + billsTotal) };
+}
+
+// What was left out of the month's total, for the "What's counted" sheet: { transfers, savings, cardPayments, loanPayments }.
+function notCountedInMonth(store, billCharges, yearMonth, settings) {
+  const transfers = transfersInMonth(store, yearMonth, settings, (charge) => Boolean(billCharges[charge.transaction_id]));
+  const countedBills = new Set(billChargesInMonth(store, billCharges, yearMonth).map((charge) => charge.transaction_id));
+  const paidFromBank = Object.values(store.transactions).filter((transaction) => transaction.amount > 0 && transaction.date.startsWith(yearMonth) && !countedBills.has(transaction.transaction_id)
+    && (store.accounts[transaction.account_id] || {}).type === "depository" && !isSavingsMove(transaction) && !countsAsSpending(transaction, store));
+  const isCard = (transaction) => isCardPayment(transaction) && !isOtherLoanPayment(transaction);
+  const sumOf = (list) => roundCents(list.reduce((sum, transaction) => sum + transaction.amount, 0));
+  return { transfers, savings: savingsMovesInMonth(store, yearMonth, settings), cardPayments: sumOf(paidFromBank.filter(isCard)), loanPayments: sumOf(paidFromBank.filter((transaction) => transaction.category === "LOAN_PAYMENTS" && !isCard(transaction))) };
 }
 
 // This month against last month, by category. upToDay limits last month to the same days
@@ -704,4 +761,4 @@ if (typeof module !== "undefined") module.exports = { setBankReading, readsTheNe
   // Moved to bank-timing.js; tests that still ask here are passed on (looked up late, because that file needs this one).
   get paymentsAlreadyLeftChecking() { return require("./bank-timing.js").paymentsAlreadyLeftChecking; },
   get unclearedCardPaymentsFromChecking() { return require("./bank-timing.js").unclearedCardPaymentsFromChecking; },
-  isPeerTransfer, splitPayDeposits, paycheckTotalTakeHome, estimatedStatementSplit, setChargeFlags, chargeFlagOf, paybackShareOf, purchaseDateOf, merchantKeyOf, linkRefunds, possibleDuplicates, savedFor, isInterest, isPaycheckSized, mergeReplacedCardAccount, isRefund, refundsInMonth, payDeposits, setChargeSplits, chargeParts, setChargeNotes, chargeNoteOf, tagsFromText, setSavingsAccountWords, isCardPayment, isSavingsMove, isMoneyMovedNotSpent, savingsMovesInMonth, plainMerchantText, setTransactionCategories, categoryDisplayName, spendingCategoryChoices, expectedPaychecks, setCheckingHistory, paydayDepositMatches, paidEarlyPaydays, setMerchantRules, mergeHistoryBackup, transfersInMonth, earnedInMonth, usualPayDeposit, categoryOf, pendingAmountOnCard, emptyTransactionStore, applyTransactionChanges, spendingCharges, monthsWithSpending, monthlyBreakdown, monthComparison, previousYearMonth, pendingCharges, pendingTotalsByAccount, accountIdForCard, pendingChargesForCard, merchantName, CATEGORY_NAMES };
+  isPeerTransfer, splitPayDeposits, paycheckTotalTakeHome, estimatedStatementSplit, setChargeFlags, chargeFlagOf, paybackShareOf, purchaseDateOf, merchantKeyOf, linkRefunds, possibleDuplicates, savedFor, isInterest, isPaycheckSized, mergeReplacedCardAccount, isRefund, refundsInMonth, payDeposits, setChargeSplits, chargeParts, setChargeNotes, chargeNoteOf, tagsFromText, setSavingsAccountWords, isCardPayment, isSavingsMove, isMoneyMovedNotSpent, savingsMovesInMonth, plainMerchantText, setTransactionCategories, categoryDisplayName, spendingCategoryChoices, expectedPaychecks, setCheckingHistory, paydayDepositMatches, paidEarlyPaydays, setMerchantRules, mergeHistoryBackup, transfersInMonth, earnedInMonth, usualPayDeposit, categoryOf, pendingAmountOnCard, emptyTransactionStore, applyTransactionChanges, spendingCharges, monthsWithSpending, isNeverABill, billChargesInMonth, monthSpendingTotals, notCountedInMonth, monthlyBreakdown, monthComparison, previousYearMonth, pendingCharges, pendingTotalsByAccount, accountIdForCard, pendingChargesForCard, merchantName, CATEGORY_NAMES };

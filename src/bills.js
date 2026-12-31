@@ -6,7 +6,7 @@
 //  - bills are paid from checking: the charge must be on a bank (deposit) account
 // Bills whose amount changes every month (like electricity) are matched by timing plus a utilities-style category.
 
-const billTools = typeof module !== "undefined" ? require("./forecast.js") : { itemDaysInMonth };
+const billTools = typeof module !== "undefined" ? { ...require("./forecast.js"), ...require("./spending.js") } : { itemDaysInMonth, isNeverABill };
 
 const BILL_DATE_WINDOW_DAYS = 5; // rent posted 4 days after its due date in real data
 
@@ -100,8 +100,9 @@ function matchBills(settings, store, userMarks = [], todayText = "9999-12-31") {
       for (const day of bill.days) {
         const expected = dueDateInMonth(yearMonth, day);
         const candidates = charges.filter((charge) => !billCharges[charge.transaction_id] && chargeFitsBill(bill, charge, store, settings, expected, yearMonth));
-        // A refill-style bill can show up several times a month. Others match once per due day, nearest date first.
-        const best = bill.anyDay ? candidates : candidates.sort((first, second) => Math.abs(dayNumber(first.date) - dayNumber(expected)) - Math.abs(dayNumber(second.date) - dayNumber(expected)) || Math.abs(first.amount - bill.amount) - Math.abs(second.amount - bill.amount)).slice(0, 1);
+        // A refill-style bill can show up several times a month. Others match once per due day, nearest date first
+        // (a card payment or savings move that shares a word with the bill only when nothing else fits).
+        const best = bill.anyDay ? candidates : candidates.sort((first, second) => Number(billTools.isNeverABill(first)) - Number(billTools.isNeverABill(second)) || Math.abs(dayNumber(first.date) - dayNumber(expected)) - Math.abs(dayNumber(second.date) - dayNumber(expected)) || Math.abs(first.amount - bill.amount) - Math.abs(second.amount - bill.amount)).slice(0, 1);
         for (const charge of best) { billCharges[charge.transaction_id] = bill.name; seen.push({ bill, charge }); }
         if (best.length === 0 && !bill.anyDay && expected <= todayText && expected >= firstDate) unseen.push({ ...bill, expected });
         else if (best.length === 0 && !bill.anyDay && expected > todayText && yearMonth === todayText.slice(0, 7)) upcoming.push({ ...bill, expected });

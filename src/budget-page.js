@@ -55,12 +55,8 @@ function budgetMonthResultHtml(settings, store, billMatches, yearMonth) {
     const extras = (plan.extras || []).reduce((sum, extra) => sum + (extra.amount || 0), 0);
     return `<div class="tile budget-future"><span class="budget-future-icon">&#10024;</span><div><b>${monthName} is planned</b><span>Pay ${wholeDollars(plan.pay || 0)} &middot; bills ${wholeDollars(plan.bills || 0)} &middot; save ${wholeDollars(plan.save || 0)}${extras ? ` &middot; one-time ${wholeDollars(extras)}` : ""}</span></div></div>`;
   }
-  const isBill = (charge) => Boolean(billMatches.billCharges[charge.transaction_id]);
-  const transfers = transfersInMonth(store, yearMonth, settings, isBill);
-  const everythingElse = monthlyBreakdown(nonBillCharges(settings, store, billMatches), yearMonth).total + transfers.totalOut - transfers.totalIn;
-  const billsPaid = Object.values(store.transactions).filter((charge) => isBill(charge) && charge.date.startsWith(yearMonth) && charge.amount > 0).reduce((sum, charge) => sum + charge.amount, 0);
+  const { total: spent } = monthSpendingTotals(store, nonBillCharges(settings, store, billMatches), billMatches.billCharges, yearMonth);
   const earned = earnedInMonth(store, yearMonth, settings).total;
-  const spent = everythingElse + billsPaid;
   const net = earned - spent;
   const scale = Math.max(earned, spent, 1);
   return `<div class="tile budget-result"><div class="small">How ${monthName} went</div>
