@@ -88,7 +88,7 @@ test("a card payment is held back from checking until the bank's balance falls b
       ["old-card", "card", "2026-04-20", -90], ["old-bank", "bank", "2026-04-21", 90], ["new-card", "card", "2026-05-21", -150],
     ].map(([transaction_id, account_id, date, amount]) => [transaction_id, { transaction_id, account_id, date, amount, name: "Payment Thank You" }])),
   };
-  const held = (more) => timing.heldCardPayments({ store, checkingMask: "1111", today: TODAY, rawNow: 1000, rawBalancesByDay: { "2026-05-20": 1000 }, homeSnapshotsByDay: {}, leftBefore: {}, ...more });
+  const held = (more) => timing.heldCardPayments({ store, checkingMask: "1111", today: TODAY, rawNow: 1000, rawBalancesByDay: { "2026-05-19": 1000, "2026-05-20": 1000 }, leftBefore: {}, ...more });
   // Held since Thursday; Monday is Memorial Day, so it should be gone by Tuesday.
   const heldPayment = { id: "new-card", account_id: "card", amount: 150, date: "2026-05-21", expected_by: "2026-05-26", is_counted: true };
   assert.deepEqual(held(), { held: [heldPayment], heldTotal: 150, leftChecking: {} });
@@ -130,7 +130,7 @@ const lastMonthPaid = [["old-card", "card", "2026-11-25", -650], ["old-bank", "b
 const christmasPayment = ["card-paid", "card", "2026-12-25", -700];
 const pendingTransfer = ["transfer", "bank", SUNDAY, 200, { name: "Zelle to Sample Friend", category: "TRANSFER_OUT", pending: true }];
 const holidayStore = storeOf([...lastMonthPaid, christmasPayment, pendingTransfer]);
-const heldOn = (store, today, more) => timing.heldCardPayments({ store, checkingMask: "1111", today, rawNow: 2800, rawBalancesByDay: { "2026-12-24": 3000, "2026-12-26": 3000 }, homeSnapshotsByDay: {}, leftBefore: {}, ...more });
+const heldOn = (store, today, more) => timing.heldCardPayments({ store, checkingMask: "1111", today, rawNow: 2800, rawBalancesByDay: { "2026-12-22": 3000, "2026-12-24": 3000, "2026-12-26": 3000 }, leftBefore: {}, ...more });
 
 test("holiday scenario: the pending transfer and the held card payment each come off once", () => {
   const { held, heldTotal } = heldOn(holidayStore, SUNDAY);
@@ -147,7 +147,7 @@ test("holiday scenario: the pending transfer and the held card payment each come
 });
 
 test("holiday scenario: the app's number does not move when the payment reaches checking, listed or not", () => {
-  const rawBalancesByDay = { "2026-12-24": 3000, "2026-12-27": 2800 };
+  const rawBalancesByDay = { "2026-12-22": 3000, "2026-12-24": 3000, "2026-12-27": 2800 };
   const beforeItsLine = heldOn(holidayStore, "2026-12-28", { rawNow: 2100, rawBalancesByDay });
   assert.equal(2100 - beforeItsLine.heldTotal, 2100);
   const withItsLine = storeOf([...lastMonthPaid, christmasPayment, pendingTransfer, ["bank-paid", "bank", "2026-12-28", 700]]);
@@ -155,13 +155,14 @@ test("holiday scenario: the app's number does not move when the payment reaches 
 });
 
 test("checking that dropped days before the card showed the payment is not charged twice", () => {
-  const rawBalancesByDay = { "2026-12-23": 3000, "2026-12-26": 2300 }; // the drop came first, with no line
+  const rawBalancesByDay = { "2026-12-22": 3000, "2026-12-23": 3000, "2026-12-26": 2300 }; // the drop came first, with no line
   assert.equal(heldOn(storeOf([...lastMonthPaid, christmasPayment]), SUNDAY, { rawNow: 2300, rawBalancesByDay }).heldTotal, 0);
 });
 
 test("a held payment waits out weekends and holidays, then stops being held", () => {
-  assert.equal(heldOn(holidayStore, "2027-01-04", { rawBalancesByDay: {} }).heldTotal, 700); // 5 business days: Dec 28-31 and Jan 4
-  assert.equal(heldOn(holidayStore, "2027-01-05", { rawBalancesByDay: {} }).heldTotal, 0);
+  assert.equal(heldOn(holidayStore, "2026-12-29").heldTotal, 700); // two business days: Dec 28 and 29
+  assert.equal(heldOn(holidayStore, "2026-12-30").heldTotal, 0);
+  assert.equal(heldOn(holidayStore, SUNDAY, { rawBalancesByDay: {} }).heldTotal, 0, "no balance from before it: no proof, no hold");
   assert.equal(timing.addBusinessDays("2026-07-02", 1), "2026-07-03"); // the 4th is a Saturday: Friday is still a bank day
   assert.equal(timing.addBusinessDays("2027-07-02", 1), "2027-07-06"); // the 4th is a Sunday: Monday is off
   assert.deepEqual(["2026-01-19", "2026-02-16", "2026-05-25", "2026-09-07", "2026-10-12", "2026-11-26", "2026-11-25"].map(timing.isBankHoliday), [true, true, true, true, true, true, false]);
@@ -177,10 +178,11 @@ test("a payment is held only with proof that this card is paid from this checkin
   assert.equal(heldTotalOf([...lastMonthPaid, ["card-pending", "card", "2026-12-26", -700, { pending: true }]]), 0, "pending on the card: the statement is still owed, so it is counted there");
 });
 
-test("a bigger or smaller unexplained drop does not hide a payment that is still on its way", () => {
+test("any unexplained drop big enough to hold the payment means it is not held back; a smaller one does not", () => {
   const smallPayment = storeOf([...lastMonthPaid, ["card-paid", "card", "2026-12-25", -50]]);
-  const rawBalancesByDay = { "2026-12-26": 3000 };
-  assert.equal(heldOn(smallPayment, SUNDAY, { rawNow: 2760, rawBalancesByDay }).heldTotal, 50); // $240 gone, unlisted: not this $50
+  const rawBalancesByDay = { "2026-12-22": 3000, "2026-12-26": 3000 };
+  assert.equal(heldOn(smallPayment, SUNDAY, { rawNow: 2760, rawBalancesByDay }).heldTotal, 0); // $240 gone, unlisted: the $50 may be in there
+  assert.equal(heldOn(smallPayment, SUNDAY, { rawNow: 2960, rawBalancesByDay }).heldTotal, 50); // $40 gone: too little to hold it
   assert.equal(heldOn(smallPayment, SUNDAY, { rawNow: 2930, rawBalancesByDay }).heldTotal, 0); // $70 gone: the $50 and a little more
 });
 

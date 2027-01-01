@@ -41,7 +41,7 @@ async function runCheckingExplained(browser, appAddress, settings) {
     const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*", "access-control-expose-headers": "*", "x-relay-version": "2" };
     const relayPath = new URL(route.request().url()).pathname;
     const answer = relayPath === "/refresh" ? { as_of: TODAY + "T15:31:00Z", accounts: ACCOUNTS, holdings: [], problems: [] }
-      : relayPath === "/transactions" ? { items: [{ item_id: "sample-item", login: "Sample Bank", next_cursor: "cursor-1", accounts: ACCOUNTS, added: LINES, modified: [], removed: [] }], problems: [] } : {};
+      : relayPath === "/transactions" ? { items: [{ item_id: "sample-item", login: "Sample Bank", next_cursor: "cursor-1", accounts: ACCOUNTS.slice(0, 2), added: LINES, modified: [], removed: [] }, { item_id: "card-item", login: "Sample Card Bank", next_cursor: "cursor-1", accounts: ACCOUNTS.slice(2), added: [], modified: [], removed: [] }], problems: [] } : {};
     return route.fulfill({ status: route.request().method() === "OPTIONS" ? 204 : 200, headers, contentType: "application/json", body: JSON.stringify(answer) });
   });
   settings.monthly_bills_paid_from_checking = [];

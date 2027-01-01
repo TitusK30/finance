@@ -424,7 +424,10 @@ function mergeSynced(localSettings, localStamps, remote, now) {
   const sections = new Set([...syncedSections(mergedSettings), ...syncedSections(remoteSettings)]);
   for (const section of sections) {
     const hasLocal = section in localSettings, hasRemote = section in remoteSettings;
-    const localStamp = localStamps[section] || 0, remoteStamp = remoteStamps[section] || 0;
+    const localStamp = localStamps[section] || 0;
+    // A checking number from a phone still on an older app (no checking_rule) never replaces one worked out by today's rules.
+    const isOlderChecking = section === "starting_balances" && hasLocal && hasRemote && (remoteSettings[section].checking_rule || 0) < (localSettings[section].checking_rule || 0);
+    const remoteStamp = isOlderChecking ? 0 : remoteStamps[section] || 0;
     if (hasLocal && hasRemote && JSON.stringify(localSettings[section]) === JSON.stringify(remoteSettings[section])) {
       mergedStamps[section] = Math.max(localStamp, remoteStamp);
     } else if (hasRemote && (!hasLocal || remoteStamp > localStamp)) {
@@ -432,7 +435,7 @@ function mergeSynced(localSettings, localStamps, remote, now) {
       mergedStamps[section] = remoteStamp;
       phoneChanged = true;
     } else {
-      mergedStamps[section] = localStamp || now; // something only this phone has counts as new
+      mergedStamps[section] = isOlderChecking ? now : localStamp || now; // something only this phone has counts as new
       relayNeedsUpdate = true;
     }
   }

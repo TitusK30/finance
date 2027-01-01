@@ -1,7 +1,7 @@
 // Turns what the relay returns (balances and card statement details) into this app's settings.
 // Math only. It never talks to the network.
 
-const syncTools = typeof module !== "undefined" ? require("./bank-timing.js") : { statementsFromBank };
+const syncTools = typeof module !== "undefined" ? require("./bank-timing.js") : { statementsFromBank, CHECKING_RULE };
 
 const BANK_WORDS = ["bank", "of", "america", "wells", "fargo", "capital", "one", "chase", "citi", "citibank", "american", "express", "amex", "discover", "usaa", "barclays", "card", "credit", "visa", "mastercard"];
 
@@ -70,7 +70,7 @@ function applyRefresh(settings, refresh, todayText, pendingTotalsByAccount = {},
       const bankBalance = account.available ?? account.current;
       // A card payment already shown as paid whose money has not left checking yet is taken off here.
       updated.starting_balances[slot + "_balance"] = slot === "checking" && unclearedCardPayments > 0 ? cents(bankBalance - unclearedCardPayments) : bankBalance;
-      if (slot === "checking") updated.starting_balances.as_of_date = todayText;
+      if (slot === "checking") Object.assign(updated.starting_balances, { as_of_date: todayText, checking_rule: syncTools.CHECKING_RULE });
       result.changed.push(slot);
     } else if (candidates.length > 1 || (slot === "savings" && candidates.length === 1)) {
       result.needChoice.push({ label: "your " + slot, maskGroup: "account_masks", slot, candidates });

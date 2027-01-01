@@ -1,6 +1,7 @@
 // A card payment that is already in the bank's checking number, with made-up data. Yesterday the app took it off by mistake. First the
 // bank's list is behind its balance (the payment and a bigger move are both missing), then the lines arrive. Home must show the
-// bank's number both times, and the day's change must be only what the bank moved.
+// bank's number both times (no balance from before the payment was kept, so there is no proof to hold it back), a number saved earlier
+// with the payment off must go as soon as the app opens, and the day's change must be only what the bank moved.
 const RELAY_ADDRESS = "https://relay.example.test";
 const TODAY = "2027-01-01", YESTERDAY = "2026-12-31";
 const line = (transaction_id, account_id, date, amount, name, more) => ({ transaction_id, account_id, date, amount, name, merchant_name: null, category: "TRANSFER_OUT", pending: false, category_detail: "", logo_url: null, ...more });
@@ -31,7 +32,7 @@ async function runCheckingListed(browser, appAddress, settings) {
     const isAsk = route.request().method() === "OPTIONS", relayPath = new URL(route.request().url()).pathname;
     if (relayPath === "/transactions" && !isAsk) transactionCalls += 1;
     const answer = relayPath === "/refresh" ? { as_of: TODAY + "T15:31:00Z", accounts: ACCOUNTS, holdings: [], problems: [] }
-      : relayPath === "/transactions" ? { items: [{ item_id: "sample-item", login: "Chase", next_cursor: "cursor-" + transactionCalls, accounts: ACCOUNTS, added: transactionCalls === 1 ? FIRST_LINES : LATER_LINES, modified: [], removed: [] }], problems: [] } : {};
+      : relayPath === "/transactions" ? { items: [{ item_id: "sample-item", login: "Chase", next_cursor: "cursor-" + transactionCalls, accounts: ACCOUNTS, added: transactionCalls <= 2 ? FIRST_LINES : LATER_LINES, modified: [], removed: [] }], problems: [] } : {};
     return route.fulfill({ status: isAsk ? 204 : 200, headers, contentType: "application/json", body: JSON.stringify(answer) });
   });
   settings.monthly_bills_paid_from_checking = [];
@@ -41,12 +42,25 @@ async function runCheckingListed(browser, appAddress, settings) {
   await page.addInitScript((stored) => { for (const [key, value] of Object.entries(stored)) if (localStorage.getItem(key) === null) localStorage.setItem(key, value); }, {
     finance_os_settings: JSON.stringify({ ...settings, starting_balances: { as_of_date: YESTERDAY, checking_balance: 2719, savings_balance: 5000 } }),
     finance_balance_snapshots: JSON.stringify({ [YESTERDAY]: { checking: 2719, savings: 5000, retirement: 0, networth: 7700 } }),
-    finance_checking_bank_days: JSON.stringify({ "2026-12-30": 6000, [YESTERDAY]: 3359.5 }), finance_checking_held_days: JSON.stringify({ [YESTERDAY]: [wrongHold] }),
+    finance_checking_bank_days: JSON.stringify({ [YESTERDAY]: 3359.5 }), finance_checking_held_days: JSON.stringify({ [YESTERDAY]: [wrongHold] }),
     finance_relay_address: RELAY_ADDRESS, finance_relay_key: "sample-key", finance_auto_setup_ms: "1", finance_last_refresh_ms: String(Date.parse(TODAY + "T15:30:00Z")),
   });
   const textOf = async (selector) => (await page.locator(selector).last().innerText()).replace(/\s+/g, " ");
   try {
     await page.goto(appAddress + "/index.html", { waitUntil: "load" });
+    await page.evaluate(() => refreshFromBank());
+    // As an older version (or the other phone) would have saved it, then the app opens again.
+    await page.evaluate((hold) => {
+      const settings = loadSettings();
+      delete settings.starting_balances.checking_rule;
+      settings.starting_balances.checking_balance = 2359.5;
+      saveSettings(settings);
+      localStorage.setItem("finance_checking_held_days", JSON.stringify({ [settings.starting_balances.as_of_date]: [hold] }));
+      localStorage.setItem("finance_last_refresh_ms", String(Date.now()));
+    }, wrongHold);
+    await page.reload({ waitUntil: "load" });
+    const opened = await textOf(".balance-checking");
+    expect(opened.includes("$3,000.00") && opened.includes("$359.50") && !/bank says/.test(opened), `opened with an old number: the Checking tile says ${opened}`);
     for (const step of ["list behind the balance", "lines arrived"]) {
       await page.evaluate(() => refreshFromBank());
       const tile = await textOf(".balance-checking");
@@ -58,7 +72,7 @@ async function runCheckingListed(browser, appAddress, settings) {
       expect(/Matches your bank/.test(sheet) && /Bank says .*\$3,000\.00/.test(sheet) && !/On its way out/i.test(sheet) && /Already in the bank \(2\)/.test(sheet), `${step}: the sheet says ${sheet}`);
       await page.locator(".date-cover").last().locator(".sheet-header-action").click();
     }
-    expect(transactionCalls >= 2, "the later lines were never asked for");
+    expect(transactionCalls >= 3, "the later lines were never asked for");
   } catch (error) { expect(false, String(error.message || error).split("\n").slice(0, 4).join(" ")); }
   await context.close();
   return problems;

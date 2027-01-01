@@ -98,7 +98,7 @@ function cardPaymentsStillHeld(store, settings, bankAccounts) {
   const bankDays = readJsonFromStorage(CHECKING_BANK_DAYS_KEY, {});
   const { held, heldTotal, leftChecking } = heldCardPayments({
     store, checkingMask, today: todayText(), rawNow, rawBalancesByDay: bankDays,
-    homeSnapshotsByDay: readJsonFromStorage(BALANCE_SNAPSHOTS_KEY, {}), leftBefore: readJsonFromStorage(LEFT_CARD_PAYMENTS_KEY, {}),
+    leftBefore: readJsonFromStorage(LEFT_CARD_PAYMENTS_KEY, {}),
     notCounted: readJsonFromStorage(NOT_COUNTED_PAYMENTS_KEY, {}),
   });
   localStorage.setItem(LEFT_CARD_PAYMENTS_KEY, JSON.stringify(leftChecking));
@@ -107,6 +107,31 @@ function cardPaymentsStillHeld(store, settings, bankAccounts) {
     rememberHeldPayments(held.map((payment) => ({ ...payment, name: cardNameForAccount(settings, store, payment.account_id) })));
   }
   return heldTotal;
+}
+
+// Works the saved checking number out again by today's rules each time the app draws, so one saved earlier, restored or sent by
+// another phone with a payment wrongly held back cannot stay (checkingByTodaysRules in bank-timing.js).
+function recheckChecking(settings) {
+  const before = settings.starting_balances;
+  const rawNow = readJsonFromStorage(CHECKING_BANK_DAYS_KEY, {})[before.as_of_date];
+  const savedHeld = heldPaymentsOn(before.as_of_date);
+  if (typeof rawNow !== "number" || (before.checking_rule === CHECKING_RULE && !savedHeld.length)) return;
+  const { held: heldNow } = heldCardPayments({
+    store: loadTransactionStore(), checkingMask: (settings.account_masks || {}).checking, today: todayText(), rawNow, rawBalancesByDay: readJsonFromStorage(CHECKING_BANK_DAYS_KEY, {}),
+    leftBefore: readJsonFromStorage(LEFT_CARD_PAYMENTS_KEY, {}), notCounted: readJsonFromStorage(NOT_COUNTED_PAYMENTS_KEY, {}),
+  });
+  const { balances, held } = checkingByTodaysRules(before, rawNow, savedHeld, heldNow);
+  if (held.length !== savedHeld.length) localStorage.setItem(CHECKING_HELD_DAYS_KEY, JSON.stringify({ ...readJsonFromStorage(CHECKING_HELD_DAYS_KEY, {}), [before.as_of_date]: held }));
+  if (JSON.stringify(balances) === JSON.stringify(before)) return;
+  // The balance Home saved for that day was the same wrong number, so the next day's change compares with the right one.
+  const snapshots = readJsonFromStorage(BALANCE_SNAPSHOTS_KEY, {}), savedThatDay = snapshots[before.as_of_date];
+  const putBack = balances.checking_balance - before.checking_balance;
+  if (putBack && savedThatDay && savedThatDay.checking === before.checking_balance) {
+    snapshots[before.as_of_date] = { ...savedThatDay, checking: balances.checking_balance, ...(typeof savedThatDay.networth === "number" ? { networth: timingCents(savedThatDay.networth + putBack) } : {}) };
+    localStorage.setItem(BALANCE_SNAPSHOTS_KEY, JSON.stringify(snapshots));
+  }
+  settings.starting_balances = balances;
+  saveSettings(settings);
 }
 
 // Home's saved balances per day, without card payments the app took off by mistake (snapshotsWithoutWrongHolds).
@@ -646,6 +671,7 @@ function showEverything() {
   setChargeSplits(settings && settings.charge_splits);
   setChargeNotes(settings && settings.charge_notes);
   setChargeFlags(settings && settings.charge_flags);
+  if (settings) recheckChecking(settings);
   if (settings) rememberActualBillAmounts(settings, loadTransactionStore(), loadBillMarks(), todayText());
   document.getElementById("setup").hidden = Boolean(settings);
   document.getElementById("home-content").hidden = !settings || !basicsAreSet(settings);

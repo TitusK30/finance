@@ -10,7 +10,7 @@ const { isCardPayment } = require("../src/spending.js");
 const TODAY = "2027-01-01";
 const PAID_DAY = "2026-12-31";
 const accounts = {
-  bank: { type: "depository", subtype: "checking", mask: "1111", name: "Sample Checking", login: "Chase" },
+  bank: { type: "depository", subtype: "checking", mask: "1111", name: "Sample Checking", login: "Sample Bank" },
   travel: { type: "credit", mask: "4821", name: "Example Travel Card", login: "Chase" },
   store: { type: "credit", mask: "5932", name: "Example Store Card", login: "Citi" },
 };
@@ -26,8 +26,8 @@ const pendingLines = [
   ["gym", "bank", TODAY, 19.5, "ORIG CO NAME:SAMPLE GYM CLUB FEES", { pending: true }],
   ["friend", "bank", TODAY, 340, "ZELLE PAYMENT TO SAMPLE FRIEND", { category: "TRANSFER_OUT", pending: true }],
 ];
-const BANK_DAYS = { "2026-12-30": 6000, [PAID_DAY]: 3359.5 };
-const heldOn = (store, more) => timing.heldCardPayments({ store, checkingMask: "1111", today: TODAY, rawNow: BANK_NOW, rawBalancesByDay: BANK_DAYS, homeSnapshotsByDay: {}, leftBefore: {}, ...more });
+const BANK_DAYS = { "2026-12-29": 6000, "2026-12-30": 6000, [PAID_DAY]: 3359.5 };
+const heldOn = (store, more) => timing.heldCardPayments({ store, checkingMask: "1111", today: TODAY, rawNow: BANK_NOW, rawBalancesByDay: BANK_DAYS, leftBefore: {}, ...more });
 
 test("a posted payment line on checking means nothing is held back, and the forecast starts from the bank's number", () => {
   for (const older of ["2026-11-30", "2026-12-01"]) for (const rawBalancesByDay of [BANK_DAYS, {}]) {
@@ -51,34 +51,33 @@ test("the bank's number is newer than its list: the payment and a bigger move bo
   const store = storeOf([...olderPayment("2026-12-01"), cardSide]);
   assert.equal(heldOn(store, { rawNow: 3359.5 }).heldTotal, 0);
   assert.equal(heldOn(storeOf([...olderPayment("2026-12-01"), cardSide, ...pendingLines])).heldTotal, 0);
-  // No bank balance kept from before it: Home's own saved balance of that day tells too.
-  assert.equal(heldOn(store, { rawNow: 3359.5, rawBalancesByDay: { [PAID_DAY]: 3359.5 }, homeSnapshotsByDay: { "2026-12-30": { checking: 6000 } } }).heldTotal, 0);
 });
 
-test("a card whose payments reach checking the same day is never held back, even with no earlier balance", () => {
-  assert.equal(heldOn(storeOf([...olderPayment("2026-11-30"), cardSide, ...pendingLines]), { rawBalancesByDay: {} }).heldTotal, 0);
+const FLAT_DAYS = { "2026-12-28": 3359.5, "2026-12-30": 3359.5, [PAID_DAY]: 3359.5 }; // checking has not fallen by the payment
+test("a card whose payments reach checking the same day is never held back", () => {
+  assert.equal(heldOn(storeOf([...olderPayment("2026-11-30"), cardSide, ...pendingLines]), { rawBalancesByDay: FLAT_DAYS }).heldTotal, 0);
 });
 
 test("a pending payment line on checking counts as listed", () => {
   const pendingPayment = ["bank-pending", "bank", TODAY, 640.5, "CHASE CREDIT CRD AUTOPAY", { pending: true }];
-  assert.equal(heldOn(storeOf([...olderPayment("2026-12-01"), cardSide, pendingPayment]), { rawBalancesByDay: {} }).heldTotal, 0);
+  assert.equal(heldOn(storeOf([...olderPayment("2026-12-01"), cardSide, pendingPayment]), { rawBalancesByDay: FLAT_DAYS }).heldTotal, 0);
 });
 
 test("a payment checking does not list, with a bank balance that has not fallen, is still held", () => {
-  const { held, heldTotal } = heldOn(storeOf([...olderPayment("2026-12-01"), cardSide, ...pendingLines]), { rawBalancesByDay: { "2026-12-30": 3359.5, [PAID_DAY]: 3359.5 } });
+  const { held, heldTotal } = heldOn(storeOf([...olderPayment("2026-12-01"), cardSide, ...pendingLines]), { rawBalancesByDay: FLAT_DAYS });
   assert.equal(heldTotal, 640.5);
   assert.deepEqual(held.map((payment) => payment.id), ["card-paid"]);
 });
 
 test("one drop covers one payment, not two of the same size", () => {
   const second = ["card-paid-again", "travel", PAID_DAY, -640.5];
-  assert.equal(heldOn(storeOf([...olderPayment("2026-12-01"), cardSide, second]), { rawNow: 3000, rawBalancesByDay: { "2026-12-30": 3640.5, [PAID_DAY]: 3000 } }).heldTotal, 640.5);
+  assert.equal(heldOn(storeOf([...olderPayment("2026-12-01"), cardSide, second]), { rawNow: 3000, rawBalancesByDay: { "2026-12-28": 3640.5, [PAID_DAY]: 3000 } }).heldTotal, 640.5);
 });
 
 test("two cards paid the same amount: the line's last digits, then its bank, say whose it is", () => {
   const storeCardHistory = [["old-store", "store", "2026-11-28", -75], ["old-store-bank", "bank", "2026-11-30", 75, "CITI CARD ONLINE PAYMENT"]];
   const storeCardPaid = ["store-paid", "store", "2026-12-30", -640.5];
-  const flat = { rawNow: 3359.5, rawBalancesByDay: { "2026-12-29": 3359.5 } };
+  const flat = { rawNow: 3359.5, rawBalancesByDay: { "2026-12-27": 3359.5 } };
   const heldIds = (line) => heldOn(storeOf([...olderPayment("2026-12-01"), ...storeCardHistory, cardSide, storeCardPaid, line]), flat).held.map((payment) => payment.id);
   assert.deepEqual(heldIds(["line", "bank", PAID_DAY, 640.5, "PAYMENT TO CHASE CARD ENDING IN 4821 12/31"]), ["store-paid"]);
   assert.deepEqual(heldIds(["line", "bank", PAID_DAY, 640.5, "CITI AUTOPAY PAYMENT"]), ["card-paid"]);
@@ -89,6 +88,47 @@ test("two cards paid the same amount: the line's last digits, then its bank, say
 test("a payment line that only names the card and its digits reads as a card payment", () => {
   assert.ok(isCardPayment({ name: "PAYMENT TO CHASE CARD ENDING IN 4821 12/31" }));
   assert.ok(!isCardPayment({ name: "ZELLE PAYMENT TO SAMPLE FRIEND" }));
+});
+
+// ---- No proof, no hold ----
+
+const { mergeSynced } = require("../src/data-safety.js");
+const { snapshotsWithoutWrongHolds, checkingByTodaysRules, CHECKING_RULE } = timing;
+const unlistedStore = storeOf([...olderPayment("2026-12-01"), cardSide, ...pendingLines]);
+
+test("the payment posted yesterday, checking lists nothing and no earlier balance was kept: the bank's number is the number", () => {
+  for (const rawBalancesByDay of [{}, { [PAID_DAY]: 3359.5 }, { "2026-12-30": 3359.5, [PAID_DAY]: 3359.5 }, { "2026-12-20": 3359.5 }]) assert.equal(heldOn(unlistedStore, { rawBalancesByDay }).heldTotal, 0, JSON.stringify(rawBalancesByDay));
+  // What an older version saved on the phone goes as soon as the app opens, and the day's change is only what the bank moved.
+  const savedHeld = [{ id: "card-paid", account_id: "travel", amount: 640.5, date: PAID_DAY, is_counted: true }];
+  const { balances, held } = checkingByTodaysRules({ as_of_date: TODAY, checking_balance: BANK_NOW - 640.5 }, BANK_NOW, savedHeld, heldOn(unlistedStore, { rawBalancesByDay: { [PAID_DAY]: 3359.5 } }).held);
+  assert.deepEqual([balances.checking_balance, held], [BANK_NOW, []]);
+  assert.equal(buildForecast({ ...settingsWithCard(cardDueOn("2027-02-28")), starting_balances: balances }, 10).today.checking_balance, BANK_NOW);
+  const yesterday = snapshotsWithoutWrongHolds({ homeSnapshotsByDay: { [PAID_DAY]: { checking: 3359.5 } }, heldNow: held, heldByDay: {}, rawBalancesByDay: { [PAID_DAY]: 3359.5 }, store: unlistedStore, checkingMask: "1111", rawNow: BANK_NOW })[PAID_DAY];
+  assert.equal(balances.checking_balance - yesterday.checking, -359.5); // the two pending lines
+});
+
+test("a card from the same bank as checking is never held back", () => {
+  const sameBank = { ...unlistedStore, accounts: { ...accounts, bank: { ...accounts.bank, login: "Chase" } } };
+  assert.equal(heldOn(unlistedStore, { rawBalancesByDay: FLAT_DAYS }).heldTotal, 640.5);
+  assert.equal(heldOn(sameBank, { rawBalancesByDay: FLAT_DAYS }).heldTotal, 0);
+});
+
+test("the saved checking number: an old one starts over from the bank's, a typed one stays", () => {
+  const savedHeld = [{ id: "card-paid", amount: 640.5, is_counted: true }];
+  const newer = (checking_balance) => ({ checking_balance, checking_rule: CHECKING_RULE });
+  assert.equal(checkingByTodaysRules({ checking_balance: 2359.5 }, BANK_NOW, [], []).balances.checking_balance, BANK_NOW); // from the other phone
+  assert.equal(checkingByTodaysRules(newer(2359.5), BANK_NOW, savedHeld, savedHeld).balances.checking_balance, 2359.5); // still held
+  assert.equal(checkingByTodaysRules(newer(2359.5), BANK_NOW, savedHeld, []).balances.checking_balance, BANK_NOW);
+  assert.equal(checkingByTodaysRules(newer(2500), BANK_NOW, [], []).balances.checking_balance, 2500); // typed
+});
+
+test("household sync: a checking number from a phone on an older app never replaces a newer one", () => {
+  const mine = { starting_balances: { checking_balance: BANK_NOW, checking_rule: CHECKING_RULE } };
+  const theirs = (rule) => ({ settings: { starting_balances: { checking_balance: 2359.5, ...rule } }, stamps: { starting_balances: 200 } });
+  const merge = (local, remote) => mergeSynced(local, { starting_balances: 100 }, remote, 300);
+  const kept = merge(mine, theirs({}));
+  assert.deepEqual([kept.settings, kept.stamps.starting_balances, kept.phoneChanged, kept.relayNeedsUpdate], [mine, 300, false, true]);
+  assert.equal(merge(mine, theirs({ checking_rule: CHECKING_RULE })).settings.starting_balances.checking_balance, 2359.5);
 });
 
 // ---- The other way round: checking lists the payment, the card does not show it yet ----

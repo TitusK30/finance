@@ -71,8 +71,7 @@ const signedMoney = (amount) => `${amount > 0 ? "+" : ""}${formatMoney(amount)}`
 const cardPaymentName = (payment) => escapeHtml(`${payment.name || "Card"} payment`);
 
 function heldPaymentHtml(payment) {
-  const isLate = todayText() > payment.expected_by;
-  const when = !payment.is_counted ? "Not counted" : `Posted ${shortMonthDay(payment.date)} &middot; ${isLate ? "later than usual" : `due out by ${shortMonthDay(payment.expected_by)}`}`;
+  const when = !payment.is_counted ? "Not counted" : `Posted ${shortMonthDay(payment.date)} &middot; due out by ${shortMonthDay(payment.expected_by)}`;
   return `<div class="checking-item${payment.is_counted ? "" : " is-off"}">${checkingRowInsideHtml(escapeHtml(payment.name || "Card payment"), when, formatMoney(-payment.amount))}
       <button class="checking-count" data-count-payment="${escapeHtml(payment.id)}" data-count-again="${!payment.is_counted}">${payment.is_counted ? "Don't count this one" : "Undo, count it again"}</button></div>`;
 }
