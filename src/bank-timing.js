@@ -4,7 +4,7 @@
 
 const timingForecast = typeof module !== "undefined" ? require("./forecast.js") : { dueDateForCharge };
 const timingSummaries = typeof module !== "undefined" ? require("./summaries.js") : { nextStatementCloseDate };
-const timingSpending = typeof module !== "undefined" ? require("./spending.js") : { isCardPayment, purchaseDateOf };
+const timingSpending = typeof module !== "undefined" ? require("./spending.js") : { isCardPayment, purchaseDateOf, plainMerchantText };
 
 const timingCents = (amount) => Math.round(amount * 100) / 100;
 const timingShiftDate = (dateText, days) => new Date(Date.parse(dateText + "T00:00:00Z") + days * 86400000).toISOString().slice(0, 10);
@@ -111,49 +111,87 @@ const USUALLY_LEAVES_AFTER_BUSINESS_DAYS = 2; // when a payment normally reaches
 const HOLD_FOR_BUSINESS_DAYS = 5; // after this it is no longer held back: the money probably came from somewhere else
 const lastHoldDate = (payment) => addBusinessDays(payment.date, HOLD_FOR_BUSINESS_DAYS);
 
+// Your card a bank line names by its last digits ("ENDING IN 4821"), or null.
+function cardDigitsNamedIn(transaction, accounts) {
+  const numbers = String(`${transaction.merchant_name || ""} ${transaction.name || ""}`).match(/\b\d{4}\b/g) || [];
+  return numbers.find((digits) => Object.values(accounts).some((account) => account.type === "credit" && account.mask === digits)) || null;
+}
+const CARD_BANK_NAMES = [/capital one/, /\bciti/, /\bchase\b/, /\bdiscover\b/, /\bamex\b|american express/, /barclays/, /synchrony/, /bank of america/, /wells fargo/];
+const namesSameCardBank = (first, second) => CARD_BANK_NAMES.some((bankName) => bankName.test(first) && bankName.test(second));
+// How well a money-out line fits a card: 0 it names the card's digits, 1 it names the card's bank, 2 nothing speaks against it,
+// null it names another of your cards. The same amount is checked by the caller.
+function cardFitOfLine(line, cardAccount, accounts) {
+  const digits = cardDigitsNamedIn(line, accounts);
+  if (digits) return digits === cardAccount.mask ? 0 : null;
+  return namesSameCardBank(timingSpending.plainMerchantText(line), `${cardAccount.name || ""} ${cardAccount.official_name || ""} ${cardAccount.login || ""}`.toLowerCase()) ? 1 : 2;
+}
+
+// Card payments the card shows (posted, oldest first), each with the bank line that paid it: same amount, close in time, and never a
+// line that names another of your cards. Best fit first, so two cards paid the same amount each get their own line.
+// Returns { cardSide, lineFor: { payment id: line } }.
+function cardPaymentsWithTheirLines(store, moneyOut) {
+  const accounts = store.accounts || {};
+  const seenPayments = new Map(); // a bank linked twice sends the same card twice: each payment counts once
+  const cardSide = Object.values(store.transactions || {}).filter((transaction) => !transaction.pending && transaction.amount < 0 && (accounts[transaction.account_id] || {}).type === "credit" && timingSpending.isCardPayment(transaction))
+    .sort((first, second) => first.date.localeCompare(second.date))
+    .filter((payment) => {
+      const mask = accounts[payment.account_id].mask;
+      const key = `${mask}|${payment.date}|${payment.amount}`;
+      if (!seenPayments.has(key)) seenPayments.set(key, payment.account_id);
+      return !mask || seenPayments.get(key) === payment.account_id;
+    });
+  const pairs = [];
+  for (const payment of cardSide) for (const line of moneyOut) {
+    if (Math.abs(line.amount + payment.amount) >= 0.01 || line.date < timingShiftDate(payment.date, -6) || line.date > lastHoldDate(payment)) continue;
+    const fit = cardFitOfLine(line, accounts[payment.account_id], accounts);
+    if (fit !== null) pairs.push({ payment, line, fit, daysApart: Math.abs(timingDayNumber(line.date) - timingDayNumber(payment.date)) });
+  }
+  pairs.sort((first, second) => first.fit - second.fit || first.daysApart - second.daysApart);
+  const lineFor = {}, used = new Set();
+  for (const { payment, line } of pairs) {
+    if (lineFor[payment.transaction_id] || used.has(line.transaction_id)) continue;
+    lineFor[payment.transaction_id] = line;
+    used.add(line.transaction_id);
+  }
+  return { cardSide, lineFor };
+}
+const moneyOutOfChecking = (store, checkingMask) => Object.values(store.transactions || {}).filter((transaction) => transaction.amount > 0 && timingIsChecking(store, checkingMask)(transaction));
+
 // A card payment the card already shows as paid (posted, not pending), but whose money has not left the checking balance yet.
 // The bank's checking balance lags a few business days, so the app takes that amount off until the checking side catches up.
-// Only counted with proof from the same card: its newest earlier payment that had time to arrive did leave this checking account.
+// Only counted with proof from the same card: its newest earlier payment that had time to arrive left this checking account, and
+// did so on a later day than the card showed it. (Same day or earlier, and a missing line only means the bank's list is behind.)
 function unclearedCardPaymentsFromChecking(store, checkingMask, today) {
   const accounts = store.accounts || {};
   const every = Object.values(store.transactions || {});
   const isChecking = timingIsChecking(store, checkingMask);
-  const cardSide = every.filter((transaction) => !transaction.pending && transaction.amount < 0 && (accounts[transaction.account_id] || {}).type === "credit" && timingSpending.isCardPayment(transaction))
-    .sort((first, second) => first.date.localeCompare(second.date));
   // The bank's own line may be worded any way, so any checking money out of the same amount counts.
-  const checkingOut = every.filter((transaction) => isChecking(transaction) && transaction.amount > 0);
+  const { cardSide, lineFor } = cardPaymentsWithTheirLines(store, moneyOutOfChecking(store, checkingMask));
   // On another bank account it must read like a card payment: the same amount can also be you moving money to checking to pay the card.
-  const otherAccountsOut = every.filter((transaction) => transaction.amount > 0 && !isChecking(transaction) && (accounts[transaction.account_id] || {}).type === "depository" && timingSpending.isCardPayment(transaction));
-  const used = new Set();
-  const takeMatch = (payment, moneyOut) => {
-    const daysApart = (out) => Math.abs(timingDayNumber(out.date) - timingDayNumber(payment.date));
-    const found = moneyOut.filter((out) => !used.has(out.transaction_id) && Math.abs(out.amount + payment.amount) < 0.01 && out.date >= timingShiftDate(payment.date, -6) && out.date <= lastHoldDate(payment))
-      .sort((first, second) => daysApart(first) - daysApart(second))[0];
-    if (found) used.add(found.transaction_id);
-    return Boolean(found);
-  };
+  const { lineFor: otherLineFor } = cardPaymentsWithTheirLines(store, every.filter((transaction) => transaction.amount > 0 && !isChecking(transaction) && (accounts[transaction.account_id] || {}).type === "depository" && timingSpending.isCardPayment(transaction)));
   const checkingHistoryStarts = every.filter(isChecking).reduce((oldest, transaction) => (transaction.date < oldest ? transaction.date : oldest), today);
-  const lastPaidFromHere = {}; // card account id: did its newest payment we can judge leave this checking?
+  const reachesCheckingLater = {}; // card account id: did its newest payment we can judge leave this checking, on a later day?
   const items = [];
   for (const payment of cardSide) {
     if (payment.date > today) continue;
-    if (takeMatch(payment, checkingOut)) lastPaidFromHere[payment.account_id] = true;
-    else if (takeMatch(payment, otherAccountsOut)) lastPaidFromHere[payment.account_id] = false;
-    else if (today > lastHoldDate(payment)) { if (payment.date >= checkingHistoryStarts) lastPaidFromHere[payment.account_id] = false; }
-    else if (lastPaidFromHere[payment.account_id]) items.push(payment);
+    const line = lineFor[payment.transaction_id];
+    if (line) reachesCheckingLater[payment.account_id] = line.date > payment.date;
+    else if (otherLineFor[payment.transaction_id]) reachesCheckingLater[payment.account_id] = false;
+    else if (today > lastHoldDate(payment)) { if (payment.date >= checkingHistoryStarts) reachesCheckingLater[payment.account_id] = false; }
+    else if (reachesCheckingLater[payment.account_id]) items.push(payment);
   }
   return { total: timingCents(items.reduce((sum, payment) => sum - payment.amount, 0)), items };
 }
 
 // The combination of payments that best explains a drop in checking. Normally small money the bank has not listed yet (a $20
-// transfer) may blur it, but the payments must be most of the drop: a $50 payment does not explain $240. isExact allows $1.
-function paymentsThatExplainDrop(payments, drop, isExact = false) {
+// transfer) may blur it, but the payments must be most of the drop: a $50 payment does not explain $240.
+function paymentsThatExplainDrop(payments, drop) {
   const newest = payments.slice(-10);
   let best = [], bestTotal = 0;
   for (let combination = 1; combination < (1 << newest.length); combination += 1) {
     const chosen = newest.filter((payment, position) => combination & (1 << position));
     const total = chosen.reduce((sum, payment) => sum - payment.amount, 0);
-    const fits = isExact ? Math.abs(total - drop) <= 1 : total <= drop + Math.max(1, total * 0.05) && total >= drop / 2;
+    const fits = total <= drop + Math.max(1, total * 0.05) && total >= drop / 2;
     if (fits && total > bestTotal) { best = chosen; bestTotal = total; }
   }
   return best;
@@ -163,13 +201,15 @@ function paymentsThatExplainDrop(payments, drop, isExact = false) {
 // payment would come off twice. rawBefore = the bank's checking balance on beforeDate (before anything was held back).
 // Money in and out on checking that the bank has listed since then explains part of the change; what is left is an
 // unexplained drop. Held-back payments that explain that drop have already left checking: their ids.
-function paymentsAlreadyLeftChecking(store, checkingMask, items, rawNow, rawBefore, beforeDate, isExact = false) {
+function paymentsAlreadyLeftChecking(store, checkingMask, items, rawNow, rawBefore, beforeDate) {
   if (typeof rawNow !== "number" || typeof rawBefore !== "number" || !beforeDate || !items.length) return [];
+  const oldestFirst = [...items].sort((first, second) => first.date.localeCompare(second.date));
+  return paymentsThatExplainDrop(oldestFirst, unexplainedDropSince(store, checkingMask, rawNow, rawBefore, beforeDate)).map((payment) => payment.transaction_id);
+}
+function unexplainedDropSince(store, checkingMask, rawNow, rawBefore, beforeDate) {
   const isChecking = timingIsChecking(store, checkingMask);
   const listedNetOut = Object.values(store.transactions || {}).filter((transaction) => isChecking(transaction) && transaction.date > beforeDate).reduce((sum, transaction) => sum + transaction.amount, 0);
-  const unexplainedDrop = timingCents(rawBefore - listedNetOut - rawNow);
-  const oldestFirst = [...items].sort((first, second) => first.date.localeCompare(second.date));
-  return paymentsThatExplainDrop(oldestFirst, unexplainedDrop, isExact).map((payment) => payment.transaction_id);
+  return timingCents(rawBefore - listedNetOut - rawNow);
 }
 
 // The newest day before today in a { "YYYY-MM-DD": value } record, or null.
@@ -193,12 +233,17 @@ function heldCardPayments({ store, checkingMask, today, rawNow, rawBalancesByDay
   }
   const notLeftBefore = items.filter((payment) => !leftBefore[payment.transaction_id]);
   const leftNow = paymentsAlreadyLeftChecking(store, checkingMask, notLeftBefore, rawNow, rawBefore, beforeDate);
-  // Checking can also drop days before the card shows its side. So look back to the last balance from before each payment too;
-  // over more days only a drop of exactly that amount is proof.
-  for (const payment of notLeftBefore) {
-    const dayBeforePayment = lastDayBefore(rawBalancesByDay, payment.date);
-    if (!dayBeforePayment || dayBeforePayment === beforeDate || leftNow.includes(payment.transaction_id)) continue;
-    leftNow.push(...paymentsAlreadyLeftChecking(store, checkingMask, [payment], rawNow, rawBalancesByDay[dayBeforePayment], dayBeforePayment, true));
+  // Checking can also drop before the card shows its side, and together with other money the bank has not listed yet. So look at
+  // the balances of the days before each payment too: once checking has fallen by at least that much since one of them with no
+  // line to explain it, the payment may well be in the bank's number, and only what is surely not in it is held back.
+  const amountOf = (ids) => notLeftBefore.filter((payment) => ids.includes(payment.transaction_id)).reduce((sum, payment) => sum - payment.amount, 0);
+  const snapshotBalances = Object.entries(homeSnapshotsByDay).filter(([, snapshot]) => snapshot && typeof snapshot.checking === "number").map(([date, snapshot]) => [date, snapshot.checking]);
+  const balancesByDay = { ...Object.fromEntries(snapshotBalances), ...rawBalancesByDay };
+  for (const payment of typeof rawNow === "number" ? notLeftBefore : []) {
+    if (leftNow.includes(payment.transaction_id)) continue;
+    const daysBefore = Object.keys(balancesByDay).filter((date) => date < payment.date && date >= timingShiftDate(payment.date, -6));
+    const mostUnexplained = Math.max(0, ...daysBefore.map((date) => unexplainedDropSince(store, checkingMask, rawNow, balancesByDay[date], date)));
+    if (mostUnexplained - amountOf(leftNow) >= -payment.amount - 0.005) leftNow.push(payment.transaction_id);
   }
   const stillHeld = notLeftBefore.filter((payment) => !leftNow.includes(payment.transaction_id));
   const held = stillHeld.map((payment) => ({ id: payment.transaction_id, account_id: payment.account_id, amount: timingCents(-payment.amount), date: payment.date,
@@ -221,6 +266,25 @@ function snapshotsOnTodaysBasis(homeSnapshotsByDay, heldNow, heldByDay, rawBalan
     const nothingWasHeld = typeof rawBalancesByDay[date] === "number" && Math.abs(rawBalancesByDay[date] - snapshot.checking) < 0.01;
     const wasHeld = (payment) => (heldByDay[date] ? heldByDay[date].some((before) => before.id === payment.id && before.is_counted) : !nothingWasHeld && payment.date <= date);
     return [date, { ...snapshot, checking: timingCents(snapshot.checking - heldTotalOf(counted.filter((payment) => !wasHeld(payment)))) }];
+  }));
+}
+
+// Home's saved balances, put right for days when the app took off a card payment that was already in the bank's number. Without this
+// the number going back up would look like money coming in. It was already in there when the bank has not fallen by it since that day.
+function snapshotsWithoutWrongHolds({ homeSnapshotsByDay, heldNow, heldByDay, rawBalancesByDay, store, checkingMask, rawNow }) {
+  const { lineFor } = cardPaymentsWithTheirLines(store, moneyOutOfChecking(store, checkingMask));
+  const wasAlreadyIn = (payment, date) => {
+    const line = lineFor[payment.id];
+    const itsOwnLine = line && line.date > date ? line.amount : 0; // listed since: part of the drop we are looking for
+    return unexplainedDropSince(store, checkingMask, rawNow, rawBalancesByDay[date], date) + itsOwnLine < payment.amount - 1;
+  };
+  return Object.fromEntries(Object.entries(homeSnapshotsByDay).map(([date, snapshot]) => {
+    if (!snapshot || typeof snapshot.checking !== "number" || typeof rawNow !== "number" || typeof rawBalancesByDay[date] !== "number") return [date, snapshot];
+    const wrongTotal = heldTotalOf((heldByDay[date] || []).filter((payment) => payment.is_counted && !(heldNow || []).some((now) => now.id === payment.id) && wasAlreadyIn(payment, date)));
+    if (!wrongTotal) return [date, snapshot];
+    const fixed = { ...snapshot, checking: timingCents(snapshot.checking + wrongTotal) };
+    if (typeof snapshot.networth === "number") fixed.networth = timingCents(snapshot.networth + wrongTotal);
+    return [date, fixed];
   }));
 }
 
@@ -325,6 +389,24 @@ function closedCardPaymentsDueOn(creditCards, today) {
     .map((statement) => ({ name: card.display_name + " payment", amount: statement.amount, isCardPayment: true })));
 }
 
+// Closed card statements that checking already lists as paid while the card still shows them owed: their names in the forecast.
+// The line must read like a card payment of exactly that amount since the statement closed, and not belong to another card.
+function closedStatementsPaidOnChecking(store, settings, today) {
+  const accounts = store.accounts || {};
+  const moneyOut = moneyOutOfChecking(store, (settings.account_masks || {}).checking);
+  const used = new Set(Object.values(cardPaymentsWithTheirLines(store, moneyOut).lineFor).map((line) => line.transaction_id));
+  const pairs = Object.entries(settings.credit_cards || {}).flatMap(([cardKey, card]) => {
+    const mask = (settings.card_masks || {})[cardKey];
+    const cardAccount = Object.values(accounts).find((account) => account.type === "credit" && account.mask === mask) || { mask, name: card.display_name };
+    return (card.balances_by_statement || []).filter((statement) => !statement.still_accumulating && statement.amount > 0).flatMap((statement) => moneyOut
+      .filter((line) => !used.has(line.transaction_id) && Math.abs(line.amount - statement.amount) < 0.01 && statement.statement_closed_on && line.date >= statement.statement_closed_on && line.date <= today && timingSpending.isCardPayment(line))
+      .map((line) => ({ line, name: card.display_name + " payment", fit: cardFitOfLine(line, cardAccount, accounts) })));
+  }).filter((pair) => pair.fit !== null).sort((first, second) => first.fit - second.fit);
+  const names = [];
+  for (const { line, name } of pairs) if (!used.has(line.transaction_id) && !names.includes(name)) { used.add(line.transaction_id); names.push(name); }
+  return names;
+}
+
 // The live checking balance often drops before the charge itself comes through, so any combination of these bills and card
 // payments whose total equals (within a cent) how far checking fell is treated as already paid; the rest are still owed.
 function stillOwedAfterCheckingDrop(owedItems, checkingBefore, checkingNow) {
@@ -357,4 +439,4 @@ function cardPaymentWhy(payment, dueDate, alreadyLeftChecking = false) {
   return (payment.hasBankStatement ? "open statement so far" : "expected charges only") + (closesOn ? `, closes ${monthAndDay(closesOn)}` : "");
 }
 
-if (typeof module !== "undefined") module.exports = { isBankHoliday, addBusinessDays, cardAccountsWithListedPayments, snapshotsOnTodaysBasis, checkingChangeParts, checkingDayByDay, checkingDayHeadline, groupQuietDays, shortBankText, openCycleCloseDate, statementsFromBank, statementsFromTypedAmounts, unclearedCardPaymentsFromChecking, paymentsAlreadyLeftChecking, lastDayBefore, heldCardPayments, closedCardPaymentsDueOn, stillOwedAfterCheckingDrop, cardPaymentWhy };
+if (typeof module !== "undefined") module.exports = { isBankHoliday, addBusinessDays, cardAccountsWithListedPayments, snapshotsOnTodaysBasis, snapshotsWithoutWrongHolds, closedStatementsPaidOnChecking, checkingChangeParts, checkingDayByDay, checkingDayHeadline, groupQuietDays, shortBankText, openCycleCloseDate, statementsFromBank, statementsFromTypedAmounts, unclearedCardPaymentsFromChecking, paymentsAlreadyLeftChecking, lastDayBefore, heldCardPayments, closedCardPaymentsDueOn, stillOwedAfterCheckingDrop, cardPaymentWhy };

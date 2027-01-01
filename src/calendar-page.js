@@ -44,7 +44,7 @@ function calendarEventsInMonth(settings, yearMonth) {
   }
   for (const [cardKey, card] of Object.entries(settings.credit_cards || {})) {
     for (const statement of card.balances_by_statement || []) {
-      if (statement.due_date && statement.due_date.startsWith(yearMonth) && statement.amount > 0) add(statement.due_date, { kind: "card", title: `${card.display_name} payment`, detail: statement.still_accumulating ? "open statement, so far" : "closed statement", amount: -statement.amount, cardKey });
+      if (statement.due_date && statement.due_date.startsWith(yearMonth) && statement.amount > 0 && (statement.still_accumulating || !isCardPaymentAlreadyInBalance(card.display_name + " payment"))) add(statement.due_date, { kind: "card", title: `${card.display_name} payment`, detail: statement.still_accumulating ? "open statement, so far" : "closed statement", amount: -statement.amount, cardKey });
     }
   }
   for (const fee of settings.annual_card_fees || []) {

@@ -82,7 +82,7 @@ function daysUntilStatementCloses(card, dueDate, today) {
 // Paydays whose paycheck already arrived early (set from the bank's deposits), so the forecast does not add it twice.
 let paidEarlyDates = [];
 function setPaidEarlyDates(dates) { paidEarlyDates = dates || []; }
-// Bills paid from checking that are due today and not yet seen leaving the bank ([{name, amount, varies}]); they come out today.
+// Bills paid from checking that are due today and not yet seen leaving the bank ([{name, amount, varies, known}]); they come out today.
 // A bill or subscription's amount for the month a date falls in: the exact amount you typed for that month
 // (known_amounts {"YYYY-MM": amount}, like an electric bill you already know), else its usual amount.
 function knownAmountFor(item, dateText) {
@@ -95,9 +95,10 @@ function knownAmountFor(item, dateText) {
 
 let unpaidBillsDueToday = [];
 function setUnpaidBillsDueToday(bills) { unpaidBillsDueToday = bills || []; }
-// Card payments due today that checking already paid (its balance fell by that amount, the card has not caught up): labels like "Citi payment".
+// Closed card payments checking already paid (it lists them, or its balance fell by one due today; the card has not caught up): labels like "Citi payment".
 let cardPaymentsAlreadyInBalance = [];
 function setCardPaymentsAlreadyInBalance(labels) { cardPaymentsAlreadyInBalance = labels || []; }
+function isCardPaymentAlreadyInBalance(label) { return cardPaymentsAlreadyInBalance.includes(label); }
 
 // When the bank has not yet split a card into closed and open, the Cards tile guesses the split from charge dates
 // ({closedAmount, openAmount, closeDate} per card key). The forecast uses the same guess, so the closed part is due on its own date.
@@ -171,12 +172,13 @@ function buildForecast(settings, horizonDays, whatIfPurchases = []) {
   let checkingBalance = settings.starting_balances.checking_balance;
 
   // Today: a card statement due today that the bank still shows as owed has not left checking yet, so it comes out now.
-  const todayBills = unpaidBillsDueToday.map((bill) => ({ label: bill.name, amount: -bill.amount, is_estimate: Boolean(bill.varies), is_on_the_way: true }));
+  const todayBills = unpaidBillsDueToday.map((bill) => ({ label: bill.name, amount: -bill.amount, is_estimate: Boolean(bill.varies) && !bill.known, is_on_the_way: true }));
   const cardPaymentsToday = cardPaymentsByDueDate[startDate] || [];
-  const alreadyLeftChecking = (cardPayment) => !cardPayment.isOpen && cardPaymentsAlreadyInBalance.includes(cardPayment.label);
+  const alreadyLeftChecking = (cardPayment) => !cardPayment.isOpen && isCardPaymentAlreadyInBalance(cardPayment.label);
   const todayEvents = [...todayBills, ...cardPaymentsToday.filter((cardPayment) => !alreadyLeftChecking(cardPayment)).map((cardPayment) => ({ label: cardPayment.label, amount: -cardPayment.amount, card_state: cardPayment.isOpen ? "open" : "closed", why: whyOf(cardPayment, startDate) }))];
   // Left out of the math on purpose; kept so Today can say why.
-  const skippedCardPayments = cardPaymentsToday.filter(alreadyLeftChecking).map((cardPayment) => ({ label: cardPayment.label, amount: -cardPayment.amount, why: whyOf(cardPayment, startDate, true) }));
+  const skippedCardPayments = Object.keys(cardPaymentsByDueDate).filter((date) => date >= startDate && date <= lastDate).sort()
+    .flatMap((date) => cardPaymentsByDueDate[date].filter(alreadyLeftChecking).map((cardPayment) => ({ label: cardPayment.label, amount: -cardPayment.amount, why: whyOf(cardPayment, date, true) })));
   for (const event of todayEvents) checkingBalance = roundToCents(checkingBalance + event.amount);
   const today = { date: startDate, events: todayEvents, checking_balance: checkingBalance };
 
@@ -205,7 +207,7 @@ function buildForecast(settings, horizonDays, whatIfPurchases = []) {
       if (purchase.date === date) events.push({ label: purchase.label, amount: -purchase.amount });
     }
 
-    for (const cardPayment of cardPaymentsByDueDate[date] || []) {
+    for (const cardPayment of (cardPaymentsByDueDate[date] || []).filter((payment) => !alreadyLeftChecking(payment))) {
       const cardEvent = { label: cardPayment.label, amount: -cardPayment.amount, card_state: cardPayment.isOpen ? "open" : "closed", why: whyOf(cardPayment, date) };
       if (cardPayment.isOpen && cardPayment.card) cardEvent.days_until_close = daysUntilStatementCloses(cardPayment.card, date, startDate);
       events.push(cardEvent);
@@ -253,4 +255,4 @@ function paydaysInMonth(paycheck, yearMonth) {
   return count;
 }
 
-if (typeof module !== "undefined") module.exports = { comesInMonth, itemComesOn, itemDaysInMonth, knownAmountFor, paydaysInMonth, setUnpaidBillsDueToday, setCardPaymentsAlreadyInBalance, setGuessedStatementSplits, setTypedPaychecks, setPaidEarlyDates, buildForecast, cardRoom, balanceOn, dueDateForCharge, isPaydayOn, paychecksPerYear };
+if (typeof module !== "undefined") module.exports = { comesInMonth, itemComesOn, itemDaysInMonth, knownAmountFor, paydaysInMonth, setUnpaidBillsDueToday, setCardPaymentsAlreadyInBalance, isCardPaymentAlreadyInBalance, setGuessedStatementSplits, setTypedPaychecks, setPaidEarlyDates, buildForecast, cardRoom, balanceOn, dueDateForCharge, isPaydayOn, paychecksPerYear };

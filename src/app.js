@@ -71,7 +71,7 @@ function saveSettings(settings) {
 // The four balances, each with a green or red triangle for the change since the last day the app saw.
 // One snapshot per day is kept on the phone (the last 14 days), so the change compares with the day before today.
 const BALANCE_SNAPSHOTS_KEY = "finance_balance_snapshots";
-function balanceChanges(currentBalances) {
+function balanceChanges(currentBalances, settings) {
   let snapshots = {};
   try { snapshots = JSON.parse(localStorage.getItem(BALANCE_SNAPSHOTS_KEY)) || {}; } catch (error) { snapshots = {}; }
   const today = todayText();
@@ -80,7 +80,7 @@ function balanceChanges(currentBalances) {
   snapshots[today] = currentBalances;
   const keptDates = Object.keys(snapshots).sort().slice(-14);
   localStorage.setItem(BALANCE_SNAPSHOTS_KEY, JSON.stringify(Object.fromEntries(keptDates.map((date) => [date, snapshots[date]]))));
-  return { previous: compareDate ? snapshots[compareDate] : null, compareDate, sinceText: !compareDate ? "" : daysBetween(compareDate, today) === 1 ? "since yesterday" : `since ${shortMonthDay(compareDate)}` };
+  return { previous: compareDate ? savedBalancesByDay(settings)[compareDate] : null, compareDate, sinceText: !compareDate ? "" : daysBetween(compareDate, today) === 1 ? "since yesterday" : `since ${shortMonthDay(compareDate)}` };
 }
 
 // Card payments to take off checking because the card shows them paid but checking does not list them yet
@@ -109,10 +109,18 @@ function cardPaymentsStillHeld(store, settings, bankAccounts) {
   return heldTotal;
 }
 
+// Home's saved balances per day, without card payments the app took off by mistake (snapshotsWithoutWrongHolds).
+function savedBalancesByDay(settings) {
+  const snapshots = readJsonFromStorage(BALANCE_SNAPSHOTS_KEY, {}), bankDays = readJsonFromStorage(CHECKING_BANK_DAYS_KEY, {});
+  const asOfDate = settings.starting_balances.as_of_date;
+  return snapshotsWithoutWrongHolds({ homeSnapshotsByDay: snapshots, heldNow: heldPaymentsOn(asOfDate), heldByDay: readJsonFromStorage(CHECKING_HELD_DAYS_KEY, {}), rawBalancesByDay: bankDays,
+    store: loadTransactionStore(), checkingMask: (settings.account_masks || {}).checking, rawNow: bankDays[asOfDate] });
+}
+
 // Home's saved balances, as if today's held-back card payments had been held back then too (snapshotsOnTodaysBasis).
 function comparableSnapshots(settings) {
   const heldNow = heldPaymentsOn(settings.starting_balances.as_of_date);
-  return snapshotsOnTodaysBasis(readJsonFromStorage(BALANCE_SNAPSHOTS_KEY, {}), heldNow, readJsonFromStorage(CHECKING_HELD_DAYS_KEY, {}), readJsonFromStorage(CHECKING_BANK_DAYS_KEY, {}));
+  return snapshotsOnTodaysBasis(savedBalancesByDay(settings), heldNow, readJsonFromStorage(CHECKING_HELD_DAYS_KEY, {}), readJsonFromStorage(CHECKING_BANK_DAYS_KEY, {}));
 }
 
 // Checking bills and card payments that came due and that the bank has not shown as a charge yet, less the ones that how far
@@ -133,7 +141,7 @@ function changeLineHtml(now, before, sinceText) {
 function showBalances(settings) {
   const { checking_balance, savings_balance } = settings.starting_balances;
   const current = { checking: checking_balance, savings: savings_balance, retirement: settings.retirement.balance, networth: netWorth(settings) };
-  const { previous, sinceText } = balanceChanges(current);
+  const { previous, sinceText } = balanceChanges(current, settings);
   const change = (key) => previous ? changeLineHtml(current[key], previous[key], sinceText) : "";
   document.getElementById("balance-tiles").innerHTML = `<div class="horizon-grid">
     <div class="tile balance-tile balance-checking" data-open-checking-why role="button" tabindex="0" aria-label="Checking ${formatMoney(checking_balance)}: how this number adds up"><div class="small">Checking &#8250;</div><div class="big-number">${moneyHtml(checking_balance)}</div>${change("checking")}${checkingBankNoteHtml(settings)}</div>
@@ -525,7 +533,7 @@ function showHomeChanges(settings, forecast) {
   const today = todayText();
   const yesterday = addDays(today, -1);
   const checking = settings.starting_balances.checking_balance;
-  const { previous, compareDate } = balanceChanges({ checking, savings: settings.starting_balances.savings_balance, retirement: settings.retirement.balance, networth: netWorth(settings) });
+  const { previous, compareDate } = balanceChanges({ checking, savings: settings.starting_balances.savings_balance, retirement: settings.retirement.balance, networth: netWorth(settings) }, settings);
   const nameOf = (charge) => escapeHtml(charge.merchant_name || charge.name || "Charge");
   const happened = [], comingUp = [];
   for (const deposit of payDeposits(store, settings, (transaction) => transaction.date >= yesterday)) {
@@ -651,7 +659,7 @@ function showEverything() {
   const cardPaymentsDueToday = closedCardPaymentsDueOn(settings.credit_cards, todayText());
   const stillOwedToday = billsNotYetInBalance(settings, [...billsUnseenThisMonth.filter((bill) => bill.kind === "bill" && bill.expected <= todayText() && !bill.overdue), ...cardPaymentsDueToday]);
   setUnpaidBillsDueToday(stillOwedToday.filter((owed) => !owed.isCardPayment));
-  setCardPaymentsAlreadyInBalance(cardPaymentsDueToday.filter((payment) => !stillOwedToday.includes(payment)).map((payment) => payment.name));
+  setCardPaymentsAlreadyInBalance([...cardPaymentsDueToday.filter((payment) => !stillOwedToday.includes(payment)).map((payment) => payment.name), ...closedStatementsPaidOnChecking(loadTransactionStore(), settings, todayText())]);
   setTypedPaychecks(typedPay.list.filter((entry) => !entry.in_balance)); // one the bank balance already holds must not be added again
   const forecastStore = loadTransactionStore();
   const guessedSplits = {};

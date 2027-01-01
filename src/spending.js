@@ -284,7 +284,7 @@ let savingsAccountWords = [];
 function setSavingsAccountWords(words) {
   savingsAccountWords = (words || []).map((word) => String(word).toLowerCase().replace(/[^a-z0-9 ]/g, "").trim()).filter(Boolean);
 }
-const CARD_PAYMENT_TEXT = /credit crd|credit card|crd pmt|card pmt|card payment|payment thank you|(capital one|citi|chase|discover|amex|american express|barclays|synchrony|bank of america|wells fargo)\b.*\b(pmt|payment|autopay|epay)\b/;
+const CARD_PAYMENT_TEXT = /credit crd|credit card|crd pmt|card pmt|card payment|payment thank you|(capital one|citi|chase|discover|amex|american express|barclays|synchrony|bank of america|wells fargo)\b.*\b(pmt|payment|autopay|epay)\b|payment to (capital one|citi|chase|discover|amex|american express|barclays|synchrony|bank of america|wells fargo)\b.*\bcard\b/;
 // Paying a mortgage, a car or a student loan is not paying a credit card, even when the lender is also a card bank.
 const OTHER_LOAN_TEXT = /mortgage|\bmtg\b|auto (loan|finance|payment)|car (loan|payment)|student|personal loan|home equity|heloc|\bloan (pmt|pymt|payment)/;
 function isOtherLoanPayment(transaction) {

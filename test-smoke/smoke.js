@@ -8,6 +8,7 @@ const { chromium } = require("playwright");
 const { runBackupRoundTrip } = require("./backup-round-trip.js");
 const { runHsaTab } = require("./hsa-tab.js");
 const { runCheckingExplained } = require("./checking-explained.js");
+const { runCheckingListed } = require("./checking-listed.js");
 const { runWhatsCounted } = require("./whats-counted.js");
 const { walkSettings } = require("./settings-walk.js");
 const { walkThemes } = require("./theme-walk.js");
@@ -252,11 +253,12 @@ async function main() {
     for (const today of TODAYS_TO_TRY) problems.push(...await runBackupRoundTrip(browser, `http://127.0.0.1:${server.address().port}`, today));
     problems.push(...await runHsaTab(browser, `http://127.0.0.1:${server.address().port}`, sampleSettings("2026-06-15")));
     problems.push(...await runCheckingExplained(browser, `http://127.0.0.1:${server.address().port}`, sampleSettings("2026-12-26")));
+    problems.push(...await runCheckingListed(browser, `http://127.0.0.1:${server.address().port}`, sampleSettings("2026-12-31")));
     problems.push(...await runWhatsCounted(browser, `http://127.0.0.1:${server.address().port}`, sampleSettings("2026-12-26")));
   } finally { await browser.close(); server.close(); }
   for (const problem of problems) console.error("FAIL " + problem);
   if (problems.length) process.exit(1);
-  console.log(`Smoke test OK: every page, both refreshes, phone notifications, the HSA tab, the checking number explained, what's counted on Spending, every Settings page and pop-up, the themes, and the backup round trip, on ${TODAYS_TO_TRY.length} dates.`);
+  console.log(`Smoke test OK: every page, both refreshes, phone notifications, the HSA tab, the checking number explained and never counted twice, what's counted on Spending, every Settings page and pop-up, the themes, and the backup round trip, on ${TODAYS_TO_TRY.length} dates.`);
 }
 
 main().catch((error) => { console.error(error); process.exit(1); });
