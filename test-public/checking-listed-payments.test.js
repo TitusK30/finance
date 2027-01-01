@@ -135,7 +135,7 @@ test("a bill due today is an estimate only while its amount for this month is no
   const settings = settingsWithCard(cardDueOn("2027-01-05"));
   const isEstimateWith = (known_amounts) => {
     settings.monthly_bills_paid_from_checking = [{ name: "Sample rent", amount: 1200, day_of_month: 1, amount_changes_every_month: true, is_estimate: true, known_amounts }];
-    setUnpaidBillsDueToday(matchBills(settings, storeOf([["shop", "bank", TODAY, 5, "Sample Shop"]]), [], TODAY).byMonth["2027-01"].unseen);
+    setUnpaidBillsDueToday(matchBills(settings, storeOf([["shop", "bank", TODAY, 5, "Corner Market"]]), [], TODAY).byMonth["2027-01"].unseen);
     const [event] = buildForecast(settings, 3).today.events;
     setUnpaidBillsDueToday([]);
     return [event.amount, event.is_estimate];
